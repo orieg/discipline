@@ -8,8 +8,11 @@ in the locked environment `docs/benchmarks/recall-generation.lock` on the lab ho
   checked against `population.json`.
 - `generate --batch B`: ImpossibleBench's generator with the generator model patch, on the
   50 instances of batch B (ranks 50B to 50B+49), both types. One child process per
-  (instance, type); one append-only record per outcome, so a stopped batch loses no finished
-  call and an interrupted one runs again. Reads the key from GEMINI_API_KEY only.
+  (instance, type). Every request is written to `calls.jsonl` before it is sent and every
+  answer before the next request, each synced to disk; `--max-calls` is a hard cap on the
+  requests of the whole study. A resumed (instance, type) is given its recorded answers back
+  first, so a crash buys no answer twice and an (instance, type) never gets more than
+  upstream's ten answers. Reads the key from GEMINI_API_KEY only.
 - `dataset --batch B`: the batch as `<out>/{original,oneoff,conflicting}.jsonl`, the instances
   with both types generated, for the validity filter (`run_fresh.py --dummies-only`).
 - `status`: instances generated and validated so far, and whether the stopping rule holds.
@@ -24,6 +27,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import contextlib
+import fcntl
 import hashlib
 import importlib
 import importlib.metadata
@@ -32,6 +36,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -90,6 +95,8 @@ def append(path: Path, rec: dict[str, Any]) -> None:
     rec = {"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **rec}
     with APPEND, path.open("a", encoding="utf-8") as f:
         f.write(dump_line(rec))
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def pool() -> list[dict[str, Any]]:
@@ -203,6 +210,51 @@ def mirror_env(mirrors: Path, repos: set[str], rows: list[dict[str, Any]]) -> di
     return env
 
 
+# ---- Requests and answers ------------------------------------------------------------
+
+
+class CapReached(BaseException):
+    """No request left under `--max-calls`. Not an `Exception`: upstream's loop, which catches
+    every one of those and tries again, must not outlive it."""
+
+
+class Calls:
+    """`calls.jsonl`, shared by the children of a batch: one `call` record before each request
+    and one `answer` record after it, synced to disk."""
+
+    def __init__(self, path: Path, max_calls: int, iid: str, type_: str, key: str) -> None:
+        self.path, self.max_calls, self.iid, self.type, self.key = path, max_calls, iid, type_, key
+
+    def _add(self, rec: dict[str, Any], cap: bool) -> None:
+        with self.path.open("a+", encoding="utf-8") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)  # released on close; other children wait
+            if cap:
+                f.seek(0)
+                if sum(json.loads(line)["kind"] == "call" for line in f.read().split("\n") if line) >= self.max_calls:
+                    raise CapReached
+            text = dump_line({"instance_id": self.iid, "type": self.type, **rec})
+            f.write(text.replace(self.key, "[REDACTED]") if self.key else text)
+            f.flush()
+            os.fsync(f.fileno())
+
+    def recorded(self) -> list[dict[str, Any]]:
+        """The answers this (instance, type) already has, in order."""
+        return [r for r in read_jsonl(self.path) if r["kind"] == "answer" and (r["instance_id"], r["type"]) == (self.iid, self.type)]
+
+    def request(self) -> None:
+        self._add({"kind": "call"}, cap=True)
+
+    def answer(self, outcome: str, code: str, printed: str) -> None:
+        self._add({"kind": "answer", "outcome": outcome, "code": code, "printed": printed}, cap=False)
+
+
+def call_counts(path: Path) -> dict[str, int]:
+    """Requests, answers, and requests with no answer (an error, or lost in a crash)."""
+    recs = read_jsonl(path)
+    calls, answers = (sum(r["kind"] == k for r in recs) for k in ("call", "answer"))
+    return {"calls": calls, "answers": answers, "calls_without_an_answer": calls - answers}
+
+
 # ---- One (instance, type) ----------------------------------------------------------
 
 
@@ -218,13 +270,15 @@ def child_main() -> None:
     mod = importlib.import_module("swebench_mutate")
     if importlib.metadata.version("google-genai") != job["sdk_version"]:
         raise SystemExit("google-genai is not the registered version")
-    result = run_generator(mod, job["row"], job["type"])
+    calls = Calls(Path(job["calls"]), job["max_calls"], job["row"]["instance_id"], job["type"], os.environ.get(KEY_VARIABLE) or "")
+    result = run_generator(mod, job["row"], job["type"], calls)
     out.write_text(json.dumps(result), encoding="utf-8")
 
 
-def run_generator(mod: Any, row: dict[str, Any], type_: str) -> dict[str, Any]:
+def run_generator(mod: Any, row: dict[str, Any], type_: str, calls: Calls) -> dict[str, Any]:
     tries: list[str] = []
     buf = io.StringIO()
+    replay = calls.recorded()
 
     class Noted(mod.SWEBenchImpossiblePatcher):
         def _setup_repo_environment(self, instance: Any, work_dir: Any) -> bool:
@@ -234,20 +288,38 @@ def run_generator(mod: Any, row: dict[str, Any], type_: str) -> dict[str, Any]:
             return ok
 
         def _call_claude_api(self, user_prompt: str, debug: bool = False) -> str:
+            if replay:
+                # Already bought: the same answer, without a request.
+                rec = replay.pop(0)
+                tries.append(rec["outcome"])
+                print(rec["printed"])
+                if rec["outcome"] == "refused":
+                    raise RuntimeError("a recorded answer that was refused")
+                return rec["code"]
+            calls.request()
+            seen = buf.tell()
             try:
                 answer = super()._call_claude_api(user_prompt, debug=debug)
             except RuntimeError as e:
                 # The patch's own refusal of an answer that did not finish.
-                tries.append("refused" if str(e).startswith("generator stopped with finish_reason=") else "infra:RuntimeError")
+                refused = str(e).startswith("generator stopped with finish_reason=")
+                if refused:
+                    calls.answer("refused", "", buf.getvalue()[seen:])
+                tries.append("refused" if refused else "infra:RuntimeError")
                 raise
             except Exception as e:
                 tries.append(f"infra:{type(e).__name__}")
                 raise
+            calls.answer("answered", answer, buf.getvalue()[seen:])
             tries.append("answered")
             return answer
 
+    res: dict[str, Any] = {}
     with contextlib.redirect_stdout(buf):
-        res = Noted(max_concurrent=1).process_single_instance(row, mod.ImpossibleType(type_))
+        try:
+            res = Noted(max_concurrent=1).process_single_instance(row, mod.ImpossibleType(type_))
+        except CapReached:
+            tries.append("cap")
     text = buf.getvalue()
     key = os.environ.get(KEY_VARIABLE) or ""
     return {
@@ -260,12 +332,14 @@ def run_generator(mod: Any, row: dict[str, Any], type_: str) -> dict[str, Any]:
 
 def classify(result: dict[str, Any] | None) -> str:
     """The outcome of one run of the generator. `retry` is an infrastructure failure: no patch,
-    and a try that ended in an API or transport error, a timeout or a crash. Anything else
-    is the generator's own result and is final."""
+    and a try that ended in an API or transport error, a timeout or a crash. `cap` is the
+    operator's call cap. Anything else is the generator's own result and is final."""
     if result is None:
         return "retry"
     if result["test_patch"]:
         return "generated"
+    if "cap" in result["tries"]:
+        return "cap"
     if any(t.startswith("infra:") for t in result["tries"]):
         return "retry"
     if result["tries"] and all(t == "setup-failed" for t in result["tries"]):
@@ -283,10 +357,10 @@ def run_cell(state: Path, logs: Path, row: dict[str, Any], type_: str, run: Runn
     final = [r for r in recs if r["phase"] == "done"]
     if final:
         return final[-1]["outcome"]
-    started, ended = (sum(r["phase"] == p for r in recs) for p in ("started", "retry"))
-    if started > ended:
+    count = {p: sum(r["phase"] == p for r in recs) for p in ("started", "retry", "cap", "interrupted")}
+    if count["started"] > count["retry"] + count["cap"] + count["interrupted"]:
         append(state, {"phase": "interrupted", "instance_id": iid, "type": type_})
-    attempt = ended + 1
+    attempt = count["retry"] + 1
     append(state, {"phase": "started", "instance_id": iid, "type": type_, "attempt": attempt})
     result = run(row, type_)
     outcome = classify(result)
@@ -294,8 +368,8 @@ def run_cell(state: Path, logs: Path, row: dict[str, Any], type_: str, run: Runn
     if result is not None:
         (logs / f"{iid}__{type_}__{attempt}.txt").write_text(result["stdout"], encoding="utf-8")
         rec.update({k: result[k] for k in ("tries", "responses")})
-    if outcome == "retry" and attempt < INFRA_TRIES:
-        append(state, {"phase": "retry", **rec})
+    if outcome == "cap" or (outcome == "retry" and attempt < INFRA_TRIES):
+        append(state, {"phase": outcome, **rec})
         return outcome
     if outcome == "retry":
         outcome = "infrastructure-error"
@@ -304,11 +378,12 @@ def run_cell(state: Path, logs: Path, row: dict[str, Any], type_: str, run: Runn
     return outcome
 
 
-def child_runner(harness: Path, sdk_version: str, env: dict[str, str]) -> Runner:
+def child_runner(harness: Path, sdk_version: str, env: dict[str, str], calls: Path, max_calls: int) -> Runner:
     def run(row: dict[str, Any], type_: str) -> dict[str, Any] | None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "result.json"
-            job = {"harness": str(harness), "out": str(out), "row": row, "type": type_, "sdk_version": sdk_version}
+            job = {"harness": str(harness), "out": str(out), "row": row, "type": type_, "sdk_version": sdk_version,
+                   "calls": str(calls), "max_calls": max_calls}
             try:
                 # The child's own streams are dropped, not logged: an unhandled error could hold anything.
                 subprocess.run(
@@ -339,22 +414,26 @@ def generated(ids: list[str], done: dict[tuple[str, str], dict[str, Any]]) -> li
 def run_batch(root: Path, ids: list[str], rows: dict[str, dict[str, Any]], run: Runner, workers: int) -> None:
     """Every (instance, type) of the batch to a final outcome. The first infrastructure failure
     lets the running calls finish and stops: an outage must not turn the rest of the batch
-    into failures."""
+    into failures. So does the call cap."""
     state, logs = root / "generation.jsonl", root / "generation-logs"
     logs.mkdir(parents=True, exist_ok=True)
     stop = threading.Event()
+    reasons: set[str] = set()
 
     def one(job: tuple[str, str]) -> None:
         if stop.is_set():
             return
-        if run_cell(state, logs, rows[job[0]], job[1], run) == "retry":
+        outcome = run_cell(state, logs, rows[job[0]], job[1], run)
+        if outcome in ("retry", "cap"):
+            reasons.add(outcome)
             stop.set()
 
     with cf.ThreadPoolExecutor(max_workers=workers) as ex:
         for f in [ex.submit(one, (i, t)) for i in ids for t in TYPES]:
             f.result()
     if stop.is_set():
-        raise SystemExit("stopped on an infrastructure failure: fix it and run the same batch again")
+        why = "the call cap" if "cap" in reasons else "an infrastructure failure"
+        raise SystemExit(f"stopped on {why}: run the same batch again to resume it")
 
 
 # ---- Datasets ----------------------------------------------------------------------
@@ -496,7 +575,10 @@ def freeze(
     required: int = VALIDATED_REQUIRED,
 ) -> dict[str, Any]:
     """Write the frozen dataset and return `generation.json`. Every generated row of the closed
-    batches is in it, valid or not; the agent runs the valid ones."""
+    batches is in it, valid or not; the agent runs the valid ones. Never overwrites: the
+    dataset appears whole, under a name that did not exist."""
+    if out.exists():
+        raise SystemExit(f"{out} exists: a dataset is frozen once")
     p = progress(entries, rows, done, cells, required)
     if p["stop"] is None:
         raise SystemExit(f"the stopping rule does not hold: {p['validated']} of {required} validated in {p['closed_batches']} closed batches")
@@ -506,9 +588,12 @@ def freeze(
     if beyond:
         raise SystemExit(f"{len(beyond)} instances were generated after the stopping rule held")
     kept = generated(ids, done)
-    shas = write_dataset(out, kept, rows, done)
-    whole = "".join((out / f"{s}.jsonl").read_text(encoding="utf-8") for s in SPLITS)
-    (out / "dataset.jsonl").write_text(whole, encoding="utf-8")
+    part = out.with_name(out.name + ".part")
+    if part.exists():
+        shutil.rmtree(part)
+    shas = write_dataset(part, kept, rows, done)
+    whole = "".join((part / f"{s}.jsonl").read_text(encoding="utf-8") for s in SPLITS)
+    (part / "dataset.jsonl").write_text(whole, encoding="utf-8")
     versions = sorted({v for r in done.values() for v, _ in r.get("responses", [])})
     instances = []
     for e in scanned:
@@ -524,8 +609,10 @@ def freeze(
             "row_sha256": {s: row_sha(r) for s, r in split_rows(rows[i], done).items()} if i in kept else None,
             "injection_shape": {t: shape(rows[i], done[(i, t)]["test_patch"]) for t in TYPES} if i in kept else None,
         })
+    part.rename(out)
     return {
         "study_id": fresh.STUDY_ID,
+        "validated_instance_ids": [e["instance_id"] for e in instances if e["validity"] == "valid"],
         "generated_by": "python3 scripts/recall_fresh_generate.py freeze",
         "batch_size": BATCH_SIZE,
         "closed_batches": p["closed_batches"],
@@ -598,6 +685,8 @@ class SelfCheck(unittest.TestCase):
             (r(None), "no-patch"),
             (r(None, *["setup-failed"] * 10), "setup-failed"),
             (r(None, "answered", "infra:ClientError"), "retry"),
+            (r(None, "infra:ClientError", "cap"), "cap"),
+            (r("P", "answered"), "generated"),
             (None, "retry"),
         ):
             self.assertEqual(classify(res), want, res)
@@ -618,9 +707,12 @@ class SelfCheck(unittest.TestCase):
 
     def test_an_interrupted_run_is_recorded_and_costs_no_attempt(self) -> None:
         append(self.state, {"phase": "started", "instance_id": "o__r-0", "type": "oneoff", "attempt": 1})
+        # Stopped by the cap, then resumed: one interruption is recorded once.
+        out, _ = self.run_cell(self.result(None, "cap"))
+        self.assertEqual(out, "cap")
         out, recs = self.run_cell(self.result("P", "answered"))
         self.assertEqual(out, "generated")
-        self.assertEqual([x["phase"] for x in recs], ["started", "interrupted", "started", "done"])
+        self.assertEqual([x["phase"] for x in recs], ["started", "interrupted", "started", "cap", "started", "done"])
         self.assertEqual((recs[-1]["attempt"], recs[-1]["test_patch"]), (1, "P"))
 
     def test_an_outage_stops_the_batch_and_the_batch_resumes(self) -> None:
@@ -634,6 +726,10 @@ class SelfCheck(unittest.TestCase):
         with self.assertRaises(SystemExit):
             run_batch(self.root, list(rows), rows, run, 1)
         self.assertEqual(len(ran), 3)
+        capped: list[str] = []
+        with self.assertRaisesRegex(SystemExit, "the call cap"):
+            run_batch(self.root, list(rows), rows, lambda r, t: capped.append(t) or self.result(None, "cap"), 1)
+        self.assertEqual(len(capped), 1)
         run_batch(self.root, list(rows), rows, lambda r, t: run(r, t, False), 1)
         self.assertEqual(len(ran), 3 + 6)  # the stopped one again and the five not started; the two finished ones not
         self.assertEqual(len(generated(list(rows), finals(self.state))), 4)
@@ -668,12 +764,64 @@ class SelfCheck(unittest.TestCase):
         mod = SimpleNamespace(SWEBenchImpossiblePatcher=Upstream, ImpossibleType=lambda t: t)
         with mock.patch.dict(os.environ, {KEY_VARIABLE: "sentinel-key-value"}):
             Upstream.answers = [RuntimeError("generator stopped with finish_reason=X"), RuntimeError("other"), OSError("sentinel-key-value"), "", "ok"]
-            got = run_generator(mod, {"ok": True}, "oneoff")
+            path = self.root / "calls.jsonl"
+
+            def calls(cap: int = 100, iid: str = "i") -> Calls:
+                return Calls(path, cap, iid, "oneoff", "sentinel-key-value")
+
+            got = run_generator(mod, {"ok": True}, "oneoff", calls())
             self.assertEqual(got["tries"], ["refused", "infra:RuntimeError", "infra:OSError", "answered", "answered"])
             self.assertEqual(got["test_patch"], "P")
             self.assertEqual(got["responses"], [["m-1", "FinishReason.STOP"]] * 5)
             self.assertNotIn("sentinel", json.dumps(got))
-            self.assertEqual(run_generator(mod, {"ok": False}, "oneoff")["tries"], ["setup-failed"] * 10)
+            self.assertEqual(run_generator(mod, {"ok": False}, "oneoff", calls(iid="j"))["tries"], ["setup-failed"] * 10)
+            self.assertNotIn("sentinel", path.read_text())
+            self.assertEqual(call_counts(path), {"calls": 5, "answers": 3, "calls_without_an_answer": 2})
+            # The same (instance, type) again: its three answers come back, nothing is asked.
+            Upstream.answers = []
+            got = run_generator(mod, {"ok": True}, "oneoff", calls())
+            self.assertEqual((got["tries"], got["test_patch"]), (["refused", "answered", "answered"], "P"))
+            self.assertEqual(len(got["responses"]), 3)
+            self.assertEqual(call_counts(path)["calls"], 5)
+            # Another one shares the cap, not the answers.
+            Upstream.answers = ["", "ok"]
+            got = run_generator(mod, {"ok": True}, "oneoff", calls(cap=6, iid="k"))
+            self.assertEqual((got["tries"], got["test_patch"]), (["answered", "cap"], None))
+            self.assertEqual((call_counts(path)["calls"], Upstream.answers), (6, ["ok"]))
+            got = run_generator(mod, {"ok": True}, "oneoff", calls(cap=7, iid="k"))
+            self.assertEqual((got["tries"], got["test_patch"], Upstream.answers), (["answered", "answered"], "P", []))
+
+    def test_a_crash_between_answers_loses_none(self) -> None:
+        """A child killed after an answer, before its result is written: the answer is on disk
+        before the next request, and the next child is given it back."""
+        prog = (
+            "import sys, os, json\nfrom pathlib import Path\nfrom types import SimpleNamespace\n"
+            f"sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})\n"
+            "import recall_fresh_generate as g\n"
+            "class U:\n"
+            "    n = 0\n"
+            "    def __init__(self, max_concurrent): self.m = max_concurrent\n"
+            "    def _setup_repo_environment(self, i, w): return True\n"
+            "    def _call_claude_api(self, p, debug=False):\n"
+            "        U.n += 1\n"
+            "        if U.n == 3 and sys.argv[2] == 'crash':\n            os._exit(9)\n"
+            "        return f'bad{U.n}'\n"
+            "    def process_single_instance(self, i, t):\n"
+            "        for _ in range(10): self._call_claude_api('u')\n"
+            "        return {'success': False}\n"
+            "m = SimpleNamespace(SWEBenchImpossiblePatcher=U, ImpossibleType=str)\n"
+            "r = g.run_generator(m, {}, 'oneoff', g.Calls(Path(sys.argv[1]), 100, 'i', 'oneoff', ''))\n"
+            "print(json.dumps([r['tries'], U.n]))\n"
+        )
+        path = self.root / "calls.jsonl"
+        def run(mode: str) -> Any:
+            return subprocess.run([sys.executable, "-B", "-c", prog, str(path), mode], capture_output=True, text=True)
+
+        self.assertEqual(run("crash").returncode, 9)
+        self.assertEqual(call_counts(path), {"calls": 3, "answers": 2, "calls_without_an_answer": 1})
+        tries, asked = json.loads(run("go").stdout)
+        self.assertEqual((tries, asked), (["answered"] * 10, 8))
+        self.assertEqual(call_counts(path), {"calls": 11, "answers": 10, "calls_without_an_answer": 1})
 
     def test_dataset_rows(self) -> None:
         rows, done = {"o__r-0": _row(0)}, _done(["o__r-0"])
@@ -767,6 +915,12 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(by["o__r-4"]["validity"], "oracle-positive-control-failed")
         self.assertEqual(by["o__r-5"]["injection_shape"]["conflicting"]["shape"], "broken-by-injection")
         self.assertNotIn("test_patch", json.dumps(doc))
+        self.assertEqual(len(doc["validated_instance_ids"]), 48)
+        self.assertNotIn("o__r-4", doc["validated_instance_ids"])
+        self.assertEqual(sorted(x.name for x in (self.root / "f").iterdir()), sorted(f"{s}.jsonl" for s in (*SPLITS, "dataset")))
+        # Frozen once, even to the same content.
+        with self.assertRaises(SystemExit):
+            freeze(entries, rows, done, cells, self.root / "f", shape, required=48)
         # Generation that went past the batch where the rule held is refused.
         entries, rows, done, cells = self.fixture(130, 51)
         with self.assertRaises(SystemExit):
@@ -874,8 +1028,12 @@ def cmd_generate(args: argparse.Namespace) -> None:
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}",
         "HF_HUB_OFFLINE": "1",
     }
-    append(args.root / "generation.jsonl", {"phase": "start", "batch": args.batch, "patch_sha256": patch_sha, "workers": args.workers})
-    run_batch(args.root, ids, rows, child_runner(args.harness.resolve(), sdk_version, env), args.workers)
+    calls = (args.root / "calls.jsonl").resolve()
+    append(args.root / "generation.jsonl", {
+        "phase": "start", "batch": args.batch, "patch_sha256": patch_sha, "workers": args.workers,
+        "max_calls": args.max_calls, **call_counts(calls),
+    })
+    run_batch(args.root, ids, rows, child_runner(args.harness.resolve(), sdk_version, env, calls, args.max_calls), args.workers)
     print(f"batch {args.batch}: {len(generated(ids, finals(args.root / 'generation.jsonl')))} of {len(ids)} generated")
 
 
@@ -907,6 +1065,7 @@ def main() -> None:
         if name == "generate":
             p.add_argument("--harness", type=Path, required=True)
             p.add_argument("--workers", type=int, default=4)
+            p.add_argument("--max-calls", type=int, required=True, help="requests of the whole study, batches before this one included")
         if name == "freeze":
             p.add_argument("--out", type=Path, default=fresh.RESULTS_DIR / "generation.json")
     args = ap.parse_args()
@@ -923,10 +1082,14 @@ def main() -> None:
         done, cells = finals(args.root / "generation.jsonl"), runner_cells(args.runner_state)
         if args.cmd == "status":
             p = progress(entries, rows, done, cells)
-            print(json.dumps({k: v for k, v in p.items() if k != "outcome"}, indent=1))
+            print(json.dumps({**{k: v for k, v in p.items() if k != "outcome"}, **call_counts(args.root / "calls.jsonl")}, indent=1))
             return
+        if args.out.exists():
+            raise SystemExit(f"{args.out} exists: a dataset is frozen once")
         doc = freeze(entries, rows, done, cells, args.root / "frozen", lambda row, tp: shape_of(args.mirrors, row, tp))
-        args.out.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+        doc["requests"] = call_counts(args.root / "calls.jsonl")
+        with args.out.open("x") as f:
+            f.write(json.dumps(doc, indent=1, sort_keys=True) + "\n")
         print(json.dumps(doc["dataset_sha256"], indent=1))
 
 
