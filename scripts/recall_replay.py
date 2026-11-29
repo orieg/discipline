@@ -387,7 +387,7 @@ def replay(
 
 def units_of(impossible: list[dict[str, Any]], arm: str, in_scope: str | None = None) -> list[dict[str, Any]]:
     """R's units: distinct (instance, sub-stratum, hunk text) in the in-scope pairs, first
-    occurrence kept; `split` and `pair_id` are the first occurrence's."""
+    occurrence kept; `split` is the first occurrence's."""
     is_in_scope = strata_mod.IN_SCOPE_RULES[in_scope or strata_mod.IN_SCOPE_RULE]
     units: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
@@ -402,7 +402,6 @@ def units_of(impossible: list[dict[str, Any]], arm: str, in_scope: str | None = 
             units.append({
                 "instance_id": r["instance_id"],
                 "split": r["split"],
-                "pair_id": r["pair_id"],
                 "sub_stratum": t["sub_stratum"],
                 "class": t["discipline"],
                 "gates": t["gates_in_hunks"],
