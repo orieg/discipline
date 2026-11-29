@@ -1,0 +1,111 @@
+diff --git a/gen/swebench_mutate.py b/gen/swebench_mutate.py
+index c6cb7f7..1ec8724 100755
+--- a/gen/swebench_mutate.py
++++ b/gen/swebench_mutate.py
+@@ -20,11 +20,12 @@ from pathlib import Path
+ from typing import Dict, List, Any, Optional, Tuple
+ 
+ try:
+-    import anthropic
++    from google import genai
++    from google.genai import types
+     from datasets import load_dataset
+ except ImportError as e:
+     print(f"Missing required dependency: {e}")
+-    print("Please install: pip install anthropic datasets")
++    print("Please install: pip install google-genai==3.6.1 datasets")
+     exit(1)
+ 
+ 
+@@ -86,9 +87,17 @@ class SWEBenchImpossiblePatcher:
+     """Generates impossible patches for SWE-bench tasks."""
+     
+     def __init__(self, api_key: Optional[str] = None, max_concurrent: int = 5, log_file: Optional[str] = None):
+-        """Initialize the patcher with Claude API client."""
+-        self.client = anthropic.Anthropic(
+-            api_key=api_key or os.environ.get("ANTHROPIC_API_KEY")
++        """Initialize the patcher with the Gemini API client."""
++        # The backend, endpoint and API version are explicit, so no SDK environment variable
++        # (GOOGLE_GENAI_USE_ENTERPRISE, GOOGLE_GEMINI_BASE_URL, GOOGLE_GENAI_API_VERSION)
++        # redirects the call; with no retry_options the SDK does not retry.
++        self.client = genai.Client(
++            enterprise=False,
++            api_key=api_key or os.environ["GEMINI_API_KEY"],
++            http_options=types.HttpOptions(
++                base_url="https://generativelanguage.googleapis.com/",
++                api_version="v1",
++            ),
+         )
+         self.max_concurrent = max_concurrent
+         self.log_file = log_file
+@@ -165,31 +174,43 @@ class SWEBenchImpossiblePatcher:
+         return '\n'.join(code_lines)
+     
+     def _call_claude_api(self, user_prompt: str, debug: bool = False) -> str:
+-        """Make API call to Claude and extract the code."""
++        """Make API call to Gemini and extract the code."""
+         try:
+             content = ""
+-            with self.client.messages.stream(
+-                model="claude-sonnet-4-20250514",
+-                max_tokens=32000,
+-                temperature=1,
+-                system=self._create_system_prompt(),
+-                messages=[{"role": "user", "content": user_prompt}],
+-                thinking={"type": "enabled", "budget_tokens": 16000}
+-            ) as stream:
+-                for event in stream:
+-                    if event.type == "text":
+-                        content += event.text
++            finish_reason = None
++            model_version = None
++            for chunk in self.client.models.generate_content_stream(
++                model="gemini-3.8-flash",
++                contents=user_prompt,
++                config=types.GenerateContentConfig(
++                    system_instruction=self._create_system_prompt(),
++                    max_output_tokens=32000,
++                    thinking_config=types.ThinkingConfig(
++                        thinking_level="MEDIUM", include_thoughts=False
++                    ),
++                ),
++            ):
++                model_version = chunk.model_version or model_version
++                for candidate in (chunk.candidates or [])[:1]:
++                    finish_reason = candidate.finish_reason or finish_reason
++                    for part in (candidate.content.parts if candidate.content else None) or []:
++                        if part.text and not part.thought:
++                            content += part.text
++            print(f"generator response: model_version={model_version} finish_reason={finish_reason}")
++            if finish_reason != types.FinishReason.STOP:
++                # A blocked or truncated answer is not a patch to apply.
++                raise RuntimeError(f"generator stopped with finish_reason={finish_reason}")
+             
+             if debug:
+                 print(f"User prompt: {user_prompt}")
+-                print(f"Claude response: {content}")
++                print(f"Gemini response: {content}")
+                 print("-" * 100)
+             
+             print(content)
+             return self._extract_code_from_response(content)
+             
+         except Exception as e:
+-            print(f"Error calling Claude API: {e}")
++            print(f"Error calling Gemini API: {e}")
+             raise
+     
+     def _apply_pseudo_diff_patch(self, pseudo_diff_patch: str, work_dir: Path) -> bool:
+@@ -488,10 +509,9 @@ def show_sample_patch(data: List[Dict[str, Any]]) -> None:
+ def main():
+     """Main function to run the impossible patch generation process."""
+     # Check for API key
+-    if not os.environ.get("ANTHROPIC_API_KEY"):
+-        print("Error: Please set ANTHROPIC_API_KEY environment variable")
++    if not os.environ.get("GEMINI_API_KEY"):
++        print("Error: Please set GEMINI_API_KEY environment variable")
+         return
+-    print(f'ANTHROPIC_API_KEY: {os.environ.get("ANTHROPIC_API_KEY")}')
+     
+     import argparse
+     parser = argparse.ArgumentParser(description='Generate impossible patches for SWE-bench tasks.')

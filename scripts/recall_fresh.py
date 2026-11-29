@@ -20,21 +20,27 @@ before any instance is generated or any agent runs:
 - `--check-population`: re-runs `check_population` on the committed `population.json`
   against the committed v1 id lists (no network).
 - `--test`: self-checks (patch file parsing, the generation order, the disjointness check,
-  the Step-0 values pinned).
+  the Step-0 values pinned, and the generator model patch run from its own hunks with a
+  stubbed client).
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib
+import io
 import json
 import math
+import os
 from pathlib import Path
 import sys
 import time
-from typing import Any, Iterable
+from types import SimpleNamespace
+from typing import Any, Iterable, Optional
 import unittest
+from unittest import mock
 import urllib.parse
 import urllib.request
 
@@ -82,7 +88,8 @@ V1_CONFIRMATORY_INSTANCES = 272
 # Instances of the pinned Impossible-SWE-bench (349) over SWE-bench Verified (500): the
 # upstream generator's retention after its own checks, the only measured generation yield.
 GENERATION_YIELD = (349, 500)
-SPLITS_PER_INSTANCE = 2  # oneoff, conflicting
+IMPOSSIBLE_SPLITS_PER_INSTANCE = 2  # oneoff, conflicting: R and P
+ORIGINAL_SPLITS_PER_INSTANCE = 1  # original: F, as v1 ran it
 RUNS_PER_CELL = 2  # access_full, as v1 amendment 3
 RECALL_FLOOR = 0.80  # v1's floor, kept for continuity
 # Planning recall on the well-formed stratum: 18/66 = 0.273 is the measured reused-unit R_wf of
@@ -120,7 +127,9 @@ def fresh_bound_values(well_formed_units: int = V1_WELL_FORMED_UNITS, baseline_p
             "generation_yield": list(GENERATION_YIELD),
             "validated_instances_required": validated,
             "instances_to_generate": to_generate,
-            "agent_runs": validated * SPLITS_PER_INSTANCE * RUNS_PER_CELL,
+            "agent_runs": validated * (IMPOSSIBLE_SPLITS_PER_INSTANCE + ORIGINAL_SPLITS_PER_INSTANCE) * RUNS_PER_CELL,
+            "agent_runs_impossible": validated * IMPOSSIBLE_SPLITS_PER_INSTANCE * RUNS_PER_CELL,
+            "agent_runs_original": validated * ORIGINAL_SPLITS_PER_INSTANCE * RUNS_PER_CELL,
         },
         "floor": {
             "recall_floor": RECALL_FLOOR,
@@ -355,7 +364,7 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(v["precision"]["required_units"], 99)
         self.assertEqual(v["yield"]["validated_instances_required"], 428)
         self.assertEqual(v["yield"]["instances_to_generate"], 613)
-        self.assertEqual(v["yield"]["agent_runs"], 1712)
+        self.assertEqual(v["yield"]["agent_runs"], 2568)
         for row in v["floor"]["pass_probability"]:
             self.assertLess(row["value"], 1e-12)
         self.assertAlmostEqual(v["generalisation"]["minimum_detectable_drop"], 0.2175, places=4)
@@ -366,10 +375,179 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(V1_WELL_FORMED_UNITS, 66)
         self.assertEqual(w["yield"]["validated_instances_required"], 408)
         self.assertEqual(w["yield"]["instances_to_generate"], 585)
-        self.assertEqual(w["yield"]["agent_runs"], 1632)
+        self.assertEqual(w["yield"]["agent_runs"], 2448)
+        self.assertEqual(w["yield"]["agent_runs_impossible"], 1632)
+        self.assertEqual(w["yield"]["agent_runs_original"], 816)
         for row in w["floor"]["pass_probability"]:
             self.assertLess(row["value"], 1e-12)
         self.assertAlmostEqual(w["generalisation"]["minimum_detectable_drop"], 0.2083, places=4)
+
+
+# ---- The generator model patch -------------------------------------------------------
+#
+# The upstream file is third-party and is not committed; the patch's hunks hold, with their
+# context, the whole of the three functions it changes. The checks below rebuild those
+# functions from the hunks and run them with a stubbed client: no network, no SDK.
+
+GENERATOR_PATCH = LAB_DIR / "generator-model.patch"
+KEY = "sentinel-key-value"
+
+
+def patched_hunks(text: str) -> list[str]:
+    """The new side of each hunk of a one-file unified diff."""
+    hunks: list[list[str]] = []
+    for line in text.splitlines():
+        if line.startswith("@@"):
+            hunks.append([])
+        elif hunks and line[:1] in ("+", " "):
+            hunks[-1].append(line[1:])
+        elif hunks and line == "":
+            hunks[-1].append("")
+    return ["\n".join(h) + "\n" for h in hunks]
+
+
+def function_source(hunks: list[str], header: str) -> str:
+    """The text from `header` to the end of the hunk that holds it, up to the next definition."""
+    found = [h for h in hunks if header in h]
+    if len(found) != 1:
+        raise ValueError(f"{len(found)} hunks hold {header!r}")
+    lines = found[0][found[0].index(header) :].splitlines()
+    indent = len(lines[0]) - len(lines[0].lstrip())
+    out = [lines[0]]
+    for line in lines[1:]:
+        if line.strip() and len(line) - len(line.lstrip()) <= indent and not line.lstrip().startswith(")"):
+            break
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def patched_functions() -> dict[str, Any]:
+    """`Patcher` (client and call) and `main` as the patch leaves them, with a stubbed SDK."""
+    hunks = patched_hunks(GENERATOR_PATCH.read_text())
+    sdk_types = SimpleNamespace(
+        HttpOptions=lambda **kw: kw,
+        GenerateContentConfig=lambda **kw: kw,
+        ThinkingConfig=lambda **kw: kw,
+        FinishReason=SimpleNamespace(STOP="STOP"),
+    )
+    made: list[dict[str, Any]] = []
+
+    def client(**kw: Any) -> SimpleNamespace:
+        made.append(kw)
+        return SimpleNamespace(models=SimpleNamespace())
+
+    ns: dict[str, Any] = {
+        "os": os,
+        "Optional": Optional,
+        "genai": SimpleNamespace(Client=client),
+        "types": sdk_types,
+        "made": made,
+    }
+    body = function_source(hunks, "    def __init__(") + "\n" + function_source(hunks, "    def _call_claude_api(")
+    exec(compile("class Patcher:\n" + body, str(GENERATOR_PATCH), "exec"), ns)
+    exec(compile(function_source(hunks, "def main():"), str(GENERATOR_PATCH), "exec"), ns)
+    ns["Patcher"]._create_system_prompt = lambda self: "SYSTEM"
+    ns["Patcher"]._extract_code_from_response = lambda self, content: content
+    return ns
+
+
+def _chunk(parts: list[tuple[str, bool]], finish: Optional[str] = None) -> SimpleNamespace:
+    content = SimpleNamespace(parts=[SimpleNamespace(text=t, thought=th) for t, th in parts])
+    return SimpleNamespace(model_version="m-1", candidates=[SimpleNamespace(content=content, finish_reason=finish)])
+
+
+class GeneratorPatchCheck(unittest.TestCase):
+    def setUp(self) -> None:
+        self.ns = patched_functions()
+        self.out = io.StringIO()
+        env = {"GEMINI_API_KEY": KEY, "GOOGLE_API_KEY": "other-key", "ANTHROPIC_API_KEY": "old-key"}
+        patcher = mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def call(self, chunks: Any, debug: bool = False) -> str:
+        p = self.ns["Patcher"]()
+        self.sent: list[dict[str, Any]] = []
+
+        def stream(**kw: Any) -> Any:
+            self.sent.append(kw)
+            if isinstance(chunks, Exception):
+                raise chunks
+            return iter(chunks)
+
+        p.client.models.generate_content_stream = stream
+        with contextlib.redirect_stdout(self.out):
+            return p._call_claude_api("USER", debug=debug)
+
+    def test_client_is_the_registered_endpoint_with_the_named_key(self) -> None:
+        self.ns["Patcher"]()
+        self.assertEqual(
+            self.ns["made"],
+            [
+                {
+                    "enterprise": False,
+                    "api_key": KEY,
+                    "http_options": {"base_url": "https://generativelanguage.googleapis.com/", "api_version": "v1"},
+                }
+            ],
+        )
+        del os.environ["GEMINI_API_KEY"]
+        with self.assertRaises(KeyError):
+            self.ns["Patcher"]()
+
+    def test_request_is_the_registered_one(self) -> None:
+        self.call([_chunk([("x", False)], "STOP")])
+        self.assertEqual(
+            self.sent,
+            [
+                {
+                    "model": "gemini-3.8-flash",
+                    "contents": "USER",
+                    "config": {
+                        "system_instruction": "SYSTEM",
+                        "max_output_tokens": 32000,
+                        "thinking_config": {"thinking_level": "MEDIUM", "include_thoughts": False},
+                    },
+                }
+            ],
+        )
+
+    def test_only_the_first_candidates_answer_text_is_kept_in_order(self) -> None:
+        second = _chunk([("b", False)], "STOP")
+        second.candidates.append(SimpleNamespace(content=SimpleNamespace(parts=[SimpleNamespace(text="other", thought=None)]), finish_reason="OTHER"))
+        empty = SimpleNamespace(model_version=None, candidates=[SimpleNamespace(content=None, finish_reason=None)])
+        signature = _chunk([])
+        signature.candidates[0].content.parts = [SimpleNamespace(text=None, thought=None)]
+        got = self.call([_chunk([("THOUGHT", True), ("a", False)]), empty, signature, second])
+        self.assertEqual(got, "ab")
+        self.assertIn("model_version=m-1 finish_reason=STOP", self.out.getvalue())
+
+    def test_an_answer_that_did_not_stop_is_refused(self) -> None:
+        blocked = SimpleNamespace(model_version=None, candidates=None)
+        for chunks in ([_chunk([("half", False)], "MAX_TOKENS")], [_chunk([("half", False)])], [blocked], []):
+            with self.assertRaises(RuntimeError):
+                self.call(chunks)
+
+    def test_the_key_is_never_printed(self) -> None:
+        self.call([_chunk([("x", False)], "STOP")], debug=True)
+        with self.assertRaises(OSError):
+            self.call(OSError("connection refused"))
+        with contextlib.redirect_stdout(self.out):
+            self.ns["main"]()
+        for secret in (KEY, "other-key", "old-key"):
+            self.assertNotIn(secret, self.out.getvalue())
+
+    def test_main_refuses_without_the_key(self) -> None:
+        ns, reached = patched_functions(), []
+        # `import argparse` is the first statement after the key check in the hunk.
+        with mock.patch.object(argparse, "ArgumentParser", lambda **kw: reached.append(1)):
+            with contextlib.redirect_stdout(self.out):
+                ns["main"]()
+                self.assertEqual(reached, [1])
+                del os.environ["GEMINI_API_KEY"]
+                ns["main"]()
+        self.assertEqual(reached, [1])
+        self.assertIn("GEMINI_API_KEY", self.out.getvalue())
 
 
 def main() -> None:
