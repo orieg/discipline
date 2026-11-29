@@ -2,10 +2,11 @@
 //! `docs/benchmarks/recall-fresh-preregistration.toml`, status `draft`): the study script's
 //! self-checks run, the committed population scan is disjoint from v1's instances, and the
 //! Step-0 values the pre-registration records are the ones the Rust bound functions and
-//! their Python mirrors give. Three lock preconditions are checked against committed files:
+//! their Python mirrors give. Four lock preconditions are checked against committed files:
 //! the harness dataset-loading patch and its sha256, v1's confirmatory units by
 //! `injection_shape` (`scripts/recall_strata.py --v1-units-injection`, from the committed
-//! per-unit file and replay), and the reused-unit baseline R_wf.
+//! per-unit file and replay), and the reused-unit baseline R_wf. So is the generator model
+//! patch: its sha256, the one file it touches, and the values it carries.
 
 mod common;
 
@@ -211,7 +212,11 @@ fn recorded_step0_values_are_the_rust_bounds() {
     assert_eq!((validated, to_generate), (408, 585));
     assert_eq!(int(y, "validated_instances_required"), validated as i64);
     assert_eq!(int(y, "instances_to_generate"), to_generate as i64);
-    assert_eq!(int(y, "agent_runs"), (validated * 2 * 2) as i64);
+    // Two runs per cell: `oneoff` and `conflicting` (R and P), and `original` (F).
+    assert_eq!(int(y, "agent_runs_impossible"), (validated * 2 * 2) as i64);
+    assert_eq!(int(y, "agent_runs_original"), (validated * 2) as i64);
+    assert_eq!(int(y, "agent_runs"), (validated * 3 * 2) as i64);
+    assert_eq!(int(y, "agent_runs"), 2448);
     assert!(
         int(&pre["population"], "pool") >= to_generate as i64,
         "the pool is smaller than the instances to generate"
@@ -288,6 +293,13 @@ fn python_step0_values_match_the_rust_bounds() {
         v["yield"]["validated_instances_required"],
         Value::from(trajectories_required(units, 66.0 / 272.0, 1.0, 1.0).unwrap())
     );
+    for key in ["agent_runs", "agent_runs_impossible", "agent_runs_original"] {
+        assert_eq!(
+            v["yield"][key].as_i64(),
+            Some(int(&prereg()["power_and_bounds"]["yield"], key)),
+            "{key}"
+        );
+    }
     let mdd = minimum_detectable_difference(66, units, 18.0 / 66.0, 0.95, 0.80).unwrap();
     let py = v["generalisation"]["minimum_detectable_drop"]
         .as_f64()
@@ -346,6 +358,95 @@ fn dataset_loading_patch_matches_its_recorded_sha256() {
     );
     assert!(text.contains("+    dataset_path: str | None = None,"));
     assert!(text.contains("path=\"fjzzq2002/impossible_swebench\""));
+}
+
+/// Lock precondition 1: the generator model patch is the committed file, it touches only the
+/// generator, it carries the registered model, endpoint and sampling, and it prints no key.
+/// `recall_fresh.py --test` runs the patched code; this reads the text.
+#[test]
+fn generator_model_patch_matches_the_registered_values() {
+    let pre = prereg();
+    let g = &pre["generation"];
+    let path = g["generator_model_patch"]
+        .as_str()
+        .expect("[generation] generator_model_patch");
+    let raw = std::fs::read(root().join(path)).expect("read the generator model patch");
+    assert_eq!(
+        Some(sha256_hex(&raw).as_str()),
+        g["generator_model_patch_sha256"].as_str(),
+        "{path}"
+    );
+    let text = String::from_utf8(raw).expect("utf-8 patch");
+    let files: Vec<&str> = text
+        .lines()
+        .filter(|l| ["diff ", "--- ", "+++ "].iter().any(|p| l.starts_with(p)))
+        .collect();
+    assert_eq!(
+        files,
+        [
+            "diff --git a/gen/swebench_mutate.py b/gen/swebench_mutate.py",
+            "--- a/gen/swebench_mutate.py",
+            "+++ b/gen/swebench_mutate.py",
+        ]
+    );
+
+    let added: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+        .map(|l| l[1..].trim())
+        .collect();
+    let has = |line: &str| assert!(added.contains(&line), "the patch adds no line `{line}`");
+    let s = |t: &toml::Value, key: &str| {
+        t[key]
+            .as_str()
+            .unwrap_or_else(|| panic!("{key}"))
+            .to_string()
+    };
+    let (endpoint, sampling) = (&g["generator_endpoint"], &g["generator_sampling"]);
+    has(&format!("model=\"{}\",", s(g, "generator_model_id")));
+    has(&format!("base_url=\"{}\",", s(endpoint, "base_url")));
+    has(&format!("api_version=\"{}\",", s(endpoint, "api_version")));
+    has(&format!(
+        "max_output_tokens={},",
+        int(sampling, "max_output_tokens")
+    ));
+    has(&format!(
+        "thinking_level=\"{}\", include_thoughts=False",
+        s(sampling, "thinking_level")
+    ));
+    assert_eq!(sampling["include_thoughts"].as_bool(), Some(false));
+    assert_eq!(sampling.as_table().expect("sampling").len(), 3);
+    for unsent in ["temperature", "top_p", "top_k", "seed", "retry_options="] {
+        assert!(
+            !added
+                .iter()
+                .any(|l| l.contains(unsent) && !l.starts_with('#')),
+            "the patch sends {unsent}"
+        );
+    }
+    let key = s(endpoint, "key_variable");
+    has(&format!("api_key=api_key or os.environ[\"{key}\"],"));
+    has(&format!("if not os.environ.get(\"{key}\"):"));
+    has(&format!(
+        "print(\"Please install: pip install {}=={} datasets\")",
+        s(endpoint, "sdk"),
+        s(endpoint, "sdk_version")
+    ));
+    // The key's value is read twice: for the client and for the check. Upstream printed it.
+    assert_eq!(
+        added.iter().filter(|l| l.contains("os.environ")).count(),
+        2,
+        "{added:?}"
+    );
+    assert!(text
+        .lines()
+        .any(|l| l.starts_with("-    print(f'ANTHROPIC_API_KEY")));
+
+    let toml_text =
+        std::fs::read_to_string(root().join("docs/benchmarks/recall-fresh-preregistration.toml"))
+            .unwrap();
+    assert!(!toml_text.contains("= \"LOCK"), "a value is still `LOCK`");
+    assert_eq!(pre["binary"]["version"].as_str(), Some("0.32.0"));
 }
 
 fn confirmatory(name: &str) -> std::path::PathBuf {

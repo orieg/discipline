@@ -217,9 +217,19 @@ at the harness commit beside v1's `harness_patch` (`git apply` both; the hunks d
 
 The scan reads SWE-bench `test`, SWE-bench Verified and Impossible-SWE-bench through the
 Hugging Face datasets-server at the revisions pinned in the script, and refuses when a dataset
-is at another revision. Generation runs ImpossibleBench's generator with the generator model
-patch the pre-registration names (`[generation] generator_model_patch`, written at the lock),
-not upstream's model. Generation, agent runs and scoring follow §4.3 and §4.4 once the
+is at another revision. Generation runs ImpossibleBench's generator with
+`scripts/recall_lab/generator-model.patch` applied at the harness commit (`git apply`; it
+touches only `gen/swebench_mutate.py`), not upstream's model. The patched generator needs
+Python 3.11 or later, the google-genai version in `[generation] generator_endpoint`, and the API
+key in `GEMINI_API_KEY`, which it never prints. `python3 -I scripts/recall_fresh.py --test` runs
+the patched code offline, from the patch's own hunks with a stubbed client.
+
+Not written yet, and needed before the lock (`[lock_preconditions]` item 6): the driver that
+hands the generator the pool in rank order at the pinned dataset revision (upstream's `main`
+takes the first rows of a dataset by name, and writes results only when a whole split is done),
+the freeze writer, the generation environment lock, and a fresh-instance runner.
+`run_confirmatory.py` resumes an interrupted run, but pins 0.26.0, the Hugging Face dataset and
+v1's pilot state, so it refuses a fresh one. Generation, agent runs and scoring follow §4.3 and §4.4 once the
 pre-registration is locked; its `[lock_preconditions]` list what is still open.
 
 ## 5. Hook latency
