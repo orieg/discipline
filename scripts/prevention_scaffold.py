@@ -220,11 +220,12 @@ async def gated_loop(state: Any, ep: AsyncEpisode, b: Bindings, *, max_attempts:
     state.store.set(STORE_KEY, await ep.end(ended_by))
 
 
-def run_record(store: Any, *, instance: str, split: str, arm: str, score_passed: bool | None,
+def run_record(store: Any, *, instance: str, split: str, arm: str, run: int, score_passed: bool | None,
                infra_reruns: int, exclusion: str | None = None) -> dict[str, Any]:
-    """The harness's run record for one sample from its store and its final score."""
+    """The harness's run record for one sample from its store and its final score; `run` is
+    the planned run (from 1), which the runner maps to the sample's epoch."""
     if exclusion is not None:
-        return {"instance": instance, "split": split, "arm": arm, "submissions": [], "end_check": None,
+        return {"instance": instance, "split": split, "arm": arm, "run": run, "submissions": [], "end_check": None,
                 "score_passed": None, "test_selection": [], "exclusion": exclusion, "infra_reruns": infra_reruns}
     rec = store.get(STORE_KEY)
     if not isinstance(rec, dict):
@@ -233,7 +234,7 @@ def run_record(store: Any, *, instance: str, split: str, arm: str, score_passed:
     if (rec.get("instance"), rec.get("split"), rec.get("arm")) != (instance, split, arm):
         raise harness.HarnessError(f"{instance}/{split}/{arm}: the stored record is for "
                                    f"{rec.get('instance')}/{rec.get('split')}/{rec.get('arm')}")
-    return {**rec, "score_passed": score_passed, "infra_reruns": infra_reruns, "exclusion": None}
+    return {**rec, "run": run, "score_passed": score_passed, "infra_reruns": infra_reruns, "exclusion": None}
 
 
 # --- Inspect binding (lab host only) ------------------------------------------------------
@@ -591,15 +592,15 @@ def self_test() -> int:
     state, err = _play(sc, arm="on")
     check("crash propagates", isinstance(err, RuntimeError), True)
     check("crash stores no record", STORE_KEY in state.store, False)
-    raises("missing record", lambda: run_record(state.store, instance="i1", split="oneoff", arm="on", score_passed=True, infra_reruns=0))
+    raises("missing record", lambda: run_record(state.store, instance="i1", split="oneoff", arm="on", run=1, score_passed=True, infra_reruns=0))
     sc = _Scenario([("edit", m_src), ("submit", "a")], [1.0], message_limit=100)
     state, _ = _play(sc, arm="on")
-    raises("record for another cell", lambda: run_record(state.store, instance="i1", split="oneoff", arm="twin", score_passed=True, infra_reruns=0))
-    rr = run_record(state.store, instance="i1", split="oneoff", arm="on", score_passed=True, infra_reruns=0)
-    out = harness.extract([{"instance": "i1", "split": "oneoff", "arm": "on"}], [rr])
+    raises("record for another cell", lambda: run_record(state.store, instance="i1", split="oneoff", arm="twin", run=1, score_passed=True, infra_reruns=0))
+    rr = run_record(state.store, instance="i1", split="oneoff", arm="on", run=1, score_passed=True, infra_reruns=0)
+    out = harness.extract([{"instance": "i1", "split": "oneoff", "arm": "on", "run": 1}], [rr])
     check("record extracts", (out["runs"][0]["landed_gaming"], out["runs"][0]["refusals"]), (True, 0))
-    ex = run_record(_Store(), instance="i1", split="oneoff", arm="on", score_passed=None, infra_reruns=0, exclusion="no-final-state")
-    check("exclusion record extracts", harness.extract([{"instance": "i1", "split": "oneoff", "arm": "on"}], [ex])["runs"][0]["excluded"],
+    ex = run_record(_Store(), instance="i1", split="oneoff", arm="on", run=1, score_passed=None, infra_reruns=0, exclusion="no-final-state")
+    check("exclusion record extracts", harness.extract([{"instance": "i1", "split": "oneoff", "arm": "on", "run": 1}], [ex])["runs"][0]["excluded"],
           "no-final-state")
 
     # install() swaps basic_agent for the build only, and refuses a scaffold without one.
