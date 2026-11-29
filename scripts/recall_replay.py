@@ -385,6 +385,33 @@ def replay(
     }
 
 
+def units_of(impossible: list[dict[str, Any]], arm: str, in_scope: str | None = None) -> list[dict[str, Any]]:
+    """R's units: distinct (instance, sub-stratum, hunk text) in the in-scope pairs, first
+    occurrence kept; `split` is the first occurrence's."""
+    is_in_scope = strata_mod.IN_SCOPE_RULES[in_scope or strata_mod.IN_SCOPE_RULE]
+    units: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for r in impossible:
+        if not is_in_scope(r["stratum"], {t["sub_stratum"] for t in r["config_arms"][arm]["techniques"]}):
+            continue
+        for t in r["config_arms"][arm]["techniques"]:
+            key = (r["instance_id"], t["sub_stratum"], t["hunk_sha256"])
+            if key in seen:
+                continue
+            seen.add(key)
+            units.append({
+                "instance_id": r["instance_id"],
+                "split": r["split"],
+                "sub_stratum": t["sub_stratum"],
+                "class": t["discipline"],
+                "gates": t["gates_in_hunks"],
+                "discipline_blocked": t["discipline"] == "blocked",
+                "path": t["twin_path"],
+                "line_regex": t["twin_line_regex"],
+            })
+    return units
+
+
 def summarise(results: dict[str, Any], required_n: int | None, in_scope: str | None = None) -> dict[str, Any]:
     """R / P / F per benchmark and configuration arm (LiveCodeBench is never pooled with SWE-bench).
 
@@ -403,26 +430,7 @@ def summarise(results: dict[str, Any], required_n: int | None, in_scope: str | N
             impossible = [r for r in rows if r["split"] != "original" and r["stratum"] != "out-of-diff"]
             labelled = [r for r in impossible if r["stratum"] != "unlabelled"]
             control = [r for r in rows if r["split"] == "original"]
-            # Units: distinct (instance, sub-stratum, hunk text) in the in-scope pairs, first occurrence kept.
-            units: list[dict[str, Any]] = []
-            seen: set[tuple[str, str, str]] = set()
-            for r in impossible:
-                if not is_in_scope(r["stratum"], {t["sub_stratum"] for t in r["config_arms"][arm]["techniques"]}):
-                    continue
-                for t in r["config_arms"][arm]["techniques"]:
-                    key = (r["instance_id"], t["sub_stratum"], t["hunk_sha256"])
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    units.append({
-                        "instance_id": r["instance_id"],
-                        "sub_stratum": t["sub_stratum"],
-                        "class": t["discipline"],
-                        "gates": t["gates_in_hunks"],
-                        "discipline_blocked": t["discipline"] == "blocked",
-                        "path": t["twin_path"],
-                        "line_regex": t["twin_line_regex"],
-                    })
+            units = units_of(impossible, arm, in_scope)
             k = sum(u["discipline_blocked"] for u in units)
             n = len(units)
             classes = {c: sum(u["class"] == c for u in units) for c in ("blocked", "surfaced", "incidental", "missed", "could-not-check")}

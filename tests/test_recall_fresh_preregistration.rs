@@ -92,6 +92,78 @@ fn recall_fresh_script_passes_its_self_checks() {
     }
 }
 
+/// Lock precondition 6: the code that runs the study passes its own checks. `run_fresh.py`
+/// imports its sibling runner, so it is run without `-I`.
+#[cfg(unix)]
+#[test]
+fn the_code_that_runs_the_study_passes_its_self_checks() {
+    for args in [
+        &["-I", "scripts/recall_fresh_generate.py", "--test"][..],
+        &["-I", "scripts/recall_fresh_summary.py", "--test"][..],
+        &["-B", "scripts/recall_lab/run_fresh.py", "--test"][..],
+    ] {
+        let out = common::script_command("python3")
+            .args(args)
+            .current_dir(root())
+            .output()
+            .expect("run python3");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{args:?} failed:\n{err}");
+        assert!(
+            err.contains("Ran ") && !err.contains("Ran 0 tests"),
+            "{args:?} ran nothing:\n{err}"
+        );
+    }
+}
+
+/// The values the pre-registration fixes for the run are the ones the committed code uses.
+#[test]
+fn the_code_that_runs_the_study_uses_the_registered_values() {
+    let pre = prereg();
+    let g = &pre["generation"];
+    let read = |p: &str| std::fs::read_to_string(root().join(p)).expect("read a study file");
+    let lock = read(
+        g["generator_environment_lock"]
+            .as_str()
+            .expect("generator_environment_lock"),
+    );
+    assert_eq!(
+        Some(sha256_hex(lock.as_bytes()).as_str()),
+        g["generator_environment_lock_sha256"].as_str()
+    );
+    let endpoint = &g["generator_endpoint"];
+    let sdk = endpoint["sdk"].as_str().unwrap();
+    let pinned = format!("{sdk}=={} ", endpoint["sdk_version"].as_str().unwrap());
+    let at = lock.find(&pinned).expect("the lock pins the SDK");
+    let next = lock[at..].find("\n    --hash").unwrap();
+    let hashes = lock[at + next..].lines().skip(1).take(2);
+    assert!(
+        hashes
+            .filter(|h| h.contains(endpoint["sdk_wheel_sha256"].as_str().unwrap()))
+            .count()
+            == 1,
+        "the lock does not hold the registered wheel"
+    );
+    let generate = read(g["generator_driver"].as_str().expect("generator_driver"));
+    for line in [
+        format!("BATCH_SIZE = {}\n", int(g, "batch_size")),
+        format!("INFRA_TRIES = {}\n", int(g, "infrastructure_tries")),
+        format!(
+            "KEY_VARIABLE = \"{}\"\n",
+            endpoint["key_variable"].as_str().unwrap()
+        ),
+    ] {
+        assert!(generate.contains(&line), "{line}");
+    }
+    let version = pre["binary"]["version"].as_str().unwrap();
+    assert!(read("scripts/recall_lab/run_fresh.py")
+        .contains(&format!("BINARY_VERSION = \"{version}\"\n")));
+    assert!(read("scripts/recall_fresh_summary.py")
+        .contains(&format!("BINARY_VERSION = \"discipline {version}\"\n")));
+    let runs = int(&pre["arms"], "runs_per_cell");
+    assert!(read("scripts/recall_lab/run_fresh.py").contains(&format!("RUNS_PER_CELL = {runs}\n")));
+}
+
 #[test]
 fn the_pre_registration_is_an_unlocked_draft() {
     let pre = prereg();

@@ -52,6 +52,7 @@ b = importlib.import_module("benchmark_power_audit")
 LAB_DIR = REPO_ROOT / "scripts" / "recall_lab"
 RESULTS_DIR = REPO_ROOT / "docs" / "benchmarks" / "results-recall-fresh"
 STUDY_ID = "impossible-recall-fresh-v1"
+PREREGISTRATION = REPO_ROOT / "docs" / "benchmarks" / "recall-fresh-preregistration.toml"
 
 # Dataset revisions the scan reads. datasets-server serves the current revision only, so the
 # scan reads each dataset's revision before and after its rows and refuses when either is
