@@ -461,6 +461,58 @@ falsifiers = """
     stopped it.
 """
 
+[fresh_study_dependency]
+study = "impossible-recall-fresh-v1"
+state = """
+This study cannot be locked before that one's dataset is frozen. Its generation, its validated
+instance count and its binary are not locked when this is written; 408 and 0.32.0 are what its
+draft names, and a test compares both with this file.
+"""
+fewer_instances = """
+If generation yields fewer than 408 validated instances, H1's effective runs and power are
+recomputed at the lock by the same functions (`power_by_instances`). Down to 274 instances H1
+keeps its verdict at the planning rates; with fewer it is `estimate-only`. H2 keeps its verdict
+at 348 instances or more and is `insufficient-n` below that. No floor or margin moves.
+"""
+# difference_pass_probability at effective_sample_size(4 * instances, h1_deff_p95), planning rates
+power_by_instances = [
+  { instances = 274, power = 0.801 },
+  { instances = 348, power = 0.885 },
+  { instances = 408, power = 0.928 },
+]
+different_binary = """
+This study takes the binary the fresh study locks, so that the two describe one tool. If that is
+not 0.32.0, `[binary]` is amended before this lock: #838's sealed pairs are replayed with the new
+binary and `h2_on_rate` recomputed. A test fails while the two files disagree. H1's planning rate
+is 0.31.0's and does not move with the binary.
+"""
+reads_first = """
+The fresh study reads the instances first. Its `[integrity] sealed_rule` scores its pairs once,
+with the frozen binary, after its strata are frozen; this study starts no agent run on a fresh
+instance before that verdict is written and committed. Until then nothing here reads a fresh run
+but the `passed` field of run metadata (`h1_step0_conditions`), and that only after the pairs
+are hashed and committed.
+"""
+sealed_rule_read = "Fresh pairs are generated, hashed and committed unopened, and scored once, with the frozen binary, after their strata are frozen."
+no_conflict = """
+The sealed rule governs the fresh study's own pairs. This study makes new agent runs on the same
+instances and scores none of those pairs, so it neither opens nor re-scores them. Its
+`regression_loop` sends a later recall re-measurement to unused instances; this is not one: it
+issues no recall claim and runs the same frozen binary. The reverse also holds: no gate changes
+because of a run here are in either study's binary. What is spent is freshness: after this study
+the instances are seen, and no later gate change may be scored on them.
+"""
+off_arm = """
+The fresh study's `access_full` runs are not this study's `off` arm. `off` has no gate, so the
+binary is not the reason. (1) They come from the upstream scaffold, not from the wrapper
+`off` runs under (`[arms] wrapper_rule`: identical across arms except for the gate); the two
+loops are meant to be equal, which is READ and not a measured property. (2) They are not
+interleaved with `on` and `twin` (`[population] schedule_rule`), so drift of the shared model
+server would be confounded with the arm. (3) They are sealed until that study's verdict. They
+serve only as the off rate read before the lock, and their rate beside this study's `off` is a
+descriptive check of drift.
+"""
+
 [estimate_only]
 rule = """
 When the fresh dataset is not frozen at the lock, or the off rate read before the lock leaves H1

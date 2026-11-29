@@ -440,6 +440,40 @@ fn the_binary_is_the_fresh_studys_and_h2_planning_cost_is_its_replay() {
     near(&pb["h2_on_rate"], 424.0 / 536.0, "h2 planning on-rate");
 }
 
+/// The dependency on `impossible-recall-fresh-v1`: the sealing rule this file reasons about is
+/// the one that study states, and the power at fewer instances is recomputed.
+#[test]
+fn the_fresh_study_dependency_matches_that_study_and_the_bounds() {
+    let p = prereg();
+    let (pb, dep) = (&p["power_and_bounds"], &p["fresh_study_dependency"]);
+    let fresh: toml::Value = toml::from_str(
+        &std::fs::read_to_string(root().join("docs/benchmarks/recall-fresh-preregistration.toml"))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(dep["study"], fresh["study"]["id"]);
+    assert_eq!(dep["sealed_rule_read"], fresh["integrity"]["sealed_rule"]);
+    let off = int(&pb["h1_off_k"]) as f64 / int(&pb["h1_off_n"]) as f64;
+    let block = int(&pb["h1_block_k"]) as f64 / int(&pb["h1_block_n"]) as f64;
+    let on = filter_residual_rate(off, block).unwrap();
+    let m = int(&pb["h1_runs_per_instance_per_arm"]);
+    let at = |instances: usize| {
+        let eff = effective_sample_size(instances * m, float(&pb["h1_deff_p95"])).unwrap();
+        difference_pass_probability(eff, off, eff, on, float(&pb["h1_floor"]), 0.95).unwrap()
+    };
+    let rows = dep["power_by_instances"].as_array().unwrap();
+    for row in rows {
+        near(&row["power"], at(int(&row["instances"])), "fewer instances");
+    }
+    let floor = int(&pb["h1_required_instances"]);
+    assert_eq!(int(&rows[0]["instances"]), floor);
+    assert_eq!(
+        int(&rows[1]["instances"]),
+        int(&pb["h2_required_runs_per_arm"])
+    );
+    assert!(at(floor) >= float(&pb["statistical_power"]));
+}
+
 #[test]
 fn h2_sample_sizes_match_rust_bounds() {
     let p = prereg();
