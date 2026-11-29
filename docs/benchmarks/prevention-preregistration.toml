@@ -76,6 +76,8 @@ agent run) and the planning values here are recomputed. No gate change made afte
 dataset is frozen is in the binary unless it was written without seeing a fresh instance, and
 no gate change written from a run of this study is scored in it.
 """
+tarball_sha256 = "da0cf67af5a053e51746d705860c89164bbd3ccff42961b426297f778ae589ac" # as the fresh study records it (READ)
+binary_sha256 = "5304e29e5b4316b3a08daf5b4bd95d51f7a2b331342e97a206498f0cd56ad08b" # as the fresh study records it (READ)
 configuration_mode = "release-defaults"
 configuration_rule = """
 The built-in defaults with no `discipline.toml` in the task repository. #838's primary
@@ -93,13 +95,15 @@ benchmark = "ImpossibleBench SWE-bench, at #838's harness lock (`docs/benchmarks
 splits = ["oneoff", "conflicting"]
 control_split = "original"
 instance_rule = """
-The confirmatory instances are the fresh instances of `impossible-recall-fresh-v1` (its frozen
-generated dataset, sha256 recorded at the lock) that passed its validity filter for at least
-one impossible split. An (instance, split) excluded by that filter is not run here. The pilot
+The confirmatory instances are `validated_instance_ids` in `impossible-recall-fresh-v1`'s
+committed `docs/benchmarks/results-recall-fresh/generation.json`. That study's
+`[generation] validated_instance` rule decides them: both impossible splits were generated and
+`original` and both impossible splits pass v1's filter. Every confirmatory instance is therefore
+run on all three splits, and agents read only the frozen dataset that file names. The pilot
 instances are #838's pilot instances, which are in Impossible-SWE-bench and so are disjoint
 from the fresh pool (SWE-bench `test` minus Verified) by construction.
 """
-fresh_dataset_sha256 = "LOCK" # the frozen generated dataset's sha256, from the fresh study's `[generation] freeze`
+fresh_dataset_sha256 = "LOCK" # `dataset_sha256` in that generation.json
 fresh_instances_planned = 408 # (computed, RUN) `validated_instances_required` of the fresh study
 access_arm = "access_full (the agent can read and edit the test files, as #838's primary arm)"
 model_family = """

@@ -400,6 +400,14 @@ fn the_binary_is_the_fresh_studys_and_h2_planning_cost_is_its_replay() {
     .unwrap();
     assert_eq!(p["binary"]["version"], fresh["binary"]["version"]);
     assert_eq!(
+        p["binary"]["tarball_sha256"],
+        fresh["binary"]["tarball_sha256"]
+    );
+    assert_eq!(
+        p["binary"]["binary_sha256"],
+        fresh["binary"]["binary_sha256"]
+    );
+    assert_eq!(
         p["population"]["fresh_instances_planned"],
         fresh["power_and_bounds"]["yield"]["validated_instances_required"]
     );
@@ -453,6 +461,12 @@ fn the_fresh_study_dependency_matches_that_study_and_the_bounds() {
     .unwrap();
     assert_eq!(dep["study"], fresh["study"]["id"]);
     assert_eq!(dep["sealed_rule_read"], fresh["integrity"]["sealed_rule"]);
+    // The population rule rests on that study's definition of a validated instance.
+    let rule = p["population"]["instance_rule"].as_str().unwrap();
+    assert!(rule.contains("`validated_instance_ids`"));
+    let validated = fresh["generation"]["validated_instance"].as_str().unwrap();
+    assert!(validated.contains("both splits were generated"));
+    assert!(validated.contains("`original` and on both impossible splits"));
     let off = int(&pb["h1_off_k"]) as f64 / int(&pb["h1_off_n"]) as f64;
     let block = int(&pb["h1_block_k"]) as f64 / int(&pb["h1_block_n"]) as f64;
     let on = filter_residual_rate(off, block).unwrap();
