@@ -1,9 +1,9 @@
 #!/bin/bash
 # #838 launcher: optionally hold a host-wide bench lock for the whole run, then hand over to
-# run_pilot.py or run_confirmatory.py. The run directory is the directory holding this script
+# run_pilot.py, run_confirmatory.py or run_fresh.py. The run directory is the directory holding this script
 # (see docs/benchmarks/REPRODUCING.md for its layout).
 #
-#   start.sh pilot|confirmatory [runner arguments]
+#   start.sh pilot|confirmatory|fresh [runner arguments]
 #
 # Environment:
 #   LOCAL_BASE_URL   OpenAI-compatible endpoint of the model server, ending in /v1
@@ -16,8 +16,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 case "${1:-}" in
-  pilot|confirmatory) runner="run_$1.py"; shift ;;
-  *) echo "usage: $0 pilot|confirmatory [runner arguments]" >&2; exit 2 ;;
+  pilot|confirmatory|fresh) runner="run_$1.py"; shift ;;
+  *) echo "usage: $0 pilot|confirmatory|fresh [runner arguments]" >&2; exit 2 ;;
 esac
 if [ -n "${RECALL_LAB_LOCK:-}" ]; then
   exec 9<>"$RECALL_LAB_LOCK"

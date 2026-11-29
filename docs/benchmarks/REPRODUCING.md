@@ -224,13 +224,41 @@ Python 3.11 or later, the google-genai version in `[generation] generator_endpoi
 key in `GEMINI_API_KEY`, which it never prints. `python3 -I scripts/recall_fresh.py --test` runs
 the patched code offline, from the patch's own hunks with a stubbed client.
 
-Not written yet, and needed before the lock (`[lock_preconditions]` item 6): the driver that
-hands the generator the pool in rank order at the pinned dataset revision (upstream's `main`
-takes the first rows of a dataset by name, and writes results only when a whole split is done),
-the freeze writer, the generation environment lock, and a fresh-instance runner.
-`run_confirmatory.py` resumes an interrupted run, but pins 0.26.0, the Hugging Face dataset and
-v1's pilot state, so it refuses a fresh one. Generation, agent runs and scoring follow §4.3 and §4.4 once the
-pre-registration is locked; its `[lock_preconditions]` list what is still open.
+`docs/benchmarks/recall-generation.lock` is the generation environment
+(`uv pip sync --require-hashes`, Python 3.12 on x86_64 Linux). The steps once the study is locked,
+with `ROOT` a run directory outside the repository and `MIRRORS` full bare clones named
+`<org>__<repo>.git`:
+
+```bash
+python scripts/recall_fresh_generate.py rows --root ROOT            # pinned SWE-bench rows, checked against population.json
+# For batch B = 0, 1, ... until `status` prints a stop reason:
+python scripts/recall_fresh_generate.py generate --root ROOT --batch B --harness impossiblebench \
+  --mirrors MIRRORS --runner-state RUN/fresh-state.jsonl            # needs GEMINI_API_KEY
+python scripts/recall_fresh_generate.py dataset --root ROOT --batch B
+./start.sh fresh --dataset ROOT/batches/b00 --dummies-only          # b00 is batch 0; in the run directory RUN, no model
+python scripts/recall_fresh_generate.py status --root ROOT --runner-state RUN/fresh-state.jsonl
+# Then:
+python scripts/recall_fresh_generate.py freeze --root ROOT --mirrors MIRRORS --runner-state RUN/fresh-state.jsonl
+# commit generation.json, then:
+./start.sh fresh --dataset ROOT/frozen --generation generation.json --binary-dir bin/v0.32.0 \
+  --reference-state runner-state.jsonl                              # v1's committed confirmatory runner state
+```
+
+The generator's environment and the harness environment (§4.1) are separate. `run_fresh.py` adds
+to §4.2's run directory: the harness also carries the dataset-loading patch, and
+`manifest-local.json` holds `fresh_harness_applied_diff_sha256`, the sha256 of that tree's
+`git diff`. Both sides resume from append-only state (`generation.jsonl`, `fresh-state.jsonl`): an
+outcome that is final is never generated or run again. An API outage stops a batch instead of
+turning its instances into failures. The GGUF's sha256 is checked by hand, as for v1; the runner
+compares the server's reported settings. Pairs, labels and the replay follow §4.4 with
+`--population all`, then:
+
+```bash
+python3 -I scripts/recall_fresh_summary.py --replay out/replay.json --out out/replay-summary.json
+```
+
+Run so far: the self-checks (`--test` on each script), and the patched generator on a local stub
+server. Nothing has run on the lab host or against the provider.
 
 ## 5. Hook latency
 

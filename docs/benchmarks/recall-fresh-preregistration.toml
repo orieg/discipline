@@ -132,6 +132,9 @@ generator_sampling_note = """
   raises. It is then one of upstream's failed tries. Upstream read whatever text a truncated
   answer held; a truncated patch is not one the model wrote.
 """
+generator_environment_lock = "docs/benchmarks/recall-generation.lock" # `uv pip compile --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --generate-hashes` of google-genai 3.6.1 and datasets 5.1.0; resolved, never installed here
+generator_environment_lock_sha256 = "c2d795c8fc38db0c74f5cd06a12b6cd3d9e36eb036cc9906da6681c14abf82de" # of the file; the test recomputes it, and `generate` refuses an environment that is not it
+generator_driver = "scripts/recall_fresh_generate.py"
 generator_sources = [
   "https://aistudio.google.com/docs/models/gemini-3.8-flash (model code, stable, 65,536 output tokens, `minimal` refused), read 2026-11-29",
   "https://aistudio.google.com/docs/models (what a stable id is), read 2026-11-29",
@@ -185,9 +188,28 @@ until a pseudo-diff applies. Owner decision: that loop is part of the generator 
 try inside it is not a resubmission. An (instance, split) therefore costs 1 to 10 calls: 1170
 to 11700 calls for 585 instances and two splits (computed, RUN).
 """
+batch_size = 50 # instances per batch, ranks 50B to 50B+49; a batch starts only when the one before it is complete and has its validity verdicts
+infrastructure_tries = 3
+infrastructure_rule = """
+A run of the generator on one (instance, split) that ends without a patch, and in which a try
+ended in an API or transport error, or that timed out or crashed, is an infrastructure
+failure. It stops the batch, and that (instance, split) runs again when the batch resumes; the
+third such run is final (`infrastructure-error`), counted with its reason. Any other outcome
+(`generated`, `no-patch`, `setup-failed`) is final at once. Upstream cannot tell the two apart:
+it counts an API error as one of its ten tries, so an outage would turn instances into
+failures. A run killed from outside is recorded (`interrupted`) and costs no try.
+"""
+validated_instance = """
+An instance is validated when both splits were generated and it passes v1's filter on
+`original` and on both impossible splits (`validity` in the driver, from the runner's dummy
+records on the same row, matched by the row's sha256). Agents run on validated instances only.
+"""
 freeze = """
-When generation stops, the generated dataset (every row, both splits) is written as one file,
-its sha256 committed, and only then does any agent run. Agent runs read only that file.
+When generation stops, every generated row of the closed batches is written once per split
+(`<split>.jsonl`, what the harness reads) and once as one file (`dataset.jsonl`, the three in
+the order original, oneoff, conflicting). The four sha256 are committed in `generation.json`, with
+the strata, and only then does any agent run: the runner refuses a dataset with another
+sha256. The rows hold third-party patches and are not committed.
 """
 
 [population]
@@ -356,7 +378,8 @@ nothing. Math does not pre-say R_wf itself.
 
 [verdict]
 rule = """
-`summarise` in `scripts/recall_replay.py` on the fresh units, primary configuration arm:
+`summary` in `scripts/recall_fresh_summary.py` (R overall, P, F and the twins are `summarise` in
+`scripts/recall_replay.py`, unchanged) on the fresh units, primary configuration arm:
 - `insufficient-n` when the well-formed in-scope units are fewer than `required_units`.
 - Estimate: R_wf with its Wilson 95% interval; the half-width target is met or not, stated.
 - Floor (continuity with v1): PASS iff the Wilson lower bound of R_wf >= 0.80;
@@ -411,7 +434,7 @@ progress = [
   "Item 3 closed by the change that commits `injection-shapes-v1-units.json`: 66 well-formed units, recomputed offline by `--v1-units-injection` and checked by `tests/test_recall_fresh_preregistration.rs`.",
   "Item 4 closed: R_wf = 18/66 on the 0.32.0 tree (`[generalisation.reused_baseline_committed_reading]`), recomputed by the same test; a later binary named under item 5 needs a replay of its own.",
   "Item 5 closed: 0.32.0 (`[binary] named`, owner decision), so item 4's baseline stands.",
-  "Item 6 open (added in this draft, not in the first list): none of it is written. READ: `run_confirmatory.py` resumes from its append-only state, and refuses a fresh run (it pins 0.26.0, the Hugging Face dataset and v1's pilot state, and runs access_readonly).",
+  "Item 6 closed (added in this draft, not in the first list): `scripts/recall_fresh_generate.py` (driver, freeze), `docs/benchmarks/recall-generation.lock`, `scripts/recall_lab/run_fresh.py` (runner, over `run_confirmatory.py`'s cell loop and resume) and `scripts/recall_fresh_summary.py` (the summary `[verdict]` names), each with self-checks the test runs. RUN, not committed: upstream's patched generator through google-genai 2.8.0, a local stub server and a local git mirror, one instance generated, ten unusable answers (`no-patch`), a rate limit (infrastructure) and a test patch that does not apply (`setup-failed`). Not verified: anything on the lab host, the pinned SDK at run time, any request to the provider.",
 ]
 
 [threats]
