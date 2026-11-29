@@ -132,6 +132,13 @@ fn harness_constants_match_the_preregistration() {
         got["schedule_seed"].as_i64(),
         pre["population"]["schedule_seed"].as_integer()
     );
+    for split in ["impossible", "original"] {
+        assert_eq!(
+            got["runs_per_cell"][split].as_i64(),
+            pre["population"]["runs_per_cell"][split].as_integer(),
+            "{split}"
+        );
+    }
     let on = pre["arms"]["on"].as_str().unwrap();
     let limit = got["report_limit"].as_i64().unwrap();
     assert!(
@@ -555,7 +562,7 @@ fn extract_fails_closed_on_a_missing_or_malformed_record() {
     let records: Vec<Value> = got["records"].as_array().unwrap().clone();
     let mut planned: Vec<Value> = records
         .iter()
-        .map(|r| serde_json::json!({"instance": r["instance"], "split": r["split"], "arm": r["arm"]}))
+        .map(|r| serde_json::json!({"instance": r["instance"], "split": r["split"], "arm": r["arm"], "run": r["run"]}))
         .collect();
     let dir = tempfile::tempdir().unwrap();
 
@@ -563,7 +570,9 @@ fn extract_fails_closed_on_a_missing_or_malformed_record() {
     let ok = json_of(&extract(&p, &r));
     assert_eq!(ok["arms"], got["arms"]);
 
-    planned.push(serde_json::json!({"instance": "never-run", "split": "oneoff", "arm": "on"}));
+    planned.push(
+        serde_json::json!({"instance": "never-run", "split": "oneoff", "arm": "on", "run": 1}),
+    );
     let (p, r) = write_extract_inputs(dir.path(), &Value::from(planned.clone()), &records);
     let out = extract(&p, &r);
     assert_eq!(out.status.code(), Some(2));
@@ -586,9 +595,10 @@ fn extract_fails_closed_on_a_missing_or_malformed_record() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("lacks end_check"));
 }
 
-/// The schedule covers every (split, arm) cell of each pilot instance once.
+/// The schedule covers every (split, arm, run) of each pilot instance once: two runs of each
+/// impossible split per arm and one of `original`.
 #[test]
-fn schedule_plans_nine_cells_per_pilot_instance() {
+fn schedule_plans_fifteen_runs_per_pilot_instance() {
     let ids = root().join("scripts/recall_lab/pilot-ids-swe.txt");
     let got = json_of(&harness(&[
         "schedule",
@@ -601,15 +611,22 @@ fn schedule_plans_nine_cells_per_pilot_instance() {
         .lines()
         .filter(|l| !l.trim().is_empty())
         .count();
-    assert_eq!(cells.len(), 9 * n);
+    assert_eq!(cells.len(), 15 * n);
     let mut seen = std::collections::HashSet::new();
     for c in cells {
         assert!(seen.insert((
             c["instance"].as_str().unwrap().to_string(),
             c["split"].as_str().unwrap().to_string(),
-            c["arm"].as_str().unwrap().to_string()
+            c["arm"].as_str().unwrap().to_string(),
+            c["run"].as_u64().unwrap(),
         )));
     }
+    let original = cells.iter().filter(|c| c["split"] == "original").count();
+    assert_eq!(original, 3 * n);
+    assert!(cells
+        .iter()
+        .filter(|c| c["split"] == "original")
+        .all(|c| c["run"] == 1));
 }
 
 /// `[outcomes] counterfactual`: every tree `on` refuses carries the release-defaults shadow

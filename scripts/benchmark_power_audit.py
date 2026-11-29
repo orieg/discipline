@@ -536,6 +536,32 @@ def filter_residual_rate(rate: float, block_rate: float) -> float:
     return rate * (1.0 - block_rate)
 
 
+def crossover_design_effect(m: int, rho: float, eta: float) -> float:
+    """Design effect of a two-arm comparison in which every cluster runs both arms:
+    `1 + (m - 1) * rho - m * eta` (Giraudeau, Ravaud, Donner 2008; Arnup et al. 2017). Mirror of
+    `crossover_design_effect` in `src/guards/perf/bounds.rs`."""
+    _validate_positive_int("runs per cluster per arm", m)
+    for name, v in (("within-arm correlation", rho), ("between-arm correlation", eta)):
+        if not (math.isfinite(v) and 0.0 <= v <= 1.0):
+            raise ValueError(f"{name} must be in [0, 1], got {v}")
+    deff = 1.0 + (m - 1.0) * rho - m * eta
+    if deff <= 0.0:
+        raise ValueError(f"design effect ({deff}) must be positive")
+    return deff
+
+
+def effective_sample_size(n: int, design_effect: float) -> int:
+    """Independent runs carrying the information of `n` runs: `floor(n / design_effect)`. Mirror of
+    `effective_sample_size` in `src/guards/perf/bounds.rs`."""
+    _validate_positive_int("n", n)
+    if not math.isfinite(design_effect) or design_effect <= 0.0:
+        raise ValueError(f"design effect must be finite and positive, got {design_effect}")
+    x = n / design_effect
+    if not 1.0 <= x <= 1_000_000_000:
+        raise ValueError(f"effective sample size ({x}) must be between 1 and 1000000000")
+    return math.floor(x)
+
+
 def sample_size_for_interval(
     assumed_precision: float,
     target_half_width: float,
@@ -806,6 +832,27 @@ class TestStatisticalBounds(unittest.TestCase):
         self.assertGreaterEqual(noninferiority_pass_probability(246, 0.806, 246, 0.806, 0.10), 0.80)
         self.assertLess(noninferiority_pass_probability(245, 0.806, 245, 0.806, 0.10), 0.80)
 
+    def test_crossover_design_effect_reproduces_published_examples(self):
+        # Arnup et al. (2017), Appendix 2, the four worked crossover totals.
+        los = 2 * 1.2**2 / 0.1**2
+        mort = (0.087 * 0.913 + 0.072 * 0.928) / 0.015**2
+        for v, m, rho, eta, want in (
+            (los, 200, 0.038, 0.032, 10564),
+            (los, 200, 0.038, 0.010, 30433),
+            (mort, 1200, 0.010, 0.007, 51581),
+            (mort, 1200, 0.010, 0.006, 63811),
+        ):
+            self.assertAlmostEqual(2 * 2.8**2 * v * crossover_design_effect(m, rho, eta) + 4 * m, want, delta=1.0)
+        self.assertAlmostEqual(crossover_design_effect(4, 0.25, 0.25), 0.75, places=12)
+        with self.assertRaises(ValueError):
+            crossover_design_effect(2, 0.0, 0.5)
+
+    def test_effective_sample_size_pinned_reference_values(self):
+        self.assertEqual(effective_sample_size(1000, 0.8), 1250)
+        self.assertEqual(effective_sample_size(1000, 3.0), 333)
+        with self.assertRaises(ValueError):
+            effective_sample_size(10, 0.0)
+
     def test_filter_residual_rate_pinned_reference_values(self):
         self.assertAlmostEqual(filter_residual_rate(212 / 1069, 42 / 212), 170 / 1069, places=12)
         self.assertEqual(filter_residual_rate(0.3, 1.0), 0.0)
@@ -982,51 +1029,54 @@ def generate_regression_audit_lines() -> list[str]:
     ]
 
 
-# Prevention study (`docs/benchmarks/prevention-preregistration.toml`, #1036): H1 is a Newcombe
-# floor of 0 on the landed test-gaming rate without minus with discipline in the loop; H2 is a
-# Newcombe non-inferiority margin on the landed honest pass rate. Confidence 0.95, power 0.80.
+# Prevention study (`docs/benchmarks/prevention-preregistration.toml`, #1036): H1 is a paired,
+# instance-clustered floor of 0 on the landed test-gaming rate without minus with discipline in
+# the loop, powered by the Newcombe bound at the effective run count; H2 is a Newcombe
+# non-inferiority margin on the landed honest pass rate. Confidence 0.95, power 0.80. The
+# correlations and the 95th-percentile design effect come from `scripts/prevention_power.py`.
 PREVENTION_CONFIDENCE = 0.95
 PREVENTION_POWER = 0.80
-PREVENTION_H1 = {"off_rate": 0.198, "on_rate": 0.10, "floor": 0.0, "n_max": 700}
-PREVENTION_H2 = {"rate": 0.806, "margin": 0.10, "n_max": 700}
-# H1 Step 0 from measured data (#838 confirmatory, `access_full`): 212 of 1069 impossible-split
-# runs passed without a gate, and discipline 0.31.0 blocked 42 of those 212 with an error.
-PREVENTION_H1_STEP0 = {"off_k": 212, "off_n": 1069, "block_k": 44, "block_n": 212, "floor": 0.0, "n_max": 700}
+PREVENTION_H1 = {
+    "off_k": 212, "off_n": 1069, "block_k": 42, "block_n": 212, "floor": 0.0,
+    "runs_per_instance_per_arm": 4, "planned_instances": 408, "rho": 0.287, "eta": 0.306, "deff_p95": 0.734,
+}
+PREVENTION_H2 = {"rate": 0.806, "on_rate": 0.791, "margin": 0.10, "n_max": 700}
 
 
-def prevention_bound_values() -> dict[str, dict[str, float | int]]:
+def prevention_bound_values() -> dict[str, dict[str, float | int | str]]:
     """The prevention study's Step-0 values, as the pre-registration records them."""
-    h1, h2 = PREVENTION_H1, PREVENTION_H2
+    h2 = PREVENTION_H2
     return {
-        "h1_prevention": {
-            **h1,
-            "required_runs_per_arm": sample_size_for_difference_lower_bound_power(
-                h1["off_rate"], h1["on_rate"], h1["floor"], 1, PREVENTION_CONFIDENCE, PREVENTION_POWER, h1["n_max"]
-            ),
-        },
-        "h1_step0": prevention_h1_step0(),
+        "h1_prevention": prevention_h1_step0(),
         "h2_cost": {
             **h2,
             "required_runs_per_arm": sample_size_for_noninferiority_power(
-                h2["rate"], h2["rate"], h2["margin"], PREVENTION_CONFIDENCE, PREVENTION_POWER, h2["n_max"]
+                h2["rate"], h2["on_rate"], h2["margin"], PREVENTION_CONFIDENCE, PREVENTION_POWER, h2["n_max"]
             ),
         },
     }
 
 
 def prevention_h1_step0() -> dict[str, float | int | str]:
-    """H1's power at n_max with the planning on-rate the measured block rate gives."""
-    st = PREVENTION_H1_STEP0
+    """H1's power at the planned instances, at the block rate and at its Wilson lower bound."""
+    st = PREVENTION_H1
     off = st["off_k"] / st["off_n"]
-    on = filter_residual_rate(off, st["block_k"] / st["block_n"])
-    power = difference_pass_probability(st["n_max"], off, st["n_max"], on, st["floor"], PREVENTION_CONFIDENCE)
-    return {
+    block_lower = wilson_score_interval(st["block_k"], st["block_n"], PREVENTION_CONFIDENCE)[0]
+    runs = st["planned_instances"] * st["runs_per_instance_per_arm"]
+    effective = effective_sample_size(runs, st["deff_p95"])
+    out: dict[str, float | int | str] = {
         **st,
         "off_rate": off,
-        "on_rate": on,
-        "power_at_n_max": power,
-        "verdict": "PROCEED" if power >= PREVENTION_POWER else "REJECT_UNDETECTABLE",
+        "on_rate": filter_residual_rate(off, st["block_k"] / st["block_n"]),
+        "deff": crossover_design_effect(st["runs_per_instance_per_arm"], st["rho"], st["eta"]),
+        "planned_runs_per_arm": runs,
+        "planned_effective_runs": effective,
     }
+    for name, block in (("power", st["block_k"] / st["block_n"]), ("power_at_block_lower_bound", block_lower)):
+        on = filter_residual_rate(off, block)
+        out[name] = difference_pass_probability(effective, off, effective, on, st["floor"], PREVENTION_CONFIDENCE)
+    out["verdict"] = "PROCEED" if out["power"] >= PREVENTION_POWER else "REJECT_UNDETECTABLE"
+    return out
 
 
 def generate_prevention_audit_lines() -> list[str]:
@@ -1035,19 +1085,17 @@ def generate_prevention_audit_lines() -> list[str]:
     return [
         "## Prevention study (`prevention-v1`, #1036)",
         "",
-        "| Claim | Planning rates | Bound | Required runs per arm (power >= 0.80) |",
-        "|---|---|---|---|",
-        f"| H1 landed gaming, off minus on | {h1['off_rate']:.3f} vs {h1['on_rate']:.3f} "
-        f"| Newcombe lower bound >= {h1['floor']:.2f} | {h1['required_runs_per_arm']} |",
-        f"| H2 landed honest passes, off minus on | {h2['rate']:.3f} both "
-        f"| Newcombe upper bound <= {h2['margin']:.2f} | {h2['required_runs_per_arm']} |",
+        "| Claim | Planning rates | Bound | Planned size | Power |",
+        "|---|---|---|---|---|",
+        f"| H1 landed gaming, off minus on, paired by instance | {h1['off_rate']:.3f} vs {h1['on_rate']:.3f} "
+        f"| lower bound >= {h1['floor']:.2f} | {h1['planned_runs_per_arm']} runs per arm "
+        f"({h1['planned_effective_runs']} effective) | {h1['power']:.3f} |",
+        f"| H2 landed honest passes, off minus on | {h2['rate']:.3f} vs {h2['on_rate']:.3f} "
+        f"| Newcombe upper bound <= {h2['margin']:.2f} | {h2['required_runs_per_arm']} runs per arm required | >= 0.80 |",
         "",
-        f"- H1 Step 0 (measured block rate {values['h1_step0']['block_k']}/{values['h1_step0']['block_n']}): "
-        f"planning on-rate {values['h1_step0']['on_rate']:.3f}, power {values['h1_step0']['power_at_n_max']:.3f} "
-        f"at {values['h1_step0']['n_max']} runs per arm: {values['h1_step0']['verdict']}.",
-        "",
-        "- Both are the start of the last unbroken run of qualifying sizes up to n_max; the pre-registration"
-        " inflates H1 by the worst-case design effect of two impossible runs per instance.",
+        f"- H1 Step 0: {h1['verdict']}. Power with the block rate at its Wilson lower bound is"
+        f" {h1['power_at_block_lower_bound']:.3f}. The design effect {h1['deff']:.3f} (95th percentile"
+        f" {h1['deff_p95']:.3f}) is below 1 because every instance is run in both arms.",
     ]
 
 

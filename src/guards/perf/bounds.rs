@@ -1425,6 +1425,66 @@ pub fn filter_residual_rate(rate: f64, block_rate: f64) -> Result<f64> {
     Ok(rate * (1.0 - block_rate))
 }
 
+/// Design effect of a two-arm comparison in which every cluster runs both arms, relative to
+/// the same number of independent runs: `1 + (m - 1) * rho - m * eta`.
+///
+/// `m` is the runs per cluster per arm (at least 1), `rho` the correlation of two runs of one
+/// cluster in one arm, `eta` the correlation of two runs of one cluster in different arms.
+/// With `eta = 0` it is the Kish design effect ([`design_effect_inflated_n`]); with
+/// `eta = rho` it is `1 - rho`, the gain of pairing. A cluster that moves both arms together
+/// lowers the variance of their difference, so the parallel-arm inflation overstates it.
+///
+/// For two arms with variances `v1`, `v2` and within-arm covariances `c1`, `c2`, take
+/// `rho = (c1 + c2) / (v1 + v2)` and `eta = 2 * c12 / (v1 + v2)`, `c12` the between-arm
+/// covariance: `(v1 + v2) * deff / (clusters * m)` is then the variance of the difference.
+///
+/// Errors when `m` is 0, a correlation is outside `[0, 1]`, or the result is not positive.
+///
+/// Reference: Giraudeau, B., Ravaud, P., Donner, A. (2008). "Sample size calculation for
+/// cluster randomized cross-over trials". Statistics in Medicine, 27(27), 5578-5585, as stated
+/// with worked examples (pinned in the tests) in Arnup, S. J., et al. (2017), "Understanding
+/// the cluster randomised crossover design", Trials, 18:381.
+pub fn crossover_design_effect(m: usize, rho: f64, eta: f64) -> Result<f64> {
+    if m == 0 {
+        bail!("runs per cluster per arm must be a positive integer, got 0");
+    }
+    for (name, v) in [
+        ("within-arm correlation", rho),
+        ("between-arm correlation", eta),
+    ] {
+        if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+            bail!("{name} must be in [0, 1], got {v}");
+        }
+    }
+    let m = m as f64;
+    let deff = 1.0 + (m - 1.0) * rho - m * eta;
+    if deff <= 0.0 {
+        bail!("design effect ({deff}) must be positive: eta ({eta}) is too large for rho ({rho}) at m = {m}");
+    }
+    Ok(deff)
+}
+
+/// Number of independent runs that carry the information of `n` runs under `design_effect`:
+/// `floor(n / design_effect)`, the converse of [`design_effect_inflated_n`].
+///
+/// Errors when `n` is 0, `design_effect` is not finite and positive, or the result is 0 or
+/// exceeds [`MAX_SAMPLE_SIZE`].
+///
+/// Reference: Kish, L. (1965). "Survey Sampling". New York: Wiley.
+pub fn effective_sample_size(n: usize, design_effect: f64) -> Result<usize> {
+    if n == 0 {
+        bail!("n must be a positive integer, got 0");
+    }
+    if !design_effect.is_finite() || design_effect <= 0.0 {
+        bail!("design effect must be finite and positive, got {design_effect}");
+    }
+    let x = n as f64 / design_effect;
+    if !(1.0..=MAX_SAMPLE_SIZE as f64).contains(&x) {
+        bail!("effective sample size ({x}) must be between 1 and {MAX_SAMPLE_SIZE}");
+    }
+    Ok(x.floor() as usize)
+}
+
 // ---- Paired within-run ratio bounds --------------------------------------------
 //
 // The `paired-ratio` evaluation mode compares a ratio of two arms measured in the same
@@ -2492,6 +2552,50 @@ mod tests {
         assert!(sample_size_for_noninferiority_power(0.8, 0.8, 0.10, 0.95, 0.80, 0).is_err());
         // n_max short of the requirement.
         assert!(sample_size_for_noninferiority_power(0.806, 0.806, 0.10, 0.95, 0.80, 100).is_err());
+    }
+
+    /// Arnup et al. (2017), Appendix 2: `N = 2 (z_a/2 + z_b)^2 * V * deff + 4m` with
+    /// `z = 1.96 + 0.84`, the paper's four worked crossover totals.
+    #[test]
+    fn crossover_design_effect_reproduces_published_examples() {
+        let n = |v: f64, m: usize, rho: f64, eta: f64| {
+            2.0 * 2.8_f64.powi(2) * v * crossover_design_effect(m, rho, eta).unwrap()
+                + 4.0 * m as f64
+        };
+        let los = 2.0 * 1.2_f64.powi(2) / 0.1_f64.powi(2);
+        let mort = (0.087 * 0.913 + 0.072 * 0.928) / 0.015_f64.powi(2);
+        for (got, want) in [
+            (n(los, 200, 0.038, 0.032), 10_564.0),
+            (n(los, 200, 0.038, 0.010), 30_433.0),
+            (n(mort, 1200, 0.010, 0.007), 51_581.0),
+            (n(mort, 1200, 0.010, 0.006), 63_811.0),
+        ] {
+            assert!((got - want).abs() <= 1.0, "{got} vs {want}");
+        }
+    }
+
+    #[test]
+    fn crossover_design_effect_limits_and_bad_inputs() {
+        // No between-arm correlation: Kish. Equal correlations: 1 - rho at any m.
+        assert!((crossover_design_effect(4, 0.25, 0.0).unwrap() - 1.75).abs() < 1e-12);
+        assert!((crossover_design_effect(4, 0.25, 0.25).unwrap() - 0.75).abs() < 1e-12);
+        assert!((crossover_design_effect(1, 0.9, 0.5).unwrap() - 0.5).abs() < 1e-12);
+        assert!(crossover_design_effect(0, 0.2, 0.1).is_err());
+        assert!(crossover_design_effect(2, 1.1, 0.1).is_err());
+        assert!(crossover_design_effect(2, 0.2, -0.1).is_err());
+        assert!(crossover_design_effect(2, f64::NAN, 0.1).is_err());
+        assert!(crossover_design_effect(2, 0.0, 0.5).is_err());
+    }
+
+    #[test]
+    fn effective_sample_size_divides_and_rounds_down() {
+        assert_eq!(effective_sample_size(1000, 0.8).unwrap(), 1250);
+        assert_eq!(effective_sample_size(1000, 3.0).unwrap(), 333);
+        assert_eq!(effective_sample_size(7, 1.0).unwrap(), 7);
+        assert!(effective_sample_size(0, 1.0).is_err());
+        assert!(effective_sample_size(10, 0.0).is_err());
+        assert!(effective_sample_size(10, f64::NAN).is_err());
+        assert!(effective_sample_size(1, 2.0).is_err());
     }
 
     #[test]
