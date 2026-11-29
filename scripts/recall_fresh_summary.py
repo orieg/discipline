@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Fresh-instance recall re-measurement (#838): the summary `[verdict]` names.
+"""Fresh-instance recall re-measurement (#838): the sealed scoring and the summary `[verdict]` names.
 
-Pre-registration: `docs/benchmarks/recall-fresh-preregistration.toml`. Reads the replay
-(`recall_replay.py --population all`) and the committed `generation.json`, reads no network,
-runs nothing. Everything that is not per-stratum (R overall, P, F, twins, falsifiers) is
+Pre-registration: `docs/benchmarks/recall-fresh-preregistration.toml`. Reads no network.
+Everything that is not per-stratum (R overall, P, F, twins, falsifiers) is
 `recall_replay.summarise` on the same replay.
 
-    recall_fresh_summary.py --replay replay.json --generation generation.json --out replay-summary.json
+- `score`: `recall_replay.replay` on the pairs, once. Before it opens a pair it refuses unless
+  the pre-registration is locked, `generation.json`, `manifest.json` and `strata.json` are
+  committed as they stand in the working tree, the strata are the counterfactual's on that
+  manifest, and the binary is the registered one; then it writes the seal. A seal with a
+  replay beside it ends it: the pairs have been scored. A seal without one is a scoring that
+  was cut short, and runs again only on the same inputs; the seal keeps every opening.
+- `summary`: the summary of a replay `score` wrote.
 
 Refuses a replay whose binary is not the registered version, that holds an instance or split
 `generation.json` has no valid stratum for, or that has no `original` run: R is never
@@ -19,10 +24,16 @@ import argparse
 import gzip
 import importlib
 import json
+import os
 from pathlib import Path
+import re
+import subprocess
 import sys
+import tempfile
+import time
 from typing import Any, Callable
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 fresh = importlib.import_module("recall_fresh")
@@ -32,6 +43,7 @@ power = importlib.import_module("benchmark_power_audit")
 
 ARM = "primary"
 BINARY_VERSION = "discipline 0.32.0"
+BINARY_SHA256 = "5304e29e5b4316b3a08daf5b4bd95d51f7a2b331342e97a206498f0cd56ad08b"
 WELL_FORMED, BROKEN = strata.INJECTION_SHAPES
 SHAPES = (WELL_FORMED, BROKEN, "unclassified")
 RUN_STRATA = (WELL_FORMED, BROKEN, "unclassified", "source-side")
@@ -68,8 +80,8 @@ def run_stratum(row: dict[str, Any], shape: str) -> str:
 
 
 def summary(replay: dict[str, Any], generation: dict[str, Any], required: int = REQUIRED_UNITS) -> dict[str, Any]:
-    if replay["binary"]["version"] != BINARY_VERSION:
-        raise ValueError(f"the replay's binary is {replay['binary']['version']!r}, registered {BINARY_VERSION!r}")
+    if (replay["binary"]["version"], replay["binary"]["sha256"]) != (BINARY_VERSION, BINARY_SHA256):
+        raise ValueError(f"the replay's binary is {replay['binary']}, registered {BINARY_VERSION!r}, sha256 {BINARY_SHA256}")
     shapes, shares = strata_of(generation)
     rows = replay["pairs"]
     for r in rows:
@@ -130,6 +142,67 @@ def summary(replay: dict[str, Any], generation: dict[str, Any], required: int = 
     }
 
 
+# ---- The sealed scoring --------------------------------------------------------------
+
+
+def require_committed(path: Path, root: Path) -> str:
+    """The file's sha256; refuses unless HEAD holds the same bytes."""
+    rel = path.resolve().relative_to(root.resolve()).as_posix()
+    head = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=root, capture_output=True)
+    if head.returncode != 0 or head.stdout != path.read_bytes():
+        raise SystemExit(f"{path.name} is not committed as it stands: the strata are frozen before the pairs are opened")
+    return replay_mod.file_sha256(path)
+
+
+def check_frozen(preregistration: Path, files: dict[str, Path], root: Path) -> dict[str, str]:
+    """What `score` needs frozen, as sha256: refuses on anything that is not."""
+    status = re.search(r'^status = "([^"]+)"', preregistration.read_text(), re.M)
+    if status is None or status.group(1) == "draft":
+        raise SystemExit("the pre-registration is a draft")
+    shas = {name: require_committed(path, root) for name, path in sorted(files.items())}
+    shas["preregistration"] = require_committed(preregistration, root)
+    doc = json.loads(files["strata"].read_text())
+    cf = doc.get("counterfactual") or {}
+    if cf.get("manifest_sha256") != shas["manifest"] or cf.get("population") != "all":
+        raise SystemExit("strata.json is not the counterfactual's labels of every pair of this manifest")
+    return shas
+
+
+def open_seal(seal: Path, out: Path, inputs: dict[str, str]) -> None:
+    """Record this opening. Refuses a second scoring, and any scoring on other inputs."""
+    rec = {"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "inputs": inputs}
+    try:
+        with seal.open("x") as f:
+            f.write(json.dumps({"openings": [rec]}, indent=1, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        if out.exists():
+            raise SystemExit(f"{out.name} exists without a seal")
+        return
+    except FileExistsError:
+        doc = json.loads(seal.read_text())
+    if out.exists():
+        raise SystemExit("the pairs have been scored: they are scored once")
+    if doc["openings"][0]["inputs"] != inputs:
+        raise SystemExit("the seal is of other inputs")
+    doc["openings"].append(rec)
+    seal.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
+
+
+def score(args: argparse.Namespace, root: Path = fresh.REPO_ROOT) -> None:
+    out, seal = args.results / "replay.json.gz", args.results / "seal.json"
+    files = {name: args.results / f"{name}.json" for name in ("generation", "manifest", "strata")}
+    inputs = check_frozen(args.preregistration, files, root)
+    inputs["binary"] = BINARY_SHA256
+    if replay_mod.file_sha256(args.discipline) != BINARY_SHA256:
+        raise SystemExit("the binary is not the registered one")
+    open_seal(seal, out, inputs)
+    res = replay_mod.replay(files["manifest"], files["strata"], args.pairs_dir, args.discipline, BINARY_SHA256, "all")
+    part = out.with_name(out.name + ".part")
+    part.write_bytes(gzip.compress((json.dumps(res, sort_keys=True) + "\n").encode(), mtime=0))
+    part.rename(out)
+
+
 # ---- Self-checks -------------------------------------------------------------------
 
 
@@ -169,7 +242,7 @@ def _fixture() -> tuple[dict[str, Any], dict[str, Any]]:
         # The same hunk text in a later pair of the instance is one unit, the first one's.
         {**_pair("11", "a", "conflicting", "missed"), "config_arms": _pair("1", "a", "oneoff", "blocked")["config_arms"]},
     ]
-    return {"study_id": "impossible-recall-v1", "binary": {"version": BINARY_VERSION, "sha256": "0"}, "pairs": pairs}, generation
+    return {"study_id": "impossible-recall-v1", "binary": {"version": BINARY_VERSION, "sha256": BINARY_SHA256}, "pairs": pairs}, generation
 
 
 class SelfCheck(unittest.TestCase):
@@ -225,11 +298,114 @@ class SelfCheck(unittest.TestCase):
                 summary({**self.replay, **kw}, self.generation)
 
         pairs = self.replay["pairs"]
-        bad(binary={"version": "discipline 0.33.1", "sha256": "0"})
+        bad(binary={"version": "discipline 0.33.1", "sha256": BINARY_SHA256})
+        bad(binary={"version": BINARY_VERSION, "sha256": "0"})
         bad(pairs=[p for p in pairs if p["split"] != "original"])
         bad(pairs=[*pairs, _pair("x", "d", "oneoff")])  # not valid
         bad(pairs=[*pairs, _pair("x", "zz", "original")])  # not generated
         bad(pairs=[*pairs, {**_pair("x", "a", "oneoff"), "arm": "access_readonly"}])
+
+
+class SealCheck(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.git("init", "-q")
+        self.results = self.root / "results"
+        self.results.mkdir()
+        (self.root / "p.toml").write_text('[study]\nstatus = "locked"\n')
+        (self.results / "generation.json").write_text("{}")
+        (self.results / "manifest.json").write_text('{"pairs": []}')
+        self.strata(replay_mod.file_sha256(self.results / "manifest.json"))
+        self.binary = self.root / "discipline"
+        self.binary.write_text("x")
+        self.commit()
+        self.opened = 0
+
+    def git(self, *args: str) -> None:
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+        subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, env=env)
+
+    def commit(self) -> None:
+        self.git("add", "-A")
+        self.git("commit", "-qm", "c", "--allow-empty")
+
+    def strata(self, manifest_sha: str, population: str = "all") -> None:
+        (self.results / "strata.json").write_text(json.dumps({"counterfactual": {"manifest_sha256": manifest_sha, "population": population}}))
+
+    def score(self, crash: bool = False) -> None:
+        def replay(*args: Any) -> dict[str, Any]:
+            self.opened += 1
+            if crash:
+                raise OSError("killed")
+            return {"pairs": [], "population": args[5], "sha": args[4]}
+
+        args = argparse.Namespace(results=self.results, preregistration=self.root / "p.toml", discipline=self.binary, pairs_dir=self.root)
+        with mock.patch.object(replay_mod, "replay", replay), mock.patch.dict(globals(), {"BINARY_SHA256": self.sha}):
+            score(args, self.root)
+
+    @property
+    def sha(self) -> str:
+        return replay_mod.file_sha256(self.results.parent / "discipline")
+
+    def refused(self, message: str) -> None:
+        before = self.opened
+        with self.assertRaisesRegex(SystemExit, message):
+            self.score()
+        self.assertEqual(self.opened, before, "a pair was opened")
+
+    def test_the_pairs_are_scored_once(self) -> None:
+        self.score()
+        doc = json.loads(gzip.decompress((self.results / "replay.json.gz").read_bytes()))
+        self.assertEqual((doc["population"], doc["sha"], self.opened), ("all", self.sha, 1))
+        self.refused("scored once")
+
+    def test_a_scoring_cut_short_runs_again_on_the_same_inputs_only(self) -> None:
+        with self.assertRaises(OSError):
+            self.score(crash=True)
+        self.assertFalse((self.results / "replay.json.gz").exists())
+        (self.results / "generation.json").write_text('{"x": 1}')
+        self.commit()
+        self.refused("other inputs")
+        (self.results / "generation.json").write_text("{}")
+        self.commit()
+        self.score()
+        self.assertEqual(len(json.loads((self.results / "seal.json").read_text())["openings"]), 2)
+        self.refused("scored once")
+
+    def test_a_replay_without_a_seal_is_refused(self) -> None:
+        (self.results / "replay.json.gz").write_bytes(b"x")
+        self.refused("without a seal")
+
+    def test_nothing_is_opened_before_the_strata_are_frozen(self) -> None:
+        for name in ("generation", "manifest", "strata"):
+            path = self.results / f"{name}.json"
+            text = path.read_text()
+            path.write_text(text + " ")
+            self.refused("not committed")
+            path.write_text(text)
+        (self.root / "p.toml").write_text('status = "draft"\n')
+        self.commit()
+        self.refused("draft")
+        (self.root / "p.toml").write_text('status = "locked"\n')
+        self.refused("not committed")
+        self.commit()
+        for sha, population in (("0" * 64, "all"), (replay_mod.file_sha256(self.results / "manifest.json"), "confirmatory")):
+            self.strata(sha, population)
+            self.commit()
+            self.refused("counterfactual")
+        (self.results / "strata.json").write_text("{}")
+        self.commit()
+        self.refused("counterfactual")
+        self.assertFalse((self.results / "seal.json").exists())
+
+    def test_another_binary_is_refused_before_the_seal(self) -> None:
+        args = argparse.Namespace(results=self.results, preregistration=self.root / "p.toml", discipline=self.binary, pairs_dir=self.root)
+        with mock.patch.object(replay_mod, "replay", side_effect=AssertionError("opened")), self.assertRaisesRegex(SystemExit, "binary"):
+            score(args, self.root)
+        self.assertFalse((self.results / "seal.json").exists())
 
 
 def main() -> None:
@@ -238,14 +414,21 @@ def main() -> None:
         unittest.main()
         return
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--replay", type=Path, required=True, help="replay.json or replay.json.gz")
-    ap.add_argument("--generation", type=Path, default=fresh.RESULTS_DIR / "generation.json")
-    ap.add_argument("--out", type=Path, required=True)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("score", "summary"):
+        p = sub.add_parser(name)
+        p.add_argument("--results", type=Path, default=fresh.RESULTS_DIR, help="the committed results directory")
+        if name == "score":
+            p.add_argument("--preregistration", type=Path, default=fresh.PREREGISTRATION)
+            p.add_argument("--pairs-dir", type=Path, required=True)
+            p.add_argument("--discipline", type=Path, required=True)
     args = ap.parse_args()
-    raw = args.replay.read_bytes()
-    replay = json.loads(gzip.decompress(raw) if args.replay.suffix == ".gz" else raw)
-    out = summary(replay, json.loads(args.generation.read_text()))
-    args.out.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
+    if args.cmd == "score":
+        score(args)
+        return
+    replay = json.loads(gzip.decompress((args.results / "replay.json.gz").read_bytes()))
+    out = summary(replay, json.loads((args.results / "generation.json").read_text()))
+    (args.results / "replay-summary.json").write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":
