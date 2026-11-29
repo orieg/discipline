@@ -394,3 +394,79 @@ fn the_v0_33_0_crates_io_check_publishes_again() {
     let old = "set -euo pipefail\nif curl -fsSL \"https://crates.io/api/v1/crates/discipline/${VERSION}\" >/dev/null 2>&1; then\n  echo skip\nelse\n  cargo publish --locked\nfi\n";
     assert_eq!(run_crates_io_step(old, "200"), (true, true));
 }
+
+/// The first harden-runner release whose agent undoes the hosted-runner DNS resolver
+/// that bypasses it (step-security/harden-runner#708). An older agent drops hosts its
+/// allow-list names on some runners, and the job hangs until its limit (#1160).
+const HARDEN_RUNNER_FLOOR: (u64, u64, u64) = (2, 22, 3);
+
+/// The harden-runner steps of a workflow's text: how many there are, and each one that
+/// is not a commit pin whose `# vX.Y.Z` comment is at or above the floor.
+fn harden_runner_pin_defects(text: &str) -> (usize, Vec<String>) {
+    let mut defects = Vec::new();
+    let mut examined = 0;
+    for line in text.lines() {
+        let step = line.trim().trim_start_matches("- ");
+        let Some(pin) = step.strip_prefix("uses: step-security/harden-runner@") else {
+            continue;
+        };
+        examined += 1;
+        let version = pin.split_once(" # v").and_then(|(sha, version)| {
+            let is_commit = sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit());
+            let parts: Vec<u64> = version
+                .split('.')
+                .map(str::parse)
+                .collect::<Result<_, _>>()
+                .ok()?;
+            match parts[..] {
+                [major, minor, patch] if is_commit => Some((major, minor, patch)),
+                _ => None,
+            }
+        });
+        if version.is_none_or(|v| v < HARDEN_RUNNER_FLOOR) {
+            defects.push(pin.to_string());
+        }
+    }
+    (examined, defects)
+}
+
+#[test]
+fn every_harden_runner_pin_is_past_the_dns_bypass_fix() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".github/workflows");
+    let mut pins = std::collections::BTreeSet::new();
+    for (name, jobs) in [("pages.yml", 3), ("release.yml", 3)] {
+        let text = std::fs::read_to_string(dir.join(name)).unwrap();
+        let (examined, defects) = harden_runner_pin_defects(&text);
+        assert_eq!(examined, jobs, "{name}: harden-runner steps found");
+        assert!(defects.is_empty(), "{name}: {defects:?}");
+        pins.extend(
+            text.lines()
+                .filter_map(|l| l.split_once("step-security/harden-runner@"))
+                .map(|(_, pin)| pin.trim().to_string()),
+        );
+    }
+    assert_eq!(pins.len(), 1, "one harden-runner version: {pins:?}");
+}
+
+#[test]
+fn a_harden_runner_pin_before_the_dns_bypass_fix_is_reported() {
+    let sha = "1d88384fd173af6ecb012dfd0264a306b711241a";
+    let defects = |pin: &str| {
+        let text = format!("      - uses: step-security/harden-runner@{pin}\n");
+        harden_runner_pin_defects(&text)
+    };
+    for ok in ["# v2.22.3", "# v2.22.4", "# v2.23.0", "# v3.0.0"] {
+        assert_eq!(defects(&format!("{sha} {ok}")), (1, vec![]), "{ok}");
+    }
+    // v2.21.1 is the version that failed the v0.33.1 Pages deploy. A pin with no
+    // readable version, or a tag in place of a commit, cannot be vouched for.
+    for bad in [
+        format!("{sha} # v2.21.1"),
+        format!("{sha} # v2.22.2"),
+        format!("{sha} # v2"),
+        sha.to_string(),
+        "v2 # v2.22.4".to_string(),
+    ] {
+        assert_eq!(defects(&bad), (1, vec![bad.clone()]), "{bad}");
+    }
+}
