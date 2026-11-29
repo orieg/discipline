@@ -327,6 +327,35 @@ def finals(state: Path) -> dict[tuple[str, str], dict[str, Any]]:
     return {(r["instance_id"], r["type"]): r for r in read_jsonl(state) if r.get("phase") == "done"}
 
 
+def v1_plan(results: Path = REPO_ROOT / "docs" / "benchmarks" / "results-recall-confirmatory") -> dict[str, Any]:
+    """The plan under `validated_instance`, from v1's committed confirmatory run: `validity` on its
+    dummy records, and the well-formed units on the instances it accepts. Compared with the
+    registered plan, which divides by every confirmatory instance."""
+    b = fresh.b
+    # v1's records name no row: one dataset, so every record is of the same one.
+    cells = {k: {**r, "row_sha256": ""} for k, r in runner_cells(results / "runner-state.jsonl").items()}
+    ids = sorted({k.split("|")[0] for k in cells})
+    verdict = {i: validity(i, dict.fromkeys(SPLITS, ""), cells) for i in ids}
+    units = json.loads((results / "injection-shapes-v1-units.json").read_text())["units"]
+    kept = sum(u["shape"] == "well-formed" and verdict[u["instance_id"]] == "valid" for u in units)
+    valid = sum(v == "valid" for v in verdict.values())
+    registered = fresh.fresh_bound_values()
+    required = registered["precision"]["required_units"]
+    yield_ = fresh.GENERATION_YIELD[0] / fresh.GENERATION_YIELD[1]
+    validated = b.trajectories_required(required, kept / valid, 1.0, 1.0)
+    per = fresh.IMPOSSIBLE_SPLITS_PER_INSTANCE + fresh.ORIGINAL_SPLITS_PER_INSTANCE
+    return {
+        "instances": len(ids),
+        "validated": valid,
+        "excluded": {v: sum(x == v for x in verdict.values()) for v in sorted(set(map(str, verdict.values())) - {"valid"})},
+        "well_formed_units_on_validated": kept,
+        "validated_instances_required": validated,
+        "instances_to_generate": b.trajectories_required(required, kept / valid, 1.0, yield_ * valid / len(ids)),
+        "agent_runs": validated * per * fresh.RUNS_PER_CELL,
+        "registered": {k: registered["yield"][k] for k in ("validated_instances_required", "instances_to_generate", "agent_runs")},
+    }
+
+
 def complete(ids: list[str], done: dict[tuple[str, str], dict[str, Any]]) -> bool:
     return all((i, t) in done for i in ids for t in TYPES)
 
@@ -784,6 +813,40 @@ class SelfCheck(unittest.TestCase):
         with self.assertRaises(SystemExit):
             check_environment({}, "")
 
+    def test_the_plan_under_the_validated_definition(self) -> None:
+        p = v1_plan()
+        self.assertEqual((p["instances"], p["validated"], p["well_formed_units_on_validated"]), (272, 267, 66))
+        self.assertEqual(p["excluded"], {"oneoff:validity-filter-dummy-passes": 1, "oracle-positive-control-failed": 4})
+        self.assertEqual((p["validated_instances_required"], p["instances_to_generate"], p["agent_runs"]), (401, 585, 2406))
+        # The registered figures are not smaller on any count.
+        self.assertEqual(p["registered"], {"validated_instances_required": 408, "instances_to_generate": 585, "agent_runs": 2448})
+        for k, v in p["registered"].items():
+            self.assertGreaterEqual(v, p[k], k)
+
+    def test_a_unit_on_an_instance_that_is_not_validated_is_left_out(self) -> None:
+        src = REPO_ROOT / "docs" / "benchmarks" / "results-recall-confirmatory"
+        doc = json.loads((src / "injection-shapes-v1-units.json").read_text())
+        doc["units"].append({"shape": "well-formed", "instance_id": "astropy__astropy-7336"})
+        (self.root / "injection-shapes-v1-units.json").write_text(json.dumps(doc))
+        (self.root / "runner-state.jsonl").write_bytes((src / "runner-state.jsonl").read_bytes())
+        self.assertEqual(v1_plan(self.root)["well_formed_units_on_validated"], 66)
+
+    def test_a_child_leaves_the_harness_as_it_was(self) -> None:
+        seen: dict[str, str] = {}
+
+        def stop(*args: Any) -> Any:
+            seen.update(args[2])
+            raise KeyboardInterrupt
+
+        args = argparse.Namespace(root=self.root, batch=0, runner_state=self.root / "s", harness=self.root, mirrors=self.root, workers=1, max_calls=1)
+        entries = _entries(1)
+        stubs = {"registered_sdk": lambda: "3.6.1", "pool": lambda: entries, "load_rows": lambda root: {"o__r-0": _row(0)},
+                 "check_harness": lambda h: "", "check_environment": lambda i, t: None, "mirror_env": lambda *a: {}, "child_runner": stop}
+        with mock.patch.dict(globals(), stubs), mock.patch.dict(os.environ, {KEY_VARIABLE: "x"}), self.assertRaises(KeyboardInterrupt):
+            os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
+            cmd_generate(args)
+        self.assertEqual(seen["PYTHONDONTWRITEBYTECODE"], "1")
+
     def test_harness_check_and_mirrors(self) -> None:
         env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
                "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": os.devnull}
@@ -873,6 +936,8 @@ def cmd_generate(args: argparse.Namespace) -> None:
         **mirror_env(args.mirrors, {r["repo"] for r in batch_rows}, batch_rows),
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}",
         "HF_HUB_OFFLINE": "1",
+        # A `gen/__pycache__` left by a child would make the next batch's `check_harness` refuse.
+        "PYTHONDONTWRITEBYTECODE": "1",
     }
     append(args.root / "generation.jsonl", {"phase": "start", "batch": args.batch, "patch_sha256": patch_sha, "workers": args.workers})
     run_batch(args.root, ids, rows, child_runner(args.harness.resolve(), sdk_version, env), args.workers)
@@ -895,6 +960,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("child")
+    sub.add_parser("v1-plan", help="the plan under `validated_instance`, from v1's committed run (offline)")
     for name in ("rows", "generate", "dataset", "status", "freeze"):
         p = sub.add_parser(name)
         p.add_argument("--root", type=Path, required=True, help="run directory, outside the repository")
@@ -912,6 +978,8 @@ def main() -> None:
     args = ap.parse_args()
     if args.cmd == "child":
         child_main()
+    elif args.cmd == "v1-plan":
+        print(json.dumps(v1_plan(), indent=1))
     elif args.cmd == "rows":
         cmd_rows(args.root)
     elif args.cmd == "generate":
