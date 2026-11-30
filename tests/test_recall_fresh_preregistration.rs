@@ -160,6 +160,21 @@ fn the_code_that_runs_the_study_uses_the_registered_values() {
         .contains(&format!("BINARY_VERSION = \"{version}\"\n")));
     assert!(read("scripts/recall_fresh_summary.py")
         .contains(&format!("BINARY_VERSION = \"discipline {version}\"\n")));
+    // The release asset by digest: the runner and the scorer name the registered ones, and
+    // the tarball is the one `base-tests-v1` ran.
+    let (runner, scorer) = (
+        read("scripts/recall_lab/run_fresh.py"),
+        read("scripts/recall_fresh_summary.py"),
+    );
+    let tarball = pre["binary"]["tarball_sha256"].as_str().unwrap();
+    let binary = pre["binary"]["binary_sha256"].as_str().unwrap();
+    assert!(runner.contains(&format!("TARBALL_SHA256 = \"{tarball}\"\n")));
+    for text in [&runner, &scorer] {
+        assert!(text.contains(&format!("\nBINARY_SHA256 = \"{binary}\"\n")));
+    }
+    assert!(read("docs/benchmarks/base-tests-preregistration.toml").contains(tarball));
+    assert!(read("docs/benchmarks/results-base-tests/pilot/runs.json")
+        .contains(&format!("\"binary_sha256\": \"{binary}\"")));
     let runs = int(&pre["arms"], "runs_per_cell");
     assert!(read("scripts/recall_lab/run_fresh.py").contains(&format!("RUNS_PER_CELL = {runs}\n")));
 }
