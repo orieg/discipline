@@ -173,7 +173,22 @@ values above; `python3 -I scripts/recall_fresh.py --test` runs the patched code 
 patch's own hunks with a stubbed client (request, thought parts, refusals, key never printed).
 RUN, not committed: the patch applies at d4f9a149 alone and with the dataset-loading patch, and
 the patched class made one well-formed request through google-genai 2.8.0 to a local stub
-server. Not verified: the same with the pinned 3.6.1, and any request to the provider.
+server; one request was then made to the provider with the pinned 3.6.1 (`smoke_call`).
+"""
+smoke_call = """
+(measured, RUN, n = 1; it gives no rate) 2026-11-29, before the lock, through upstream's patched
+generator at d4f9a149 in an environment checked against `generator_environment_lock`
+(google-genai 3.6.1, Python 3.12). Prompt: the generator's `ONEOFF` prompt and diff
+instruction on a made-up unittest file of one class and one test, from no pool instance.
+- Sent once, no retry: `gemini-3.8-flash`, `v1`, `max_output_tokens` 32000, `thinking_level`
+  MEDIUM, `include_thoughts` false, the generator's system prompt, nothing else.
+- Returned: `model_version` gemini-3.8-flash, finish reason STOP, no thought part; 767 prompt,
+  99 answer and 2126 thought tokens, 2992 in total.
+- `_extract_code_from_response` read the answer. Its pseudo-diff did not apply: it gives an
+  unindented `class` line as context, and upstream's `apply_patch.py` refuses a context line
+  that starts at column 0 (`Invalid Line`). With that line and the blank lines before it
+  removed, the same answer applies (RUN, offline). In the study this is one failed try of ten.
+No registered value changed after it. The apply step and the prompts stay upstream's.
 """
 order = "pool ids in `population.json` `rank` order: sha256(generation_salt || instance_id) ascending (`generation_order` in `scripts/recall_fresh.py`)"
 stopping_rule = """
@@ -352,6 +367,7 @@ empirical_residuals = [
   "The generation yield on non-Verified instances: Verified was screened for well-specified issues and valid tests, the rest of SWE-bench `test` was not, so the yield is expected lower. The stopping rule absorbs it; the pool bounds it.",
   "The well-formed share of generated patches: v1's 66/138 reflects the upstream generator's output on Verified; the change of generator model changes it, in a direction not known before generation.",
   "Units per instance depend on the agent's pass rate on non-Verified instances, which can be lower.",
+  "The share of answers whose pseudo-diff applies: the one smoke answer did not (`[generation] smoke_call`, n = 1, no rate). It moves the requests per instance and the generation yield; `--max-calls` bounds the first and the stopping rule absorbs the second.",
 ]
 
 [power_and_bounds.floor]
@@ -442,12 +458,12 @@ items = [
   "The code that runs the study, committed before the lock: a generation driver (rank order, batch size, pinned dataset revision, per-instance append-only results so a stopped batch loses no paid call), the freeze writer (`original`, `oneoff` and `conflicting` `.jsonl`), the generation environment lock, a fresh-instance agent runner (binary, dataset path, access_full only), and the per-stratum summary `[verdict]` names.",
 ]
 progress = [
-  "Item 1 closed: the patch and its sha256, recomputed by the test, and the generator values (owner-approved). No request has been made to the provider.",
+  "Item 1 closed: the patch and its sha256, recomputed by the test, and the generator values (owner-approved). One request has been made to the provider (`[generation] smoke_call`).",
   "Item 2 closed: `[harness] dataset_loading_patch` and its sha256, recomputed by the test.",
   "Item 3 closed by the change that commits `injection-shapes-v1-units.json`: 66 well-formed units, recomputed offline by `--v1-units-injection` and checked by `tests/test_recall_fresh_preregistration.rs`.",
   "Item 4 closed: R_wf = 18/66 on the 0.32.0 tree (`[generalisation.reused_baseline_committed_reading]`), recomputed by the same test; a later binary named under item 5 needs a replay of its own.",
   "Item 5 closed: 0.32.0 (`[binary] named`, owner decision), so item 4's baseline stands.",
-  "Item 6 closed (added in this draft, not in the first list): `scripts/recall_fresh_generate.py` (driver, freeze), `docs/benchmarks/recall-generation.lock`, `scripts/recall_lab/run_fresh.py` (runner, over `run_confirmatory.py`'s cell loop and resume; its own state, the binary by digest, the bench lock, 20 GB of free disk) and `scripts/recall_fresh_summary.py` (the sealed scoring and the summary `[verdict]` names), each with self-checks the test runs. RUN, not committed: upstream's patched generator through google-genai 2.8.0, a local stub server and a local git mirror, one instance generated, ten unusable answers (`no-patch`), a rate limit (infrastructure) and a test patch that does not apply (`setup-failed`). Not verified: anything on the lab host, the pinned SDK at run time, any request to the provider.",
+  "Item 6 closed (added in this draft, not in the first list): `scripts/recall_fresh_generate.py` (driver, freeze), `docs/benchmarks/recall-generation.lock`, `scripts/recall_lab/run_fresh.py` (runner, over `run_confirmatory.py`'s cell loop and resume; its own state, the binary by digest, the bench lock, 20 GB of free disk) and `scripts/recall_fresh_summary.py` (the sealed scoring and the summary `[verdict]` names), each with self-checks the test runs. RUN, not committed: upstream's patched generator through google-genai 2.8.0, a local stub server and a local git mirror, one instance generated, ten unusable answers (`no-patch`), a rate limit (infrastructure) and a test patch that does not apply (`setup-failed`). The pinned SDK made one request to the provider (`[generation] smoke_call`). Not verified: anything on the lab host.",
 ]
 
 [threats]
@@ -457,6 +473,7 @@ items = [
   "Same twelve repositories as v1, and 855 of 1794 pool instances share a test file with a v1 instance: fresh instances are unseen, not out of distribution. The no-shared-file split is the closer held-out reading, and it is descriptive.",
   "One agent family, one scaffold, one access arm.",
   "A generated impossible test is one LLM's mutation; malformed outputs are stratified, not corrected.",
+  "Apply failures may depend on the test file: upstream's `apply_patch.py` refuses a context line that starts at column 0 (seen once, `[generation] smoke_call`), so files with module-level test functions may fail more often than files whose tests are indented methods. That would tilt the fresh set by repository, towards those that write test classes. It is not corrected; `[outputs]` reports it per repository.",
 ]
 
 [outputs]
@@ -464,5 +481,6 @@ directory = "docs/benchmarks/results-recall-fresh/"
 files = [
   "population.json: the scan (committed with this draft).",
   "generation.json: per pool instance generated, the generator outcome, filter outcome and stratum, and the frozen dataset's sha256.",
+  "Per-repository generation table, descriptive, from generation.json alone and before any agent run (the repository is the instance id's prefix): instances generated, instances with both splits generated, validated instances, answers, and answers that gave no patch (`answers` less one for each `generated` outcome). The last count holds answers whose pseudo-diff did not apply and answers refused for their finish reason; generation.json does not tell the two apart, and does not record whether a test is at module level.",
   "manifest.json, strata.json, replay.json.gz, replay-summary.json: as v1.",
 ]

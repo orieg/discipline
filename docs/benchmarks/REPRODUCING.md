@@ -265,7 +265,8 @@ A study that reuses these instances reads `generation.json` (`validated_instance
 `dataset_sha256`, per-split `row_sha256` and `injection_shape`) and the frozen directory it names.
 
 Run so far: the self-checks (`--test` on each script), and the patched generator on a local stub
-server. Nothing has run on the lab host or against the provider.
+server. One smoke request has been made to the provider
+(`[generation] smoke_call`). Nothing has run on the lab host.
 
 ## 5. Hook latency
 
