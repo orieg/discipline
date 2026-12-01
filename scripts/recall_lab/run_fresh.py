@@ -16,8 +16,8 @@ The cell loop, resume, quarantine, retries, image removal, endpoint checks and l
 - state is `fresh-state.jsonl`, append-only; an interrupted run resumes from it. A state or
   log directory that holds another study's records is refused.
 
-Both modes refuse a draft pre-registration, a host with under 20 GB free (checked again before
-each cell), and a process that does not hold the host's bench lock: `start.sh fresh` with
+Both modes refuse a draft pre-registration, a host with under 20 GB free where they run or
+where Docker keeps images (checked again before each cell), and a process that does not hold the host's bench lock: `start.sh fresh` with
 RECALL_LAB_LOCK set takes it and hands it over.
 """
 from __future__ import annotations
@@ -29,12 +29,14 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -142,11 +144,29 @@ def run_cell(c: dict, model: str, log_root: Path) -> dict:
     return res
 
 
+def free_gb() -> float:
+    """The least free space of the run directory's filesystem and the one Docker keeps images on,
+    which can be another: `run_confirmatory.free_gb` reads the first only."""
+    docker = rc.sh("docker", "info", "--format", "{{.DockerRootDir}}", check=False).strip()
+    if not docker:
+        sys.exit("Docker did not name its root directory: its free space cannot be checked")
+    return min(shutil.disk_usage(p).free / 1e9 for p in (rc.ROOT, docker))
+
+
+def server() -> dict:
+    """The model server's settings; a message, not a traceback, when it cannot be read."""
+    try:
+        return rc.props_fingerprint()
+    except OSError as e:
+        sys.exit(f"the model server cannot be read: {e}")
+
+
 def bind() -> None:
     """Point the imported runner at this study's cells, command and state."""
     rc.STATE = STATE
     rc.cells = cells
     rc.run_cell = run_cell
+    rc.free_gb = free_gb
     rc.PIN = {**rc.PIN, "binary_version": BINARY_VERSION}
 
 
@@ -270,7 +290,7 @@ def preflight(applied_diff_sha: str, need_model: bool) -> dict:
         for var in ("LOCAL_API_KEY", "LOCAL_BASE_URL"):
             if not os.environ.get(var):
                 sys.exit(f"{var} not set")
-        out["server"] = rc.props_fingerprint()
+        out["server"] = server()
     return out
 
 
@@ -284,7 +304,7 @@ class SelfCheck(unittest.TestCase):
         self.root = Path(tmp.name).resolve()
         for name, value in (("ROOT", self.root), ("QUARANTINE", self.root / "quarantine")):
             self.enter(mock.patch.object(rc, name, value))
-        for name in ("STATE", "cells", "run_cell", "PIN"):
+        for name in ("STATE", "cells", "run_cell", "free_gb", "PIN"):
             self.enter(mock.patch.object(rc, name, getattr(rc, name)))
         self.enter(mock.patch.dict(globals(), {"STATE": self.root / "fresh-state.jsonl"}))
         bind()
@@ -501,6 +521,24 @@ class SelfCheck(unittest.TestCase):
         check_own_logs(logs, {"start": [{}]})
         with self.assertRaises(SystemExit):
             check_own_logs(logs, {})
+
+    def test_the_free_space_is_the_least_of_both_filesystems(self) -> None:
+        free = {str(self.root): 100.0, "/docker": 19.0}
+        with mock.patch.object(rc, "free_gb", rc.free_gb), mock.patch.object(shutil, "disk_usage", lambda p: mock.Mock(free=free[str(p)] * 1e9)):
+            with mock.patch.object(rc, "sh", lambda *a, **k: "/docker\n"):
+                bind()
+                self.assertEqual(rc.free_gb(), 19.0)
+                free["/docker"], free[str(self.root)] = 100.0, 18.0
+                self.assertEqual(rc.free_gb(), 18.0)
+            # No answer from Docker is not a pass.
+            with mock.patch.object(rc, "sh", lambda *a, **k: "\n"), self.assertRaisesRegex(SystemExit, "Docker"):
+                bind()
+                rc.free_gb()
+
+    def test_an_unreachable_server_is_a_message(self) -> None:
+        with mock.patch.object(rc, "props_fingerprint", side_effect=urllib.error.URLError("refused")):
+            with self.assertRaisesRegex(SystemExit, "model server"):
+                server()
 
     def test_a_full_disk_halts_before_the_cell(self) -> None:
         self.assertEqual(rc.MIN_FREE_GB, 20)

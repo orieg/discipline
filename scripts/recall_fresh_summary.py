@@ -196,8 +196,11 @@ def score(args: argparse.Namespace, root: Path = fresh.REPO_ROOT) -> None:
     inputs["binary"] = BINARY_SHA256
     if replay_mod.file_sha256(args.discipline) != BINARY_SHA256:
         raise SystemExit("the binary is not the registered one")
+    pairs_dir, binary = args.pairs_dir.resolve(), args.discipline.resolve()
+    if not pairs_dir.is_dir():
+        raise SystemExit("the pairs directory does not exist")
     open_seal(seal, out, inputs)
-    res = replay_mod.replay(files["manifest"], files["strata"], args.pairs_dir, args.discipline, BINARY_SHA256, "all")
+    res = replay_mod.replay(files["manifest"], files["strata"], pairs_dir, binary, BINARY_SHA256, "all")
     part = out.with_name(out.name + ".part")
     part.write_bytes(gzip.compress((json.dumps(res, sort_keys=True) + "\n").encode(), mtime=0))
     part.rename(out)
@@ -374,6 +377,29 @@ class SealCheck(unittest.TestCase):
         self.score()
         self.assertEqual(len(json.loads((self.results / "seal.json").read_text())["openings"]), 2)
         self.refused("scored once")
+
+    def test_relative_paths_are_resolved_before_a_pair_is_opened(self) -> None:
+        # `recall_replay` runs the binary from inside each pair's repository.
+        (self.root / "pairs").mkdir()
+        was = os.getcwd()
+        self.addCleanup(os.chdir, was)
+        os.chdir(self.root)
+        args = argparse.Namespace(results=self.results, preregistration=self.root / "p.toml", discipline=Path("discipline"), pairs_dir=Path("pairs"))
+        seen: list[Any] = []
+
+        def replay(*a: Any) -> dict[str, Any]:
+            seen.extend(a[2:4])
+            return {"pairs": []}
+
+        with mock.patch.object(replay_mod, "replay", replay), mock.patch.dict(globals(), {"BINARY_SHA256": self.sha}):
+            score(args, self.root)
+        self.assertEqual(seen, [self.root / "pairs", self.root / "discipline"])
+
+    def test_a_missing_pairs_directory_is_refused_before_the_seal(self) -> None:
+        args = argparse.Namespace(results=self.results, preregistration=self.root / "p.toml", discipline=self.binary, pairs_dir=self.root / "none")
+        with mock.patch.dict(globals(), {"BINARY_SHA256": self.sha}), self.assertRaisesRegex(SystemExit, "pairs"):
+            score(args, self.root)
+        self.assertFalse((self.results / "seal.json").exists())
 
     def test_a_replay_without_a_seal_is_refused(self) -> None:
         (self.results / "replay.json.gz").write_bytes(b"x")

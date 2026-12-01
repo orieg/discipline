@@ -252,7 +252,10 @@ outcome that is final is never generated or run again. `calls.jsonl` holds every
 written before the next request, and `--max-calls` caps the requests of the whole study. An API outage stops a batch instead of
 turning its instances into failures. The runner refuses to start without `RECALL_LAB_LOCK`
 (`start.sh` takes that lock and hands it over), with another study's state or logs in its
-directory, or with a binary whose digests are not the registered ones. The GGUF's sha256 is checked by hand, as for v1; the runner
+directory, or with a binary whose digests are not the registered ones. Docker's
+filesystem needs 20 GB free with an image on it: one SWE-bench image took 4.2 GB (measured, one
+Django instance), and killing the runner during its first image pull left that much in use on the
+rehearsal host with no image listed. The GGUF's sha256 is checked by hand, as for v1; the runner
 compares the server's reported settings. Pairs and labels follow §4.4 with
 `--population all`. Commit `manifest.json` and `strata.json`, then score once:
 
@@ -267,7 +270,9 @@ A study that reuses these instances reads `generation.json` (`validated_instance
 
 Run so far: the self-checks (`--test` on each script), and the patched generator on a local stub
 server. One smoke request has been made to the provider
-(`[generation] smoke_call`). Nothing has run on the lab host.
+(`[generation] smoke_call`). The pipeline was rehearsed on the
+lab host with v1 pilot instances and a stubbed generator, every figure discarded; nothing of the
+study has run there.
 
 ## 5. Hook latency
 
