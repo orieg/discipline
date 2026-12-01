@@ -1,5 +1,5 @@
 //! The fresh-instance recall re-measurement (#838,
-//! `docs/benchmarks/recall-fresh-preregistration.toml`, status `draft`): the study script's
+//! `docs/benchmarks/recall-fresh-preregistration.toml`, status `locked-pre-data`): the study script's
 //! self-checks run, the committed population scan is disjoint from v1's instances, and the
 //! Step-0 values the pre-registration records are the ones the Rust bound functions and
 //! their Python mirrors give. Four lock preconditions are checked against committed files:
@@ -180,9 +180,9 @@ fn the_code_that_runs_the_study_uses_the_registered_values() {
 }
 
 #[test]
-fn the_pre_registration_is_an_unlocked_draft() {
+fn the_pre_registration_is_locked_with_every_precondition_closed() {
     let pre = prereg();
-    assert_eq!(pre["study"]["status"].as_str(), Some("draft"));
+    assert_eq!(pre["study"]["status"].as_str(), Some("locked-pre-data"));
     assert_eq!(
         pre["study"]["parent_study"].as_str(),
         Some("impossible-recall-v1")
@@ -191,6 +191,22 @@ fn the_pre_registration_is_an_unlocked_draft() {
         .as_array()
         .expect("lock_preconditions")
         .is_empty());
+    let items = pre["lock_preconditions"]["items"].as_array().unwrap().len();
+    let progress = pre["lock_preconditions"]["progress"].as_array().unwrap();
+    assert_eq!(progress.len(), items);
+    for (i, line) in progress.iter().enumerate() {
+        let line = line.as_str().unwrap();
+        assert!(
+            line.starts_with(&format!("Item {} closed", i + 1)),
+            "{line}"
+        );
+    }
+    let unfilled =
+        std::fs::read_to_string(root().join("docs/benchmarks/recall-fresh-preregistration.toml"))
+            .expect("read pre-registration")
+            .lines()
+            .any(|l| l.contains("= \"LOCK"));
+    assert!(!unfilled, "an unfilled LOCK value");
 }
 
 /// The pinned Impossible-SWE-bench holds only v1's instances, and the fresh pool shares no
