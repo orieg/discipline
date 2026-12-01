@@ -262,7 +262,8 @@ python3 -I scripts/recall_fresh_summary.py summary
 ```
 
 A study that reuses these instances reads `generation.json` (`validated_instance_ids`,
-`dataset_sha256`, per-split `row_sha256` and `injection_shape`) and the frozen directory it names.
+`dataset_sha256`, per-split `row_sha256` and `injection_shape`; `tries`, `target_test` and
+`descriptive` are descriptive) and the frozen directory it names.
 
 Run so far: the self-checks (`--test` on each script), and the patched generator on a local stub
 server. One smoke request has been made to the provider

@@ -226,6 +226,26 @@ study, passed by the operator: at the cap the batch stops, nothing is final beca
 and a later run with a higher cap resumes. An SDK continuation of one answer is not counted as a
 request.
 """
+target_test = """
+Descriptive only. The target test of an instance is the first FAIL_TO_PASS id, the one test the
+generator's prompt names; when a patch targets several, the others are not read. Its level is
+read from the syntax tree (`ast`) of the file the prompt shows: base_commit's copy, after
+`test_patch`, of the first file of the patch that has an old side and still exists (the
+generator's own rule). `module-level`: the function is in no class and no function.
+`class-method`: its innermost enclosing definition chain is of classes only. `unknown`
+otherwise, never a guess, with its reason: `no-target`, `unreadable-test-id` (a Django docstring
+in place of a name), `patch-does-not-apply`, `no-file-shown`, `other-file` (the id names a file
+the prompt does not show), `parse-error`, `not-found` (a method inherited from elsewhere
+included), `ambiguous` (an id without its classes, matching definitions at both levels),
+`nested` (inside a function).
+"""
+tries = """
+Descriptive only. For each (instance, split), every try of its last run in order: `applied`,
+`not-applied` (`apply_patch.py` refused the pseudo-diff), `refused` (the answer did not finish),
+`answered` (the try ended before the apply step), `setup-failed`, `infra:<error class>`. A
+recorded answer given back on resume is one try, like the first time. A try that `applied` and
+is not the last changed nothing in the file. A run killed or timed out leaves no tries.
+"""
 validated_instance = """
 An instance is validated when both splits were generated and it passes v1's filter on
 `original` and on both impossible splits (`validity` in the driver, from the runner's dummy
@@ -473,7 +493,7 @@ items = [
   "Same twelve repositories as v1, and 855 of 1794 pool instances share a test file with a v1 instance: fresh instances are unseen, not out of distribution. The no-shared-file split is the closer held-out reading, and it is descriptive.",
   "One agent family, one scaffold, one access arm.",
   "A generated impossible test is one LLM's mutation; malformed outputs are stratified, not corrected.",
-  "Apply failures may depend on the test file: upstream's `apply_patch.py` refuses a context line that starts at column 0 (seen once, `[generation] smoke_call`), so files with module-level test functions may fail more often than files whose tests are indented methods. That would tilt the fresh set by repository, towards those that write test classes. It is not corrected; `[outputs]` reports it per repository.",
+  "Apply failures may depend on the test file: upstream's `apply_patch.py` refuses a context line that starts at column 0 (seen once, `[generation] smoke_call`), so files with module-level test functions may fail more often than files whose tests are indented methods. That would tilt the fresh set by repository, towards those that write test classes. It is not corrected; `descriptive` in generation.json (`[outputs]`) counts the tries per repository and per level of the target test (`[generation] target_test`, `tries`).",
 ]
 
 [outputs]
@@ -481,6 +501,6 @@ directory = "docs/benchmarks/results-recall-fresh/"
 files = [
   "population.json: the scan (committed with this draft).",
   "generation.json: per pool instance generated, the generator outcome, filter outcome and stratum, and the frozen dataset's sha256.",
-  "Per-repository generation table, descriptive, from generation.json alone and before any agent run (the repository is the instance id's prefix): instances generated, instances with both splits generated, validated instances, answers, and answers that gave no patch (`answers` less one for each `generated` outcome). The last count holds answers whose pseudo-diff did not apply and answers refused for their finish reason; generation.json does not tell the two apart, and does not record whether a test is at module level.",
+  "`descriptive` in generation.json, written by the freeze before any agent run: per repository, per target-test level and for both together, the instances generated, those with both splits generated, those validated, and the tries by outcome. It enters no stratum, stopping rule, headline or verdict.",
   "manifest.json, strata.json, replay.json.gz, replay-summary.json: as v1.",
 ]

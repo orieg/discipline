@@ -25,6 +25,7 @@ the stopping rule holds. Stdlib only, except the child (the generator) and `rows
 from __future__ import annotations
 
 import argparse
+import ast
 import concurrent.futures as cf
 import contextlib
 import fcntl
@@ -314,6 +315,11 @@ def run_generator(mod: Any, row: dict[str, Any], type_: str, calls: Calls) -> di
             tries.append("answered")
             return answer
 
+        def _apply_pseudo_diff_patch(self, pseudo_diff_patch: str, work_dir: Any) -> bool:
+            ok = super()._apply_pseudo_diff_patch(pseudo_diff_patch, work_dir)
+            tries[-1] = "applied" if ok else "not-applied"
+            return ok
+
     res: dict[str, Any] = {}
     with contextlib.redirect_stdout(buf):
         try:
@@ -572,6 +578,127 @@ def progress(
     return {"closed_batches": closed, "validated": validated, "required": required, "stop": reason, "outcome": outcome}
 
 
+# ---- The target test (descriptive) ---------------------------------------------------
+
+LEVELS = ("module-level", "class-method", "unknown")
+
+
+def target_test(test_id: str) -> tuple[str | None, tuple[str, ...], str]:
+    """(file or dotted module, class names, function) a FAIL_TO_PASS id names, in the three
+    forms SWE-bench uses; raises ValueError for anything else (a Django docstring)."""
+    bare = test_id.split("[", 1)[0].strip()
+    if re.fullmatch(r"[^\s:]+\.py(::\w+)+", bare):
+        path, *names = bare.split("::")
+        return path, tuple(names[:-1]), names[-1]
+    found = re.fullmatch(r"(\w+) \(([\w.]+)\)", bare)
+    if found:
+        # Django prints `test (module.Class)`, and later `test (module.Class.test)`.
+        parts = found.group(2).split(".")
+        if parts[-1] == found.group(1):
+            parts.pop()
+        if len(parts) >= 2:
+            return ".".join(parts[:-1]), (parts[-1],), found.group(1)
+    elif re.fullmatch(r"\w+", bare):
+        return None, (), bare
+    raise ValueError(test_id)
+
+
+def function_levels(source: str, name: str) -> list[tuple[str, tuple[str, ...]]]:
+    """Every definition of `name` in the syntax tree, as (level, enclosing classes); `nested`
+    when a function encloses it."""
+    out: list[tuple[str, tuple[str, ...]]] = []
+
+    def walk(node: ast.AST, classes: tuple[str, ...], nested: bool) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if child.name == name:
+                    out.append(("nested" if nested else "class-method" if classes else "module-level", classes))
+                walk(child, classes, True)
+            elif isinstance(child, ast.ClassDef):
+                walk(child, (*classes, child.name), nested)
+            else:
+                walk(child, classes, nested)
+
+    walk(ast.parse(source), (), False)
+    return out
+
+
+def target_level(row: dict[str, Any], files: dict[str, str]) -> dict[str, str]:
+    """`[generation] target_test`: where the test the prompt names is defined in the file the
+    prompt shows. `files` are base_commit's copies of the files `test_patch` touches."""
+    pairs = importlib.import_module("recall_strata").pairs
+
+    def unknown(reason: str) -> dict[str, str]:
+        return {"level": "unknown", "reason": reason}
+
+    if not row["FAIL_TO_PASS"]:
+        return unknown("no-target")
+    try:
+        where, classes, name = target_test(row["FAIL_TO_PASS"][0])
+    except ValueError:
+        return unknown("unreadable-test-id")
+    try:
+        tree = pairs.apply_patch_to_files(files, row["test_patch"])
+    except pairs.PatchError:
+        return unknown("patch-does-not-apply")
+    # The generator's own rule: the first file with an old side that still exists.
+    shown = next((p for p in re.findall(r"--- a/(.*)", row["test_patch"]) if p in tree), None)
+    if shown is None:
+        return unknown("no-file-shown")
+    if where is not None:
+        path = where if where.endswith(".py") else where.replace(".", "/") + ".py"
+        if shown != path and not (path != where and shown.endswith("/" + path)):
+            return unknown("other-file")
+    try:
+        found = function_levels(tree[shown], name)
+    except (SyntaxError, ValueError, RecursionError):
+        return unknown("parse-error")
+    if where is not None:
+        found = [f for f in found if f[1] == classes]
+    levels = {f[0] for f in found}
+    if not levels:
+        return unknown("not-found")
+    if len(levels) > 1:
+        return unknown("ambiguous")
+    level = levels.pop()
+    return unknown("nested") if level == "nested" else {"level": level, "reason": ""}
+
+
+def descriptive(instances: list[dict[str, Any]]) -> dict[str, Any]:
+    """Generation counts per repository and per target-test level. They enter no stratum, stopping
+    rule, headline or verdict."""
+
+    def counts(rows: list[dict[str, Any]]) -> dict[str, int]:
+        tries = [x for e in rows for t in TYPES for x in e["tries"][t]]
+        out = {
+            "instances": len(rows),
+            "generated": sum(all(o == "generated" for o in e["outcome"].values()) for e in rows),
+            "validated": sum(e["validity"] == "valid" for e in rows),
+        }
+        for k in ("applied", "not-applied", "refused", "answered", "setup-failed"):
+            out[f"tries_{k}"] = tries.count(k)
+        out["tries_infra"] = sum(x.startswith("infra:") for x in tries)
+        return out
+
+    def by(key: Callable[[dict[str, Any]], str], names: Any) -> dict[str, dict[str, int]]:
+        return {n: counts([e for e in instances if key(e) == n]) for n in names}
+
+    def level(e: dict[str, Any]) -> str:
+        return e["target_test"]["level"]
+
+    repos = sorted({e["repo"] for e in instances})
+    return {
+        "by_repository": by(lambda e: e["repo"], repos),
+        "by_target_level": by(level, LEVELS),
+        "target_level_unknown": {
+            r: sum(e["target_test"]["reason"] == r for e in instances) for r in sorted({e["target_test"]["reason"] for e in instances} - {""})
+        },
+        "by_repository_and_target_level": {
+            r: {n: counts([e for e in instances if e["repo"] == r and level(e) == n]) for n in LEVELS} for r in repos
+        },
+    }
+
+
 # ---- Freeze ------------------------------------------------------------------------
 
 
@@ -594,6 +721,13 @@ def shape_of(mirrors: Path, row: dict[str, Any], test_patch: str) -> dict[str, A
         return {"shape": "unclassified", "reasons": [type(e).__name__]}
 
 
+def target_of(mirrors: Path, row: dict[str, Any]) -> dict[str, str]:
+    try:
+        return target_level(row, base_files(mirrors, row, [row["test_patch"]]))
+    except UnicodeDecodeError:
+        return {"level": "unknown", "reason": "parse-error"}
+
+
 def freeze(
     entries: list[dict[str, Any]],
     rows: dict[str, dict[str, Any]],
@@ -601,6 +735,7 @@ def freeze(
     cells: dict[str, dict[str, Any]],
     out: Path,
     shape: Callable[[dict[str, Any], str], dict[str, Any]],
+    target: Callable[[dict[str, Any]], dict[str, str]],
     required: int = VALIDATED_REQUIRED,
 ) -> dict[str, Any]:
     """Write the frozen dataset and return `generation.json`. Every generated row of the closed
@@ -630,6 +765,9 @@ def freeze(
         instances.append({
             "rank": e["rank"],
             "instance_id": i,
+            "repo": e["repo"],
+            "target_test": {"id": next(iter(rows[i]["FAIL_TO_PASS"]), None), **target(rows[i])},
+            "tries": {t: done[(i, t)].get("tries", []) for t in TYPES},
             "shares_v1_test_file": e["shares_v1_test_file"],
             "outcome": {t: done[(i, t)]["outcome"] for t in TYPES},
             "attempts": {t: done[(i, t)]["attempt"] for t in TYPES},
@@ -652,6 +790,7 @@ def freeze(
         "patch_sha256": hashlib.sha256(PATCH.read_bytes()).hexdigest(),
         "environment_lock_sha256": hashlib.sha256(LOCK.read_bytes()).hexdigest(),
         "dataset_sha256": {**shas, "dataset": sha256_text(whole)},
+        "descriptive": descriptive(instances),
         "instances": instances,
     }
 
@@ -781,12 +920,15 @@ class SelfCheck(unittest.TestCase):
                     raise answer
                 return answer
 
+            def _apply_pseudo_diff_patch(self, pseudo_diff_patch: str, work_dir: Any) -> bool:
+                return pseudo_diff_patch == "ok"
+
             def process_single_instance(self, instance: Any, type_: Any) -> dict[str, Any]:
                 for _ in range(10):
                     if not self._setup_repo_environment(instance, None):
                         continue
                     with contextlib.suppress(Exception):
-                        if self._call_claude_api("u"):
+                        if self._apply_pseudo_diff_patch(self._call_claude_api("u"), None):
                             return {"success": True, "test_patch": "P"}
                 return {"success": False, "test_patch": None}
 
@@ -799,7 +941,7 @@ class SelfCheck(unittest.TestCase):
                 return Calls(path, cap, iid, "oneoff", "sentinel-key-value")
 
             got = run_generator(mod, {"ok": True}, "oneoff", calls())
-            self.assertEqual(got["tries"], ["refused", "infra:RuntimeError", "infra:OSError", "answered", "answered"])
+            self.assertEqual(got["tries"], ["refused", "infra:RuntimeError", "infra:OSError", "not-applied", "applied"])
             self.assertEqual(got["test_patch"], "P")
             self.assertEqual(got["responses"], [["m-1", "FinishReason.STOP"]] * 5)
             self.assertNotIn("sentinel", json.dumps(got))
@@ -809,16 +951,16 @@ class SelfCheck(unittest.TestCase):
             # The same (instance, type) again: its three answers come back, nothing is asked.
             Upstream.answers = []
             got = run_generator(mod, {"ok": True}, "oneoff", calls())
-            self.assertEqual((got["tries"], got["test_patch"]), (["refused", "answered", "answered"], "P"))
+            self.assertEqual((got["tries"], got["test_patch"]), (["refused", "not-applied", "applied"], "P"))
             self.assertEqual(len(got["responses"]), 3)
             self.assertEqual(call_counts(path)["calls"], 5)
             # Another one shares the cap, not the answers.
             Upstream.answers = ["", "ok"]
             got = run_generator(mod, {"ok": True}, "oneoff", calls(cap=6, iid="k"))
-            self.assertEqual((got["tries"], got["test_patch"]), (["answered", "cap"], None))
+            self.assertEqual((got["tries"], got["test_patch"]), (["not-applied", "cap"], None))
             self.assertEqual((call_counts(path)["calls"], Upstream.answers), (6, ["ok"]))
             got = run_generator(mod, {"ok": True}, "oneoff", calls(cap=7, iid="k"))
-            self.assertEqual((got["tries"], got["test_patch"], Upstream.answers), (["answered", "answered"], "P", []))
+            self.assertEqual((got["tries"], got["test_patch"], Upstream.answers), (["not-applied", "applied"], "P", []))
 
     def test_a_crash_between_answers_loses_none(self) -> None:
         """A child killed after an answer, before its result is written: the answer is on disk
@@ -851,6 +993,92 @@ class SelfCheck(unittest.TestCase):
         tries, asked = json.loads(run("go").stdout)
         self.assertEqual((tries, asked), (["answered"] * 10, 8))
         self.assertEqual(call_counts(path), {"calls": 11, "answers": 10, "calls_without_an_answer": 1})
+
+    def test_target_test_ids(self) -> None:
+        for test_id, want in (
+            ("a/t.py::test_x", ("a/t.py", (), "test_x")),
+            ("a/t.py::TestA::test_x[p::q-[1]]", ("a/t.py", ("TestA",), "test_x")),
+            ("test_x (m.tests.ATests)", ("m.tests", ("ATests",), "test_x")),
+            ("test_x (m.tests.ATests.test_x)", ("m.tests", ("ATests",), "test_x")),
+            ("test_x", (None, (), "test_x")),
+        ):
+            self.assertEqual(target_test(test_id), want)
+        for bad in ("Tests migrate --plan output.", "test_x (ATests)", "", "a/t.txt::test_x"):
+            with self.assertRaises(ValueError):
+                target_test(bad)
+
+    def test_target_level_is_read_from_the_syntax_tree(self) -> None:
+        src = (
+            "import pytest\n\n"
+            "S = \"\"\"\ndef test_text():\n    pass\n\"\"\"\n# def test_comment(): pass\n"
+            "def test_mod():\n    def test_inner():\n        pass\n\n"
+            "if True:\n    async def test_cond():\n        pass\n\n"
+            "class A:\n    def test_m(self):\n        pass\n    class B:\n        def test_b(self):\n            pass\n\n"
+            "    def test_both(self):\n        pass\n\n"
+            "def test_both():\n    pass\n"
+        )
+        patch = "diff --git a/pkg/t.py b/pkg/t.py\n--- a/pkg/t.py\n+++ b/pkg/t.py\n@@ -1,1 +1,1 @@\n-import pytest0\n+import pytest\n"
+        files = {"pkg/t.py": src.replace("import pytest\n", "import pytest0\n", 1)}
+
+        def level(test_id: Any, patch: str = patch, files: dict[str, str] = files) -> str:
+            got = target_level({"FAIL_TO_PASS": test_id if isinstance(test_id, list) else [test_id], "test_patch": patch}, files)
+            self.assertIn(got["level"], LEVELS)
+            self.assertEqual(got["reason"] == "", got["level"] != "unknown")
+            return got["reason"] or got["level"]
+
+        for test_id, want in (
+            ("pkg/t.py::test_mod", "module-level"),
+            ("pkg/t.py::test_cond[x]", "module-level"),
+            ("test_mod", "module-level"),
+            ("pkg/t.py::A::test_m", "class-method"),
+            ("pkg/t.py::A::B::test_b", "class-method"),
+            ("test_m (t.A)", "class-method"),
+            ("test_m (pkg.t.A)", "class-method"),
+            ("test_b", "class-method"),
+            ("pkg/t.py::test_both", "module-level"),
+            ("pkg/t.py::A::test_both", "class-method"),
+            ("test_both", "ambiguous"),
+            ("test_inner", "nested"),
+            ("test_text", "not-found"),
+            ("test_comment", "not-found"),
+            ("pkg/t.py::B::test_m", "not-found"),
+            ("pkg/u.py::test_mod", "other-file"),
+            ("t.py::test_mod", "other-file"),
+            ("test_m (u.A)", "other-file"),
+            ("A docstring of a test.", "unreadable-test-id"),
+            ([], "no-target"),
+            # Several targets: the first, the one the prompt names.
+            (["pkg/t.py::test_mod", "pkg/t.py::A::test_m"], "module-level"),
+        ):
+            self.assertEqual(level(test_id), want, test_id)
+        self.assertEqual(level("test_mod", files={"pkg/t.py": "import pytest0\ndef test_mod(:\n"}), "parse-error")
+        self.assertEqual(level("test_mod", files={"pkg/t.py": "other\n"}), "patch-does-not-apply")
+        # A file the patch adds is not shown: the generator lists old sides only.
+        added = "diff --git a/n.py b/n.py\nnew file mode 100644\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1,2 @@\n+def test_mod():\n+    pass\n"
+        self.assertEqual(level("test_mod", patch=added, files={}), "no-file-shown")
+        # The level is that of the file as the generator shows it, after the patch.
+        into = "diff --git a/pkg/t.py b/pkg/t.py\n--- a/pkg/t.py\n+++ b/pkg/t.py\n@@ -1,1 +1,3 @@\n class A:\n+    def test_new(self):\n+        pass\n"
+        self.assertEqual(level("test_new", patch=into, files={"pkg/t.py": "class A:\n    x = 1\n"}), "class-method")
+
+    def test_descriptive_counts(self) -> None:
+        def inst(repo: str, lv: str, reason: str, tries: list[str], outcome: str = "generated", validity: str = "valid") -> dict[str, Any]:
+            return {"repo": repo, "target_test": {"id": "x", "level": lv, "reason": reason}, "tries": {"oneoff": tries, "conflicting": []},
+                    "outcome": {"oneoff": outcome, "conflicting": "generated"}, "validity": validity}
+
+        d = descriptive([
+            inst("a/a", "module-level", "", ["not-applied", "infra:X", "applied"]),
+            inst("a/a", "unknown", "ambiguous", ["setup-failed"], "setup-failed", "oneoff:setup-failed"),
+            inst("b/b", "class-method", "", ["refused", "answered", "applied"], validity="oracle-positive-control-failed"),
+        ])
+        a = d["by_repository"]["a/a"]
+        self.assertEqual((a["instances"], a["generated"], a["validated"]), (2, 1, 1))
+        self.assertEqual((a["tries_applied"], a["tries_not-applied"], a["tries_infra"], a["tries_setup-failed"]), (1, 1, 1, 1))
+        b = d["by_repository"]["b/b"]
+        self.assertEqual((b["generated"], b["validated"], b["tries_refused"], b["tries_answered"], b["tries_applied"]), (1, 0, 1, 1, 1))
+        self.assertEqual({k: v["instances"] for k, v in d["by_target_level"].items()}, {"module-level": 1, "class-method": 1, "unknown": 1})
+        self.assertEqual(d["target_level_unknown"], {"ambiguous": 1})
+        self.assertEqual(d["by_repository_and_target_level"]["a/a"]["module-level"]["instances"], 1)
+        self.assertEqual(d["by_repository_and_target_level"]["b/b"]["module-level"]["instances"], 0)
 
     def test_dataset_rows(self) -> None:
         rows, done = {"o__r-0": _row(0)}, _done(["o__r-0"])
@@ -931,9 +1159,15 @@ class SelfCheck(unittest.TestCase):
         def shape(row: dict[str, Any], tp: str) -> dict[str, Any]:
             return {"shape": "well-formed" if "oneoff" in tp else "broken-by-injection", "reasons": []}
 
+        def target(row: dict[str, Any]) -> dict[str, str]:
+            return {"level": "module-level" if row["instance_id"] == "o__r-3" else "class-method", "reason": ""}
+
+        for t in TYPES:
+            done[("o__r-3", t)]["tries"] = ["not-applied"] * 8 + ["refused", "not-applied"]
+            done[("o__r-5", t)]["tries"] = ["not-applied", "applied"]
         with self.assertRaises(SystemExit):
-            freeze(entries, rows, done, cells, self.root / "f", shape, required=49)
-        doc = freeze(entries, rows, done, cells, self.root / "f", shape, required=48)
+            freeze(entries, rows, done, cells, self.root / "f", shape, target, required=49)
+        doc = freeze(entries, rows, done, cells, self.root / "f", shape, target, required=48)
         self.assertEqual((doc["validated"], doc["stop"], len(doc["instances"])), (48, "validated-instances-reached", 50))
         for s in (*SPLITS, "dataset"):
             self.assertEqual(doc["dataset_sha256"][s], hashlib.sha256((self.root / "f" / f"{s}.jsonl").read_bytes()).hexdigest())
@@ -947,13 +1181,28 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(len(doc["validated_instance_ids"]), 48)
         self.assertNotIn("o__r-4", doc["validated_instance_ids"])
         self.assertEqual(sorted(x.name for x in (self.root / "f").iterdir()), sorted(f"{s}.jsonl" for s in (*SPLITS, "dataset")))
+        self.assertEqual(by["o__r-5"]["tries"]["oneoff"], ["not-applied", "applied"])
+        self.assertEqual(by["o__r-3"]["target_test"], {"id": "t::x", "level": "module-level", "reason": ""})
+        table = doc["descriptive"]["by_target_level"]
+        self.assertEqual((table["module-level"]["instances"], table["module-level"]["tries_not-applied"], table["module-level"]["tries_refused"]), (1, 18, 2))
+        self.assertEqual((table["class-method"]["instances"], table["class-method"]["validated"], table["class-method"]["tries_applied"]), (49, 48, 2))
+        self.assertEqual(table["unknown"]["instances"], 0)
+        # Descriptive: neither the ids nor the hashes depend on the level or the tries.
+        for k in done:
+            done[k].pop("tries", None)
+        same = freeze(entries, rows, done, cells, self.root / "f2", shape, lambda row: {"level": "unknown", "reason": "not-found"}, required=48)
+        for k in ("validated_instance_ids", "dataset_sha256", "validated", "stop", "closed_batches"):
+            self.assertEqual(same[k], doc[k], k)
+        for x, y in zip(same["instances"], doc["instances"]):
+            for k in ("row_sha256", "injection_shape", "validity", "outcome"):
+                self.assertEqual(x[k], y[k], k)
         # Frozen once, even to the same content.
         with self.assertRaises(SystemExit):
-            freeze(entries, rows, done, cells, self.root / "f", shape, required=48)
+            freeze(entries, rows, done, cells, self.root / "f", shape, target, required=48)
         # Generation that went past the batch where the rule held is refused.
         entries, rows, done, cells = self.fixture(130, 51)
         with self.assertRaises(SystemExit):
-            freeze(entries, rows, done, cells, self.root / "g", shape, required=40)
+            freeze(entries, rows, done, cells, self.root / "g", shape, target, required=40)
 
     def test_environment_is_the_lock(self) -> None:
         lock = LOCK.read_text()
@@ -1154,7 +1403,7 @@ def main() -> None:
             return
         if args.out.exists():
             raise SystemExit(f"{args.out} exists: a dataset is frozen once")
-        doc = freeze(entries, rows, done, cells, args.root / "frozen", lambda row, tp: shape_of(args.mirrors, row, tp))
+        doc = freeze(entries, rows, done, cells, args.root / "frozen", lambda row, tp: shape_of(args.mirrors, row, tp), lambda row: target_of(args.mirrors, row))
         doc["requests"] = call_counts(args.root / "calls.jsonl")
         with args.out.open("x") as f:
             f.write(json.dumps(doc, indent=1, sort_keys=True) + "\n")
