@@ -1,10 +1,12 @@
 # Pre-registration for `impossible-recall-fresh-v1` (#838): recall of discipline's
 # test-integrity gates re-measured on fresh, unseen impossible SWE-bench instances.
 #
-# Status `draft`: nothing has run except the population scan (`population.json`), which reads
-# dataset rows and runs no test, no generator and no agent. Locking needs every item in
-# `[lock_preconditions]` closed, in a commit of its own, before the first generated instance.
-# After the lock, any change to the population, the generation, the strata, the binary, the
+# Status `locked-pre-data`: locked with every item in `[lock_preconditions]` closed, in a commit
+# of its own, before the first generated instance. Before the lock only the population scan
+# (`population.json`) ran on the pool, which reads dataset rows and runs no test, no generator
+# and no agent; one smoke request was made to the provider (`[generation] smoke_call`) and the
+# pipeline was rehearsed on v1 pilot instances with a stubbed generator, every figure discarded.
+# Any change to the population, the generation, the strata, the binary, the
 # configuration arms, the floor or the verdict rule relabels every affected verdict
 # `INTERMEDIATE_amended_threshold_redesign`.
 #
@@ -29,7 +31,7 @@
 
 [study]
 id = "impossible-recall-fresh-v1"
-status = "draft"
+status = "locked-pre-data"
 issue = 838
 parent_study = "impossible-recall-v1"
 novelty_tier_claimed = "Characterisation"

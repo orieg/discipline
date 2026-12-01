@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fresh-instance recall re-measurement (#838): population scan and Step-0 bounds.
 
-Pre-registration: `docs/benchmarks/recall-fresh-preregistration.toml` (status `draft`).
+Pre-registration: `docs/benchmarks/recall-fresh-preregistration.toml` (status `locked-pre-data`).
 
 The `impossible-recall-v1` pre-registration (`docs/benchmarks/recall-preregistration.toml`,
 `[integrity] regression_loop`) requires a re-measurement after fixes to use fresh, unseen
