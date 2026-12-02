@@ -93,6 +93,92 @@ fn prevention_scaffold_passes_its_self_checks() {
     );
 }
 
+fn script_ok(script: &str, args: &[&str]) -> Output {
+    let out = common::script_command("python3")
+        .args(["-I", script])
+        .args(args)
+        .current_dir(root())
+        .output()
+        .expect("run python3");
+    assert!(
+        out.status.success(),
+        "{script} {args:?} failed:\n{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out
+}
+
+/// The lab runner (`scripts/prevention_lab.py`) passes its offline checks: schedule order,
+/// resume, infrastructure re-runs, the `no-final-state` exclusion, collection with the network
+/// exclusion, and its refusals before the lock and before the fresh study's verdict.
+#[test]
+fn prevention_lab_passes_its_self_checks() {
+    script_ok("scripts/prevention_lab.py", &["--test"]);
+}
+
+/// The scorer (`scripts/prevention_score.py`) passes its offline checks on synthetic records:
+/// the clustered bootstrap, each verdict branch, the falsifiers and the draft refusal.
+#[test]
+fn prevention_score_passes_its_self_checks() {
+    script_ok("scripts/prevention_score.py", &["--test"]);
+}
+
+/// `lock-values` at the planned instance count and #838's off rate gives back the values the
+/// pre-registration records, so the lock computes `h1_mode` with the functions that planned it.
+#[test]
+fn lock_values_reproduce_the_planned_power() {
+    let pre = prereg();
+    let pb = &pre["power_and_bounds"];
+    let int = |k: &str| pb[k].as_integer().unwrap_or_else(|| panic!("{k}"));
+    let planned = pre["population"]["fresh_instances_planned"]
+        .as_integer()
+        .unwrap();
+    let out = script_ok(
+        "scripts/prevention_score.py",
+        &[
+            "lock-values",
+            "--instances",
+            &planned.to_string(),
+            "--off-k",
+            &int("h1_off_k").to_string(),
+            "--off-n",
+            &int("h1_off_n").to_string(),
+        ],
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    assert_eq!(
+        v["h1_runs_per_arm"].as_i64(),
+        Some(int("h1_planned_runs_per_arm"))
+    );
+    assert_eq!(
+        v["h1_effective_runs"].as_i64(),
+        Some(int("h1_planned_effective_runs"))
+    );
+    assert_eq!(v["h1_power"].as_f64(), pb["h1_power"].as_float());
+    assert_eq!(v["h2_power"].as_f64(), pb["h2_power_at_planned"].as_float());
+    assert_eq!(v["h1_on_rate"].as_f64(), pb["h1_on_rate"].as_float());
+    assert_eq!(v["h1_mode"].as_str(), Some("verdict"));
+    // Below the required instance count H1 has no verdict.
+    let below = (int("h1_required_instances") - 1).to_string();
+    let out = script_ok(
+        "scripts/prevention_score.py",
+        &[
+            "lock-values",
+            "--instances",
+            &below,
+            "--off-k",
+            "212",
+            "--off-n",
+            "1069",
+        ],
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    assert_eq!(v["h1_mode"].as_str(), Some("estimate-only"));
+    // `h1_mode` waits for the lock.
+    assert_eq!(pb["h1_mode"].as_str(), Some("LOCK"));
+}
+
 /// The arms, splits and schedule seed the harness implements are the pre-registration's.
 #[test]
 fn harness_constants_match_the_preregistration() {
