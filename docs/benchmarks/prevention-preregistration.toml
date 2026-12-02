@@ -378,6 +378,11 @@ h1_required_effective_runs = 1490
 # ceil(1490 * h1_deff_p95 / 4)
 h1_required_instances = 274
 h1_step0_verdict = "PROCEED"
+# Filled at the lock by `python3 -I scripts/prevention_score.py lock-values` from the fresh study's
+# validated instance count and its `access_full` pass rate on the impossible splits: "verdict"
+# when the instances reach `h1_required_instances` and H1's power is at least 0.80, otherwise
+# "estimate-only" (`[estimate_only]`); "estimate-only-reused-instances" when there is no fresh set.
+h1_mode = "LOCK"
 h1_step0_conditions = """
 PROCEED means the math does not pre-say undetectable. It holds only if the fresh instances
 behave like #838's: the off rate and the block rate are planning values measured on other
@@ -639,7 +644,8 @@ files = """
 manifest.json (every planned cell with its arm, split, schedule rank, exclusion, landing and
 score), refusals.jsonl (every refusal with its arm, the gate's exit code and, for `on`, the
 finding codes), network.json and runner-state.jsonl as in #838, summary.json (verdicts,
-intervals, the descriptive figures). Written by scripts committed after the lock and before the
-first confirmatory run.
+intervals, the descriptive figures). Written by `scripts/prevention_lab.py` (`run` on the lab
+host, `collect`) and `scripts/prevention_score.py` (`score`), committed before the pilot and the
+lock; `prevention_score.py lock-values` computes `h1_mode` at the lock.
 """
 disclosure = "Every LLM-produced label or review is disclosed as synthetic; none is called peer review."
