@@ -9,6 +9,8 @@
 --allow-cross-host-bench
 --allow-mixed-commits
 --base
+--base-policy
+--base-policy-sha256
 --baseline
 --baseline-file
 --bench-base-file

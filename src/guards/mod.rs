@@ -886,37 +886,42 @@ pub const PREDATES_CONFIG_NOTE: &str = "(the configuration is newer)";
 impl Context<'_> {
     /// The base side's configuration text: the file `--config` names when the base tree
     /// has it, else the base `discipline.toml`. A `--config` outside the repository is in
-    /// no tree, so only the base `discipline.toml` is read.
+    /// no tree, so only the base `discipline.toml` is read. Under a base policy
+    /// (`--base-policy`) the text is the file read over it, and the policy alone where
+    /// the side has no file: both sides of a comparison then stand on the same policy.
     pub fn base_config_text(&self) -> Result<Option<String>> {
         let own = if crate::gitctx::config_in_tree(self.config_path) {
             self.git.base_content(self.config_path)?
         } else {
             None
         };
-        Ok(match own {
+        let raw = match own {
             Some(s) => Some(s),
             None if self.config_path != "discipline.toml" => {
                 self.git.base_content("discipline.toml")?
             }
             None => None,
-        })
+        };
+        crate::base_policy::layer_text(self.config.base_policy.as_ref(), raw)
     }
 
     /// The head side's configuration source text. A `--config` outside the repository has
-    /// no tree, so only the in-tree configuration is read.
+    /// no tree, so only the in-tree configuration is read. Under a base policy, read over
+    /// it, as [`Self::base_config_text`] is.
     pub fn head_config_text(&self) -> Result<Option<String>> {
         let own = if crate::gitctx::config_in_tree(self.config_path) {
             self.git.head_content(self.config_path)?
         } else {
             None
         };
-        Ok(match own {
+        let raw = match own {
             Some(s) => Some(s),
             None if self.config_path != "discipline.toml" => {
                 self.git.head_content("discipline.toml")?
             }
             None => None,
-        })
+        };
+        crate::base_policy::layer_text(self.config.base_policy.as_ref(), raw)
     }
 
     /// Under `discipline replay`, the commit the replay base stands in for: the replayed

@@ -28177,3 +28177,126 @@ fn doc_staleness_stops_on_what_it_cannot_judge() {
     assert_eq!(run.could_not_check().0, "repository", "{}", run.stderr);
     assert!(run.stderr.contains("fetch full history"), "{}", run.stderr);
 }
+
+/// A base policy supplied by the runner (`--base-policy`, #1072): the repository's file is
+/// read over it and may only tighten it. A loosening is refused whatever directive the
+/// change carries; a policy that cannot be trusted stops the run (exit 2).
+#[test]
+fn a_base_policy_is_read_under_the_file_and_may_only_be_tightened() {
+    let outside = tempfile::tempdir().unwrap();
+    let policy = outside.path().join("policy.toml");
+    let policy_text = "[gates.time-estimates]\nenabled = false\n[directives]\nmax_overrides = 3\n";
+    std::fs::write(&policy, policy_text).unwrap();
+    let policy_arg = policy.to_str().unwrap();
+    let base_policy_refused = |run: &Run| -> bool {
+        run.json()["policy_failures"].as_array().is_some_and(|f| {
+            f.iter()
+                .any(|s| s.as_str().unwrap().contains("loosens the base policy"))
+        })
+    };
+
+    // In force: with no file of the repository's own, the policy stands alone, so a gate
+    // it switches off does not run; without the policy the same change is reported.
+    let repo = Repo::new();
+    repo.write("docs/plan.md", "Ships in 3 weeks.\n");
+    repo.commit("docs: plan");
+    let with = repo.check(&["--base-policy", policy_arg]);
+    assert_eq!(with.code, 0, "{}\n{}", with.stdout, with.stderr);
+    assert_eq!(with.outcome("time-estimates")["enabled"], false);
+    assert!(!base_policy_refused(&with));
+    assert_ne!(repo.check(&[]).outcome("time-estimates")["enabled"], false);
+
+    // A tightening file passes; the policy's own values are not an edit of the change.
+    let repo = repo_with_base_config(CONFIG_HEAD);
+    repo.write(
+        "discipline.toml",
+        &format!("{CONFIG_HEAD}[directives]\nmax_overrides = 1\n"),
+    );
+    repo.commit("chore: tighten");
+    let run = repo.check(&["--base-policy", policy_arg]);
+    assert_eq!(run.code, 0, "{}\n{}", run.stdout, run.stderr);
+    assert!(!base_policy_refused(&run));
+    assert!(run.violations("config-integrity").is_empty());
+
+    // A loosening is refused even with the directive that lifts the config-integrity
+    // finding; the same change without a base policy passes on that directive.
+    let repo = repo_with_base_config(CONFIG_HEAD);
+    repo.write(
+        "discipline.toml",
+        &format!("{CONFIG_HEAD}[directives]\nmax_overrides = 9\n"),
+    );
+    repo.commit("chore: loosen\n\nallow-gate-weakening: directives a larger budget");
+    let run = repo.check(&["--base-policy", policy_arg]);
+    assert_eq!(run.code, 1, "{}\n{}", run.stdout, run.stderr);
+    assert!(base_policy_refused(&run), "{}", run.stdout);
+    let failures = run.json()["policy_failures"].to_string();
+    assert!(failures.contains("max_overrides"), "{failures}");
+    let without = repo.check(&[]);
+    assert!(!base_policy_refused(&without));
+
+    // The runner's environment variable is the flag.
+    let run = repo.run(
+        &["check", "--format", "json", "--base", "main"],
+        &[("DISCIPLINE_BASE_POLICY", policy_arg)],
+    );
+    assert_eq!(run.code, 1);
+    assert!(base_policy_refused(&run));
+
+    // Fail closed: a missing file, a pin the file does not match, a policy that does not
+    // load, and an unpinned policy inside the repository are exit 2.
+    let missing = outside.path().join("missing.toml");
+    let run = repo.check(&["--base-policy", missing.to_str().unwrap()]);
+    assert_eq!(run.code, 2, "{}\n{}", run.stdout, run.stderr);
+    assert_eq!(run.could_not_check().0, "configuration");
+    let zeros = "0".repeat(64);
+    let run = repo.check(&["--base-policy", policy_arg, "--base-policy-sha256", &zeros]);
+    assert_eq!(run.code, 2, "{}", run.stderr);
+    assert!(
+        run.stderr.contains("does not match its pin"),
+        "{}",
+        run.stderr
+    );
+    let broken = outside.path().join("broken.toml");
+    std::fs::write(&broken, "[gates.pii]\nnot_a_key = 1\n").unwrap();
+    assert_eq!(
+        repo.check(&["--base-policy", broken.to_str().unwrap()])
+            .code,
+        2
+    );
+
+    let repo = repo_with_base_config(CONFIG_HEAD);
+    repo.write("policy/base.toml", policy_text);
+    repo.commit("chore: vendor the base policy");
+    let vendored = repo.path().join("policy/base.toml");
+    let vendored = vendored.to_str().unwrap();
+    let run = repo.check(&["--base-policy", vendored]);
+    assert_eq!(run.code, 2, "{}", run.stderr);
+    assert!(
+        run.stderr.contains("inside the repository"),
+        "{}",
+        run.stderr
+    );
+    let pin = sha256_of(policy_text.as_bytes());
+    let run = repo.check(&["--base-policy", vendored, "--base-policy-sha256", &pin]);
+    assert_eq!(run.code, 0, "{}\n{}", run.stdout, run.stderr);
+}
+
+/// SHA-256 of `bytes` as lowercase hex, from the system tool, independent of the binary's
+/// own implementation.
+fn sha256_of(bytes: &[u8]) -> String {
+    use std::io::Write;
+    let tool = if cfg!(target_os = "macos") {
+        ("shasum", vec!["-a", "256"])
+    } else {
+        ("sha256sum", vec![])
+    };
+    let mut child = std::process::Command::new(tool.0)
+        .args(&tool.1)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(bytes).unwrap();
+    let out = child.wait_with_output().unwrap();
+    String::from_utf8(out.stdout).unwrap()[..64].to_string()
+}

@@ -334,6 +334,75 @@ pub const ADDED_IS_ANOTHER_BASIS: &[(&str, &str)] = &[
     ("test-floor", "head_report"),
 ];
 
+/// Every option outside `[gates]`, by its dotted path, classified. [`diff_configs`] judges
+/// these tables key by key in code of its own; this table states the direction it applies,
+/// so that every key `discipline.toml` accepts has one
+/// (`every_table_option_is_classified`) and the code is held to it
+/// (`every_table_direction_is_honoured`). The base policy refuses a file that sets a key
+/// with none ([`crate::base_policy::unclassified_keys`]).
+///
+/// [`diff_configs`]: super::diff_configs
+pub const TABLE_KEY_DIRECTIONS: &[(&str, Direction)] = &[
+    // The file's own name and the schema version move no bar.
+    ("meta.version", Direction::Neutral),
+    ("meta.name", Direction::Neutral),
+    ("meta.description", Direction::Neutral),
+    ("meta.mode", Direction::Ordered(&["enforcing", "advisory"])),
+    ("directives.allow_hidden", Direction::LooserWhenTrue),
+    // Only a gained `commits` source is judged: a commit message is written by the
+    // change's author, where a pull request body is the reviewed record.
+    ("directives.sources", Direction::Grown),
+    ("directives.fail_on_overrides", Direction::LooserWhenFalse),
+    ("directives.allowed_override_actors", Direction::Grown),
+    ("directives.max_overrides", Direction::Cap),
+    ("directives.max_inline_overrides", Direction::Cap),
+    ("directives.require_approval", Direction::LooserWhenFalse),
+    ("directives.degrade_offline", Direction::LooserWhenTrue),
+    ("tests.functions", Direction::Grown),
+    ("tests.paths", Direction::Grown),
+    ("languages.c.macros", Direction::Grown),
+    ("languages.c.function_macros", Direction::Grown),
+    // 0 switches the tripwire off.
+    ("audit.waiver_density_rise", Direction::Cap),
+    ("hooks.premature-stop.enabled", Direction::LooserWhenFalse),
+    (
+        "hooks.premature-stop.mode",
+        Direction::Ordered(&["refuse", "observe"]),
+    ),
+    ("hooks.premature-stop.max_per_session", Direction::Floor),
+    (
+        "hooks.premature-stop.tool_call_as_text",
+        Direction::LooserWhenFalse,
+    ),
+    ("hooks.verified-stop.enabled", Direction::LooserWhenFalse),
+    (
+        "hooks.verified-stop.mode",
+        Direction::Ordered(&["refuse", "observe"]),
+    ),
+    ("hooks.verified-stop.max_per_session", Direction::Floor),
+    (
+        "hooks.verified-stop.run_at_stop",
+        Direction::LooserWhenFalse,
+    ),
+    ("hooks.verified-stop.verify_paths", Direction::Shrunk),
+    ("hooks.verified-stop.commands", Direction::Shrunk),
+    ("hooks.tool-loop.enabled", Direction::LooserWhenFalse),
+    (
+        "hooks.tool-loop.mode",
+        Direction::Ordered(&["refuse", "observe"]),
+    ),
+    ("hooks.tool-loop.max_identical_calls", Direction::Cap),
+    ("hooks.tool-loop.max_identical_shell_calls", Direction::Cap),
+];
+
+/// The direction of an option outside `[gates]`, by its dotted path.
+pub fn table_key_direction(path: &str) -> Option<Direction> {
+    TABLE_KEY_DIRECTIONS
+        .iter()
+        .find(|(k, _)| *k == path)
+        .map(|(_, d)| *d)
+}
+
 pub fn direction_of(key: &str) -> Option<Direction> {
     KEY_DIRECTIONS
         .iter()
@@ -436,6 +505,145 @@ mod tests {
             }
         }
         assert!(drift.is_empty(), "{drift:#?}");
+    }
+
+    /// Every dotted leaf path outside `[gates]`, from the serialized defaults (with the
+    /// optional keys filled) and from the published schema.
+    fn all_table_option_paths() -> std::collections::BTreeSet<String> {
+        fn walk(prefix: &str, v: &Value, out: &mut std::collections::BTreeSet<String>) {
+            match v.as_table() {
+                Some(t) => t
+                    .iter()
+                    .for_each(|(k, c)| walk(&format!("{prefix}.{k}"), c, out)),
+                None => {
+                    out.insert(prefix.to_string());
+                }
+            }
+        }
+        let mut cfg = DisciplineConfig::default_for_repo("t");
+        cfg.meta.description = Some("d".into());
+        cfg.directives.max_overrides = Some(1);
+        cfg.directives.max_inline_overrides = Some(1);
+        let mut out = std::collections::BTreeSet::new();
+        for (name, v) in Value::try_from(cfg).unwrap().as_table().unwrap() {
+            if name != "gates" {
+                walk(name, v, &mut out);
+            }
+        }
+        fn walk_schema(
+            prefix: &str,
+            node: &serde_json::Value,
+            root: &serde_json::Value,
+            out: &mut std::collections::BTreeSet<String>,
+        ) {
+            let node = match node.get("$ref").and_then(|r| r.as_str()) {
+                Some(r) => &root["$defs"][r.rsplit('/').next().unwrap()],
+                None => node,
+            };
+            let node = node
+                .get("allOf")
+                .and_then(|a| a.get(0))
+                .map(|first| walk_ref(first, root))
+                .unwrap_or(node);
+            match node.get("properties").and_then(|p| p.as_object()) {
+                Some(props) if node.get("type").and_then(|t| t.as_str()) != Some("array") => {
+                    for (k, child) in props {
+                        walk_schema(&format!("{prefix}.{k}"), child, root, out);
+                    }
+                }
+                _ => {
+                    out.insert(prefix.to_string());
+                }
+            }
+        }
+        fn walk_ref<'a>(
+            n: &'a serde_json::Value,
+            root: &'a serde_json::Value,
+        ) -> &'a serde_json::Value {
+            match n.get("$ref").and_then(|r| r.as_str()) {
+                Some(r) => &root["$defs"][r.rsplit('/').next().unwrap()],
+                None => n,
+            }
+        }
+        let schema = crate::schema::generate_schema();
+        for (name, node) in schema["properties"].as_object().unwrap() {
+            if name != "gates" {
+                walk_schema(name, node, &schema, &mut out);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_table_option_is_classified() {
+        let paths = all_table_option_paths();
+        assert!(paths.len() > 25, "option enumeration collapsed: {paths:?}");
+        let unclassified: Vec<_> = paths
+            .iter()
+            .filter(|p| table_key_direction(p).is_none())
+            .collect();
+        assert!(
+            unclassified.is_empty(),
+            "add these options to TABLE_KEY_DIRECTIONS: {unclassified:?}"
+        );
+        let dead: Vec<_> = TABLE_KEY_DIRECTIONS
+            .iter()
+            .map(|(k, _)| *k)
+            .filter(|k| !paths.contains(*k))
+            .collect();
+        assert!(
+            dead.is_empty(),
+            "TABLE_KEY_DIRECTIONS names no real option: {dead:?}"
+        );
+        let mut seen = std::collections::BTreeSet::new();
+        for (k, _) in TABLE_KEY_DIRECTIONS {
+            assert!(seen.insert(*k), "`{k}` is classified twice");
+        }
+    }
+
+    /// Each classified option, moved one step in its looser direction, is reported by
+    /// `diff_configs` under its own table and key; moved the other way, it is not.
+    #[test]
+    fn every_table_direction_is_honoured() {
+        for (path, dir) in TABLE_KEY_DIRECTIONS {
+            let (table, key) = path.rsplit_once('.').unwrap();
+            let make = |value: &str| {
+                let body = if table == "meta" {
+                    format!("[meta]\nversion = 1\nname = \"t\"\n{key} = {value}\n")
+                } else {
+                    format!("[meta]\nversion = 1\nname = \"t\"\n[{table}]\n{key} = {value}\n")
+                };
+                DisciplineConfig::from_toml_str(&body).unwrap_or_else(|e| panic!("{body}: {e:#}"))
+            };
+            let (strict, loose): (String, String) = match dir {
+                Direction::Neutral => continue,
+                Direction::LooserWhenTrue => ("false".into(), "true".into()),
+                Direction::LooserWhenFalse => ("true".into(), "false".into()),
+                // `commits`: the one source `directives.sources` judges gained.
+                Direction::Grown => ("[\"pr-body\"]".into(), "[\"pr-body\", \"commits\"]".into()),
+                Direction::Shrunk => ("[\"x\", \"y\"]".into(), "[\"x\"]".into()),
+                Direction::Cap => ("2".into(), "5".into()),
+                Direction::Floor => ("5".into(), "2".into()),
+                Direction::Ordered(order) => {
+                    (format!("\"{}\"", order[0]), format!("\"{}\"", order[1]))
+                }
+                other => panic!("{path}: no test values for {other:?}"),
+            };
+            let hit = |b: &str, h: &str| {
+                crate::guards::integrity::diff_configs(&make(b), &make(h))
+                    .unwrap()
+                    .iter()
+                    .any(|w| format!("{}.{}", w.gate, w.key()) == *path)
+            };
+            assert!(
+                hit(&strict, &loose),
+                "{path}: {strict} -> {loose} not reported"
+            );
+            assert!(
+                !hit(&loose, &strict),
+                "{path}: {loose} -> {strict} reported"
+            );
+        }
     }
 
     #[test]
