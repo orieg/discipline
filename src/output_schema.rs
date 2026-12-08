@@ -515,6 +515,56 @@ pub fn audit_schema() -> Value {
                 }
             },
             "policy_failures": { "type": "array", "items": { "type": "string" }, "description": "What the tip's `[audit]` table refuses in this history (the waiver-density tripwire); any entry exits 1. Omitted when empty" },
+            "sample": {
+                "type": "object",
+                "description": "The review sample `--sample` drew (#1073): a reproducible, stratified draw of the audited changes for a person to review after merge, and the escape rate the `--outcomes` file records for it. Omitted without `--sample`",
+                "additionalProperties": false,
+                "required": ["seed", "requested", "drawn", "changes", "strata", "outcomes_read", "reviewed", "escapes", "interval", "outside_sample"],
+                "properties": {
+                    "seed": { "type": "integer", "minimum": 0, "description": "The `--seed` of the draw" },
+                    "requested": { "type": "integer", "minimum": 1, "description": "The `--sample` size asked for" },
+                    "drawn": { "type": "integer", "minimum": 0, "description": "Changes drawn: the smaller of `requested` and the changes audited" },
+                    "changes": {
+                        "type": "array",
+                        "description": "The drawn changes, by stratum in `strata` order, then in draw order (SHA-256 of `<seed>:<commit id>`)",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["sha", "pr", "stratum", "matches", "link", "outcome"],
+                            "properties": {
+                                "sha": text("The change's commit"),
+                                "pr": { "type": ["integer", "null"], "minimum": 1, "description": "Its pull request, from the subject or `--forge`" },
+                                "stratum": { "enum": ["exception", "authority", "tests-removed", "other"], "description": "The stratum it was drawn from: the first it matches" },
+                                "matches": { "type": "array", "items": { "enum": ["exception", "authority", "tests-removed"] }, "description": "Every stratum it matches; empty for `other`" },
+                                "link": { "type": ["string", "null"], "description": "Its pull request's page, else its commit's page; null without a known forge" },
+                                "outcome": { "type": ["string", "null"], "description": "The verdict the outcomes file records, `escape` or `clean`; null while not reviewed" }
+                            }
+                        }
+                    },
+                    "strata": {
+                        "type": "array",
+                        "description": "Every stratum, empty ones included: `exception`, `authority`, `tests-removed`, `other`",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["stratum", "changes", "drawn", "reviewed", "escapes", "interval"],
+                            "properties": {
+                                "stratum": { "enum": ["exception", "authority", "tests-removed", "other"] },
+                                "changes": { "type": "integer", "minimum": 0, "description": "Audited changes in the stratum" },
+                                "drawn": { "type": "integer", "minimum": 0 },
+                                "reviewed": { "type": "integer", "minimum": 0, "description": "Drawn changes with an outcome" },
+                                "escapes": { "type": "integer", "minimum": 0 },
+                                "interval": { "$ref": "#/$defs/Interval" }
+                            }
+                        }
+                    },
+                    "outcomes_read": { "type": "boolean", "description": "An outcomes file was read with `--outcomes`" },
+                    "reviewed": { "type": "integer", "minimum": 0, "description": "Drawn changes with an outcome" },
+                    "escapes": { "type": "integer", "minimum": 0, "description": "Of those, the ones recorded `escape`" },
+                    "interval": { "$ref": "#/$defs/Interval" },
+                    "outside_sample": { "type": "integer", "minimum": 0, "description": "Outcomes naming a change this draw did not take: read and not counted" }
+                }
+            },
             "replay": {
                 "type": ["object", "null"],
                 "description": "The `discipline replay --json` report `--replay` read; null without it",
@@ -575,6 +625,13 @@ pub fn audit_schema() -> Value {
         },
         "$defs": {
             "Counts": counts,
+            "Interval": {
+                "type": ["array", "null"],
+                "items": { "type": "number", "minimum": 0, "maximum": 1 },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Two-sided Wilson 95% interval of `escapes` of `reviewed`, `[lower, upper]`; null when nothing is reviewed"
+            },
             "Signal": {
                 "type": "object",
                 "additionalProperties": false,

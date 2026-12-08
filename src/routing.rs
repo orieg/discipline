@@ -206,6 +206,27 @@ fn missing(a: &BTreeMap<String, usize>, b: &BTreeMap<String, usize>) -> usize {
         .sum()
 }
 
+/// Tests the head side of one file adds and removes, by name, where a language pack
+/// reads tests: `(added, removed)`. A side that is absent, binary or does not parse
+/// counts as having no tests. `base` and `head` are `(path, text)`.
+pub(crate) fn test_delta(
+    registry: &crate::ast::LanguageRegistry,
+    vocab: &crate::ast::AssertVocabulary,
+    base: (&str, Option<&str>),
+    head: (&str, Option<&str>),
+) -> (usize, usize) {
+    let names = |(path, src): (&str, Option<&str>)| {
+        let pack = registry.find_pack(path).filter(|p| p.supplies(Fact::Tests));
+        match (pack, src) {
+            (Some(p), Some(src)) => test_names(p, path, src, vocab),
+            _ => None,
+        }
+        .unwrap_or_default()
+    };
+    let (before, after) = (names(base), names(head));
+    (missing(&after, &before), missing(&before, &after))
+}
+
 /// The section for the change `ctx` checks; `None` for a whole-tree run, which has no
 /// change. A file that cannot be read is an error, as for any gate (exit 2); a file in an
 /// inventoried language that does not parse is counted as not inventoried.
@@ -290,24 +311,14 @@ pub fn compute(ctx: &Context) -> Result<Option<ReviewRouting>> {
         }
 
         // Tests added and removed, by name, where a pack reads tests.
-        let base_pack = registry
-            .find_pack(&file.old_path)
-            .filter(|p| p.supplies(Fact::Tests));
-        let head_pack = registry
-            .find_pack(&file.path)
-            .filter(|p| p.supplies(Fact::Tests));
-        let before = match (base_pack, &base) {
-            (Some(p), Some(src)) => test_names(p, &file.old_path, src, &vocab),
-            _ => None,
-        }
-        .unwrap_or_default();
-        let after = match (head_pack, &head) {
-            (Some(p), Some(src)) => test_names(p, &file.path, src, &vocab),
-            _ => None,
-        }
-        .unwrap_or_default();
-        r.heuristic.tests_added += missing(&after, &before);
-        r.heuristic.tests_removed += missing(&before, &after);
+        let (added, removed) = test_delta(
+            &registry,
+            &vocab,
+            (&file.old_path, base.as_deref()),
+            (&file.path, head.as_deref()),
+        );
+        r.heuristic.tests_added += added;
+        r.heuristic.tests_removed += removed;
 
         // Capability sites on added lines.
         let Some(pack) = registry

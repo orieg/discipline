@@ -205,6 +205,23 @@ pub struct AuditArgs {
     /// finding and which lifted nothing
     #[arg(long, value_name = "FILE")]
     pub replay: Option<PathBuf>,
+
+    /// Draw this many of the audited changes for a person to review after merge,
+    /// stratified by exception, authority file, tests removed and the rest, and list them
+    /// with links
+    #[arg(long, value_name = "N")]
+    pub sample: Option<usize>,
+
+    /// The seed of the `--sample` draw: the same seed draws the same changes from the same
+    /// history
+    #[arg(long, value_name = "S", default_value_t = 0, requires = "sample")]
+    pub seed: u64,
+
+    /// A TOML file of review outcomes the reviewer writes and commits (`[[outcome]]` with
+    /// `change` and `verdict` = `escape` or `clean`): reports k escaped of n reviewed with
+    /// a Wilson 95% interval. Never written by discipline
+    #[arg(long, value_name = "FILE", requires = "sample")]
+    pub outcomes: Option<PathBuf>,
 }
 
 #[derive(Args, Debug)]
