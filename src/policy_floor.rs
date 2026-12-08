@@ -120,7 +120,7 @@ pub struct Floor {
 
 /// The configuration source text of one side, as `config-integrity` reads it: the file
 /// the run was given when it is in the tree, else `discipline.toml`.
-fn side_text(
+pub fn side_text(
     config_path: &str,
     read: impl Fn(&str) -> Result<Option<String>>,
 ) -> Result<Option<String>> {
@@ -141,26 +141,35 @@ fn side_text(
 /// A configuration outside the repository is the operator's, and a base without one has
 /// no floor. A base file that does not load sets none either: `config-integrity` reports
 /// it, and blocking here would deadlock the change that repairs it.
-pub fn evaluate(git: &GitCtx, config_path: &str) -> Result<Floor> {
+///
+/// Under a base policy (`policy`, `--base-policy`) each side is its file read over the
+/// policy, and a deleted file leaves the policy alone in force.
+pub fn evaluate(git: &GitCtx, config_path: &str, policy: Option<&toml::Value>) -> Result<Floor> {
     if !crate::gitctx::config_in_tree(config_path) {
         return Ok(Floor::default());
     }
     let Some(base_src) = side_text(config_path, |p| git.base_content(p))? else {
         return Ok(Floor::default());
     };
+    let base_src = crate::base_policy::layer_text(policy, Some(base_src))?.unwrap_or_default();
     let Ok(base) = DisciplineConfig::from_toml_str(&base_src) else {
         return Ok(Floor::default());
     };
     let head_src = side_text(config_path, |p| git.head_content(p))?;
     let mut failures = Vec::new();
-    let head = match &head_src {
-        Some(src) => DisciplineConfig::from_toml_str(src)?,
+    let head = match head_src {
+        Some(src) => DisciplineConfig::from_toml_str(
+            &crate::base_policy::layer_text(policy, Some(src))?.unwrap_or_default(),
+        )?,
         None => {
             failures.push(PolicyFailure::new(
                 RefusalKind::PolicyFileDeleted,
                 format!("`{config_path}` is deleted by this change; the base branch's override budgets and approval rule still apply"),
             ));
-            DisciplineConfig::default()
+            match crate::base_policy::layer_text(policy, None)? {
+                Some(alone) => DisciplineConfig::from_toml_str(&alone)?,
+                None => DisciplineConfig::default(),
+            }
         }
     };
     let disarmed = disarms(&base, &head, config_path);

@@ -109,6 +109,25 @@
           "ruleId": "policy/policy-file-deleted"
         },
         {
+          "level": "error",
+          "locations": [
+            {
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "--base-policy"
+                }
+              ]
+            }
+          ],
+          "message": {
+            "text": "The repository's configuration loosens the base policy the runner supplies (`--base-policy`), judged key by key as `config-integrity` judges a change against the base branch, so the run is refused. The repository's file may only tighten the base policy; no directive lifts this. The keys are named in the JSON report (`policy_failures`)."
+          },
+          "partialFingerprints": {
+            "disciplineFingerprint/v2": "aa0b808af474d1141c68e7a8a93b050b9a27310fc5283dc6ba8dfda0fc8bf99a"
+          },
+          "ruleId": "policy/base-policy-loosened"
+        },
+        {
           "level": "note",
           "locations": [
             {
@@ -348,6 +367,24 @@
               },
               "shortDescription": {
                 "text": "Policy File Deleted"
+              }
+            },
+            {
+              "fullDescription": {
+                "text": "The repository's configuration loosens the base policy the runner supplies (`--base-policy`), judged key by key as `config-integrity` judges a change against the base branch, so the run is refused. The repository's file may only tighten the base policy; no directive lifts this. The keys are named in the JSON report (`policy_failures`)."
+              },
+              "helpUri": "https://orieg.github.io/discipline/configuration/#policy-refusals",
+              "id": "policy/base-policy-loosened",
+              "name": "Policy/basePolicyLoosened",
+              "properties": {
+                "configurationKey": "--base-policy",
+                "failsRun": true,
+                "tags": [
+                  "policy"
+                ]
+              },
+              "shortDescription": {
+                "text": "Base Policy Loosened"
               }
             }
           ]

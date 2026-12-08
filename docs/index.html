@@ -1939,6 +1939,16 @@ allow-gate-weakening: ci-integrity the discipline step runs on pull_request only
       <td>Inline TOML merged over discipline.toml: tables merge, lists append, scalars replace.</td>
     </tr>
     <tr>
+      <td class="gate-id">base_policy</td>
+      <td><em>(none)</em></td>
+      <td>Path to a base policy shared across repositories, in the shape of discipline.toml, read from disk (no network). The repository's discipline.toml is read over it and may only tighten it: a loosening refuses the run (policy/base-policy-loosened). A file inside the repository needs base_policy_sha256.</td>
+    </tr>
+    <tr>
+      <td class="gate-id">base_policy_sha256</td>
+      <td><em>(none)</em></td>
+      <td>SHA-256 (64 hex digits) the base_policy file must hash to; a mismatch stops the run (exit 2). Required when the base policy is vendored inside the repository.</td>
+    </tr>
+    <tr>
       <td class="gate-id">hostname_denylist</td>
       <td><em>(none)</em></td>
       <td>Hostnames the pii gate must reject (comma or newline separated). Pass a secret; matches are never echoed.</td>
@@ -2206,7 +2216,7 @@ allow-gate-weakening: ci-integrity the discipline step runs on pull_request only
         <!-- 4. Gate Evaluator -->
         <rect x="90" y="436" width="680" height="60" rx="8" class="arch-box arch-box-eval"/>
         <text x="430" y="461" class="arch-title" text-anchor="middle">Gate Evaluator: Computes Outcomes &amp; Verifies Floors</text>
-        <text x="430" y="480" class="arch-meta" text-anchor="middle">Strict 5-layer config resolution • Truthful examined counts • Line-anchored directives</text>
+        <text x="430" y="480" class="arch-meta" text-anchor="middle">Strict 6-layer config resolution • Truthful examined counts • Line-anchored directives</text>
 
         <!-- Connector: Evaluator -> Outputs -->
         <path class="arch-line" d="M 430 496 L 430 514 M 195 514 L 665 514"/>

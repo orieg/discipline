@@ -60,6 +60,18 @@
     }
   },
   {
+    "description": "Policy: The repository's configuration loosens the base policy the runner supplies (`--base-policy`), judged key by key as `config-integrity` judges a change against the base branch, so the run is refused. The repository's file may only tighten the base policy; no directive lifts this. The keys are named in the JSON report (`policy_failures`). [--base-policy]",
+    "check_name": "policy/base-policy-loosened",
+    "fingerprint": "aa0b808af474d1141c68e7a8a93b050b9a27310fc5283dc6ba8dfda0fc8bf99a",
+    "severity": "major",
+    "location": {
+      "path": "discipline.toml",
+      "lines": {
+        "begin": 1
+      }
+    }
+  },
+  {
     "description": "Policy: A directive written where the rendered text does not show it was not read (`allow_hidden` is false). It lifts no finding; a finding it was written for is reported by its gate. [PR body]",
     "check_name": "policy/hidden-directive-refused",
     "fingerprint": "608ccaf03b1e28bec0d81bba1c0834382fc22ec75b870126ce99ebc7e9255b40",

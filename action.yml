@@ -33,6 +33,14 @@ inputs:
     description: 'Inline TOML merged over discipline.toml: tables merge, lists append, scalars replace.'
     required: false
     default: ''
+  base_policy:
+    description: 'Path to a base policy shared across repositories, in the shape of discipline.toml, read from disk (no network). The repository''s discipline.toml is read over it and may only tighten it: a loosening refuses the run (policy/base-policy-loosened). A file inside the repository needs base_policy_sha256.'
+    required: false
+    default: ''
+  base_policy_sha256:
+    description: 'SHA-256 (64 hex digits) the base_policy file must hash to; a mismatch stops the run (exit 2). Required when the base policy is vendored inside the repository.'
+    required: false
+    default: ''
   hostname_denylist:
     description: 'Hostnames the pii gate must reject (comma or newline separated). Pass a secret; matches are never echoed.'
     required: false
@@ -400,6 +408,8 @@ runs:
         DISCIPLINE_ENABLE: ${{ inputs.enable }}
         DISCIPLINE_DISABLE: ${{ inputs.disable }}
         DISCIPLINE_CONFIG_OVERRIDE: ${{ inputs.config_override }}
+        DISCIPLINE_BASE_POLICY: ${{ inputs.base_policy }}
+        DISCIPLINE_BASE_POLICY_SHA256: ${{ inputs.base_policy_sha256 }}
         DISCIPLINE_HOSTNAME_DENYLIST: ${{ inputs.hostname_denylist }}
         DISCIPLINE_FAIL_ON_WARNINGS: ${{ inputs.fail_on_warnings == 'true' && 'true' || 'false' }}
         DISCIPLINE_FAIL_ON_OVERRIDES: ${{ inputs.fail_on_overrides == 'true' && 'true' || 'false' }}

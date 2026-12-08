@@ -46,6 +46,8 @@ _arguments "${_arguments_options[@]}" : \
 '--pr-title=[PR title for PR-level hygiene checks (e.g. issue-link). Falls back to the PR_TITLE environment variable]:PR_TITLE:_default' \
 '--policy-from=[Which side'\''s discipline.toml judges the change. \`base\` reads it from the base ref, so a policy edit takes effect once merged; \`config-integrity\` still reports it]:POLICY_FROM:((head\:"The configuration in the working tree (the change'\''s own copy)"
 base\:"The configuration on the base ref"))' \
+'--base-policy=[Base policy shared across repositories, in the shape of discipline.toml\: the repository'\''s file is read over it and may only tighten it (a loosening refuses the run). Unreadable, not loading, or inside the repository without a pin\: exit 2]:FILE:_files' \
+'--base-policy-sha256=[SHA-256 (64 hex digits) the base policy file must hash to; a mismatch is exit 2. Required for a base policy inside the repository]:HEX:_default' \
 '--actor=[Actor executing the check (for actor-aware override authorization). Falls back to DISCIPLINE_ACTOR, GITHUB_ACTOR, GITEA_ACTOR, FORGEJO_ACTOR, GITLAB_USER_LOGIN]:ACTOR:_default' \
 '*--directive-sources=[Comma-separated list of allowed directive sources (pr-body, commits, merged-pr-body)]:DIRECTIVE_SOURCES:_default' \
 '-f+[Output format]:FORMAT:(terminal github-summary json junit sarif gitlab agent-prompt)' \

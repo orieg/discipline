@@ -58,7 +58,7 @@ fn cli(out: &mut BTreeMap<&'static str, BTreeSet<String>>) {
 
 fn env(out: &mut BTreeMap<&'static str, BTreeSet<String>>) {
     let docs = std::fs::read_to_string(root().join("docs/CONFIGURATION.md")).unwrap();
-    let re = regex::Regex::new(r"DISCIPLINE_[A-Z_]+[A-Z]").unwrap();
+    let re = regex::Regex::new(r"DISCIPLINE_[A-Z0-9_]+[A-Z0-9]").unwrap();
     let mut src = String::new();
     for entry in walkdir(root().join("src")) {
         src.push_str(&std::fs::read_to_string(entry).unwrap());
