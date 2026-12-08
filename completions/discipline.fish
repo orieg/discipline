@@ -234,6 +234,9 @@ json\t''
 html\t''"
 complete -c discipline -n "__fish_discipline_using_subcommand audit" -s o -l output -d 'Write the output to this file instead of stdout' -r -F
 complete -c discipline -n "__fish_discipline_using_subcommand audit" -l replay -d 'A `discipline replay --json` report of the same history: says which waivers lifted a finding and which lifted nothing' -r -F
+complete -c discipline -n "__fish_discipline_using_subcommand audit" -l sample -d 'Draw this many of the audited changes for a person to review after merge, stratified by exception, authority file, tests removed and the rest, and list them with links' -r
+complete -c discipline -n "__fish_discipline_using_subcommand audit" -l seed -d 'The seed of the `--sample` draw: the same seed draws the same changes from the same history' -r
+complete -c discipline -n "__fish_discipline_using_subcommand audit" -l outcomes -d 'A TOML file of review outcomes the reviewer writes and commits (`[[outcome]]` with `change` and `verdict` = `escape` or `clean`): reports k escaped of n reviewed with a Wilson 95% interval. Never written by discipline' -r -F
 complete -c discipline -n "__fish_discipline_using_subcommand audit" -l json -d 'Print the records as JSON (the same as `--format json`)'
 complete -c discipline -n "__fish_discipline_using_subcommand audit" -l forge -d 'Read each change\'s merged pull request from the forge (its body\'s directives, and whether another login approved it); needs a token that can read pull requests'
 complete -c discipline -n "__fish_discipline_using_subcommand audit" -l reasons -d 'Include each directive\'s reason text (by default only its SHA-256 and length)'

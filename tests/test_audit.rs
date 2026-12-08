@@ -414,3 +414,162 @@ fn a_sustained_waiver_density_rise_trips_the_configured_tripwire() {
         run.stderr
     );
 }
+
+/// Seven changes after a base: one carries a directive (#2), one changes a CI workflow
+/// (#3), one removes a test by name (#4), four touch only documentation (#5 to #8).
+fn sample_history() -> Repo {
+    let repo = Repo::new();
+    repo.git(&["checkout", "-q", "main"]);
+    repo.git(&["remote", "add", "origin", "https://github.com/o/r.git"]);
+    repo.write("discipline.toml", CONFIG);
+    repo.write(
+        "tests/t.rs",
+        "#[test]\nfn a() { assert_eq!(1, 1); }\n#[test]\nfn b() { assert_eq!(2, 2); }\n",
+    );
+    repo.commit("chore: adopt (#1)");
+    repo.write("src/a.rs", "pub fn a() {}\n");
+    repo.commit("feat: a (#2)\n\nno-issue: release bookkeeping\n");
+    repo.write(".github/workflows/ci.yml", "on: push\njobs: {}\n");
+    repo.commit("ci: workflow (#3)");
+    repo.write("tests/t.rs", "#[test]\nfn a() { assert_eq!(1, 1); }\n");
+    repo.commit("test: drop b (#4)");
+    for n in 5..=8 {
+        repo.write(&format!("docs/n{n}.md"), "# Notes\n");
+        repo.commit(&format!("docs: notes (#{n})"));
+    }
+    repo
+}
+
+fn sample_run(repo: &Repo, extra: &[&str]) -> common::Run {
+    let mut args = vec!["audit", "--last", "7", "--ref", "main", "--sample", "4"];
+    args.extend_from_slice(extra);
+    repo.run(&args, &[("DISCIPLINE_NO_NETWORK", "1")])
+}
+
+/// `--sample` draws one change from each stratum, the same ones for the same seed, with a
+/// link for each; `--outcomes` reads the reviewer's file back as k escaped of n reviewed
+/// with a Wilson 95% interval, and counts an outcome outside the draw nowhere (#1073).
+#[test]
+fn a_seeded_stratified_sample_reports_the_escape_rate_its_outcomes_record() {
+    let repo = sample_history();
+    let run = sample_run(&repo, &["--seed", "3", "--json"]);
+    assert_eq!(run.code, 0, "{}\n{}", run.stdout, run.stderr);
+    let s: Value = serde_json::from_str(&run.stdout).unwrap();
+    let sample = &s["sample"];
+    let drawn: Vec<(String, u64)> = sample["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                c["stratum"].as_str().unwrap().to_string(),
+                c["pr"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    let strata: Vec<&str> = drawn.iter().map(|(s, _)| s.as_str()).collect();
+    assert_eq!(
+        strata,
+        ["exception", "authority", "tests-removed", "other"],
+        "{sample:#}"
+    );
+    assert_eq!(
+        &drawn[..3],
+        &[
+            ("exception".to_string(), 2),
+            ("authority".to_string(), 3),
+            ("tests-removed".to_string(), 4)
+        ]
+    );
+    assert_eq!(
+        sample["changes"][1]["link"],
+        "https://github.com/o/r/pull/3"
+    );
+    assert_eq!(sample["outcomes_read"], false);
+    assert!(sample["interval"].is_null());
+
+    // The same seed draws the same changes; the `other` change drawn is one of #5 to #8.
+    let again: Value =
+        serde_json::from_str(&sample_run(&repo, &["--seed", "3", "--json"]).stdout).unwrap();
+    assert_eq!(again["sample"]["changes"], sample["changes"]);
+    let other = drawn[3].1;
+    assert!((5..=8).contains(&other), "{other}");
+
+    // The reviewer's file: #4 escaped, the `other` change is clean, #99 was never drawn.
+    let outcomes = repo.file("outcomes.toml");
+    std::fs::write(
+        &outcomes,
+        format!(
+            "[[outcome]]\nchange = \"#4\"\nverdict = \"escape\"\nnote = \"missed by review\"\n\n[[outcome]]\nchange = \"#{other}\"\nverdict = \"clean\"\n\n[[outcome]]\nchange = \"#99\"\nverdict = \"escape\"\n"
+        ),
+    )
+    .unwrap();
+    let path = outcomes.to_str().unwrap();
+    let run = sample_run(&repo, &["--seed", "3", "--json", "--outcomes", path]);
+    assert_eq!(run.code, 0, "{}\n{}", run.stdout, run.stderr);
+    let s: Value = serde_json::from_str(&run.stdout).unwrap();
+    let sample = &s["sample"];
+    assert_eq!(sample["reviewed"], 2);
+    assert_eq!(sample["escapes"], 1);
+    assert_eq!(sample["outside_sample"], 1);
+    // Wilson 95% of 1 of 2: [0.09453, 0.90547].
+    let lo = sample["interval"][0].as_f64().unwrap();
+    let hi = sample["interval"][1].as_f64().unwrap();
+    assert!(
+        (lo - 0.094_531).abs() < 1e-5 && (hi - 0.905_469).abs() < 1e-5,
+        "{lo} {hi}"
+    );
+    assert!(
+        !run.stdout.contains("missed by review"),
+        "a note is never reported"
+    );
+
+    let text = sample_run(&repo, &["--seed", "3", "--outcomes", path]);
+    assert_eq!(text.code, 0, "{}\n{}", text.stdout, text.stderr);
+    assert!(
+        text.stdout
+            .contains("Review sample (seed 3): 4 of 7 changes"),
+        "{}",
+        text.stdout
+    );
+    assert!(
+        text.stdout
+            .contains("1 escaped of 2 reviewed (Wilson 95%: 9.5% to 90.5%)"),
+        "{}",
+        text.stdout
+    );
+    assert!(
+        text.stdout.contains("https://github.com/o/r/pull/4"),
+        "{}",
+        text.stdout
+    );
+}
+
+/// A malformed outcomes file, or `--outcomes` without `--sample`, is exit 2: a file the
+/// audit cannot read in full is not read in part.
+#[test]
+fn an_outcomes_file_it_cannot_read_fails_the_audit() {
+    let repo = sample_history();
+    let bad = repo.file("bad.toml");
+    std::fs::write(&bad, "[[outcome]]\nchange = \"#4\"\nverdict = \"maybe\"\n").unwrap();
+    let run = sample_run(&repo, &["--outcomes", bad.to_str().unwrap()]);
+    assert_eq!(run.code, 2, "{}\n{}", run.stdout, run.stderr);
+    let run = repo.run(
+        &[
+            "audit",
+            "--last",
+            "7",
+            "--ref",
+            "main",
+            "--outcomes",
+            bad.to_str().unwrap(),
+        ],
+        &[("DISCIPLINE_NO_NETWORK", "1")],
+    );
+    assert_eq!(run.code, 2, "{}\n{}", run.stdout, run.stderr);
+    let run = repo.run(
+        &["audit", "--last", "7", "--ref", "main", "--seed", "1"],
+        &[("DISCIPLINE_NO_NETWORK", "1")],
+    );
+    assert_eq!(run.code, 2, "{}\n{}", run.stdout, run.stderr);
+}

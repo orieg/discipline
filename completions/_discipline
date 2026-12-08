@@ -328,6 +328,9 @@ _arguments "${_arguments_options[@]}" : \
 '-o+[Write the output to this file instead of stdout]:OUTPUT:_files' \
 '--output=[Write the output to this file instead of stdout]:OUTPUT:_files' \
 '--replay=[A \`discipline replay --json\` report of the same history\: says which waivers lifted a finding and which lifted nothing]:FILE:_files' \
+'--sample=[Draw this many of the audited changes for a person to review after merge, stratified by exception, authority file, tests removed and the rest, and list them with links]:N:_default' \
+'--seed=[The seed of the \`--sample\` draw\: the same seed draws the same changes from the same history]:S:_default' \
+'--outcomes=[A TOML file of review outcomes the reviewer writes and commits (\`\[\[outcome\]\]\` with \`change\` and \`verdict\` = \`escape\` or \`clean\`)\: reports k escaped of n reviewed with a Wilson 95% interval. Never written by discipline]:FILE:_files' \
 '--json[Print the records as JSON (the same as \`--format json\`)]' \
 '--forge[Read each change'\''s merged pull request from the forge (its body'\''s directives, and whether another login approved it); needs a token that can read pull requests]' \
 '--reasons[Include each directive'\''s reason text (by default only its SHA-256 and length)]' \

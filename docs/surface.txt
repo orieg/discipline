@@ -46,6 +46,7 @@
 --no-baseline
 --no-cache
 --observe
+--outcomes
 --output
 --output-file
 --pin-sums
@@ -62,6 +63,8 @@
 --report-junit
 --report-sarif
 --reviewer
+--sample
+--seed
 --session
 --staged
 --steal

@@ -20,6 +20,7 @@
 pub mod ast;
 pub mod audit;
 pub mod audit_html;
+pub mod audit_sample;
 pub mod baseline;
 pub mod cli;
 pub mod comment;
