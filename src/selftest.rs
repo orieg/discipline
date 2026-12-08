@@ -4073,6 +4073,7 @@ const CASES: &[Case] = &[
                 PolicyFailure::new(RefusalKind::ApprovalRequired, quoted),
                 PolicyFailure::new(RefusalKind::ProtectiveGateDisarmed, quoted),
                 PolicyFailure::new(RefusalKind::PolicyFileDeleted, quoted),
+                PolicyFailure::new(RefusalKind::BasePolicyLoosened, quoted),
             ];
             summary.refused_hidden_directives = vec![
                 crate::tokens::OverrideSource::PrBody,
@@ -4082,7 +4083,7 @@ const CASES: &[Case] = &[
             let results = doc["runs"][0]["results"].as_array().cloned().unwrap_or_default();
             let issues = gitlab::generate_gitlab_issues(&summary);
             let xml = junit::format_junit(&summary, false);
-            let mut ok = quiet && results.len() == 7 && issues.len() == 7;
+            let mut ok = quiet && results.len() == 8 && issues.len() == 8;
             for info in REFUSALS {
                 let id = info.rule_id();
                 let n = if info.blocks { 1 } else { 2 };
@@ -4092,11 +4093,11 @@ const CASES: &[Case] = &[
                     && xml.matches(&format!("<testcase name=\"{} [", info.code)).count() == n;
             }
             let prints: std::collections::HashSet<&str> = issues.iter().map(|i| i.fingerprint.as_str()).collect();
-            ok &= prints.len() == 7
-                && xml.contains("<testsuite name=\"policy\" tests=\"7\" failures=\"5\"")
+            ok &= prints.len() == 8
+                && xml.contains("<testsuite name=\"policy\" tests=\"8\" failures=\"6\"")
                 && xml == junit::format_junit(&summary, true)
                 && [doc.to_string(), xml, gitlab::format_gitlab(&summary)].iter().all(|t| !t.contains(quoted))
-                && serde_json::to_value(&summary)?["policy_failures"] == serde_json::json!([quoted, quoted, quoted, quoted, quoted]);
+                && serde_json::to_value(&summary)?["policy_failures"] == serde_json::json!([quoted, quoted, quoted, quoted, quoted, quoted]);
             Ok(ok)
         },
     ),

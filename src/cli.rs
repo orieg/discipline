@@ -520,6 +520,22 @@ pub struct CheckArgs {
     )]
     pub policy_from: PolicyFrom,
 
+    /// Base policy shared across repositories, in the shape of discipline.toml: the
+    /// repository's file is read over it and may only tighten it (a loosening refuses the
+    /// run). Unreadable, not loading, or inside the repository without a pin: exit 2
+    #[arg(
+        long,
+        value_name = "FILE",
+        env = "DISCIPLINE_BASE_POLICY",
+        value_parser = parse_path
+    )]
+    pub base_policy: Option<PathBuf>,
+
+    /// SHA-256 (64 hex digits) the base policy file must hash to; a mismatch is exit 2.
+    /// Required for a base policy inside the repository
+    #[arg(long, value_name = "HEX", env = "DISCIPLINE_BASE_POLICY_SHA256")]
+    pub base_policy_sha256: Option<String>,
+
     /// Actor executing the check (for actor-aware override authorization).
     /// Falls back to DISCIPLINE_ACTOR, GITHUB_ACTOR, GITEA_ACTOR, FORGEJO_ACTOR, GITLAB_USER_LOGIN
     #[arg(long, env = "DISCIPLINE_ACTOR")]
@@ -821,7 +837,15 @@ pub fn build_overrides(
             .unwrap_or_default(),
         directive_sources: extra_directive_sources,
         fail_on_overrides: extra_fail_on_overrides,
+        base_policy: None,
     }
+}
+
+/// A base policy file (`check --base-policy`) and its content pin.
+#[derive(Debug, Clone, Copy)]
+pub struct BasePolicyArg<'a> {
+    pub path: &'a Path,
+    pub sha256: Option<&'a str>,
 }
 
 pub fn load_config(
@@ -830,7 +854,44 @@ pub fn load_config(
     extra_fail_on_overrides: Option<bool>,
     extra_directive_sources: Option<Vec<String>>,
 ) -> Result<(DisciplineConfig, String)> {
-    let overrides = build_overrides(args, extra_fail_on_overrides, extra_directive_sources);
+    load_config_over(
+        args,
+        repo_root,
+        extra_fail_on_overrides,
+        extra_directive_sources,
+        None,
+    )
+}
+
+/// [`load_config`] with a base policy under the file.
+pub fn load_config_over(
+    args: &ConfigArgs,
+    repo_root: Option<&Path>,
+    extra_fail_on_overrides: Option<bool>,
+    extra_directive_sources: Option<Vec<String>>,
+    base_policy: Option<BasePolicyArg<'_>>,
+) -> Result<(DisciplineConfig, String)> {
+    let mut overrides = build_overrides(args, extra_fail_on_overrides, extra_directive_sources);
+    // An empty value is no policy: the action passes an unset input as "". A pin with no
+    // policy beside it pins nothing, and is refused rather than ignored.
+    if let Some(arg) = base_policy.filter(|a| a.path.as_os_str().is_empty()) {
+        if arg.sha256.is_some_and(|p| !p.trim().is_empty()) {
+            bail!("--base-policy-sha256 is set but --base-policy names no file");
+        }
+    }
+    if let Some(arg) = base_policy.filter(|a| !a.path.as_os_str().is_empty()) {
+        let path = arg.path;
+        // A relative path is the runner's, read from where the run was started.
+        let resolved = if path.is_relative() {
+            std::env::current_dir()
+                .context("failed to read the working directory")?
+                .join(path)
+        } else {
+            path.to_path_buf()
+        };
+        let policy = crate::base_policy::load(&resolved, arg.sha256, repo_root)?;
+        overrides.base_policy = Some(policy.value);
+    }
     let explicit = args.config != Path::new("discipline.toml");
     let resolved_path = match repo_root {
         Some(root) if !args.config.is_absolute() => root.join(&args.config),

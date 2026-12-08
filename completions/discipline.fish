@@ -63,6 +63,8 @@ complete -c discipline -n "__fish_discipline_using_subcommand check" -l pr-body-
 complete -c discipline -n "__fish_discipline_using_subcommand check" -l pr-title -d 'PR title for PR-level hygiene checks (e.g. issue-link). Falls back to the PR_TITLE environment variable' -r
 complete -c discipline -n "__fish_discipline_using_subcommand check" -l policy-from -d 'Which side\'s discipline.toml judges the change. `base` reads it from the base ref, so a policy edit takes effect once merged; `config-integrity` still reports it' -r -f -a "head\t'The configuration in the working tree (the change\'s own copy)'
 base\t'The configuration on the base ref'"
+complete -c discipline -n "__fish_discipline_using_subcommand check" -l base-policy -d 'Base policy shared across repositories, in the shape of discipline.toml: the repository\'s file is read over it and may only tighten it (a loosening refuses the run). Unreadable, not loading, or inside the repository without a pin: exit 2' -r -F
+complete -c discipline -n "__fish_discipline_using_subcommand check" -l base-policy-sha256 -d 'SHA-256 (64 hex digits) the base policy file must hash to; a mismatch is exit 2. Required for a base policy inside the repository' -r
 complete -c discipline -n "__fish_discipline_using_subcommand check" -l actor -d 'Actor executing the check (for actor-aware override authorization). Falls back to DISCIPLINE_ACTOR, GITHUB_ACTOR, GITEA_ACTOR, FORGEJO_ACTOR, GITLAB_USER_LOGIN' -r
 complete -c discipline -n "__fish_discipline_using_subcommand check" -l directive-sources -d 'Comma-separated list of allowed directive sources (pr-body, commits, merged-pr-body)' -r
 complete -c discipline -n "__fish_discipline_using_subcommand check" -s f -l format -d 'Output format' -r -f -a "terminal\t''

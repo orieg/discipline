@@ -791,6 +791,11 @@ pub struct DisciplineConfig {
     /// Deprecated key names this configuration used, one note each (see [`KEY_ALIASES`]).
     #[serde(skip)]
     pub deprecations: Vec<String>,
+    /// The base policy this configuration was read over (`--base-policy`), as TOML. The
+    /// readers of a side's configuration text lay it under that text too
+    /// ([`crate::base_policy::layer_text`]), so both sides of a comparison stand on it.
+    #[serde(skip)]
+    pub base_policy: Option<Value>,
 }
 
 /// A configuration key renamed after 1.0. The old name keeps working until the next major
@@ -3269,6 +3274,9 @@ pub struct Overrides {
     pub term_denylist: Vec<String>,
     pub directive_sources: Option<Vec<String>>,
     pub fail_on_overrides: Option<bool>,
+    /// The base policy (`--base-policy`), under `discipline.toml`: the file is read over
+    /// it key by key, and with no file it stands alone in place of the built-in defaults.
+    pub base_policy: Option<Value>,
 }
 
 impl DisciplineConfig {
@@ -3287,6 +3295,7 @@ impl DisciplineConfig {
             hooks: HooksConfig::default(),
             audit: AuditConfig::default(),
             deprecations: Vec::new(),
+            base_policy: None,
         }
     }
 
@@ -3408,9 +3417,15 @@ impl DisciplineConfig {
                     }
                 };
                 source_info = Some((p.to_path_buf(), content));
-                val
+                match &overrides.base_policy {
+                    Some(policy) => crate::base_policy::layer(policy, val),
+                    None => val,
+                }
             }
-            None => Value::try_from(Self::default_for_repo("workspace"))?,
+            None => match &overrides.base_policy {
+                Some(policy) => policy.clone(),
+                None => Value::try_from(Self::default_for_repo("workspace"))?,
+            },
         };
 
         if value.get("directives").is_none() {
@@ -3502,7 +3517,10 @@ impl DisciplineConfig {
         }
 
         match Self::from_value(value) {
-            Ok(cfg) => Ok(cfg),
+            Ok(mut cfg) => {
+                cfg.base_policy = overrides.base_policy.clone();
+                Ok(cfg)
+            }
             Err(orig_err) => {
                 if orig_err.to_string().contains("failed schema validation") {
                     if let Some((p, content)) = source_info {

@@ -143,6 +143,8 @@ fn run_command(command: Commands) -> Result<bool> {
             trust_workspace: args.trust_workspace,
             advisory: args.advisory,
             policy_from: discipline::cli::PolicyFrom::Head,
+            base_policy: None,
+            base_policy_sha256: None,
             comment: false,
         }),
         Commands::Baseline(args) => discipline::baseline::run_cli(args),
@@ -321,6 +323,54 @@ fn load_base_policy(
         }
     }
     Ok(resolved)
+}
+
+/// The refusals a base policy (`--base-policy`) earns: the configuration the change
+/// proposes, and under `--policy-from base` the base ref's copy in force, each read over
+/// the policy and compared with it. A key no direction is defined for stops the run.
+fn base_policy_loosenings(
+    git: &GitCtx,
+    config_path: &str,
+    config: &DisciplineConfig,
+    policy_from: discipline::cli::PolicyFrom,
+) -> Result<Vec<discipline::refusals::PolicyFailure>> {
+    let Some(policy) = config.base_policy.as_ref() else {
+        return Ok(Vec::new());
+    };
+    let own = if discipline::gitctx::config_in_tree(config_path) {
+        git.root().join(config_path)
+    } else {
+        PathBuf::from(config_path)
+    };
+    let head = if own.exists() {
+        Some(
+            std::fs::read_to_string(&own)
+                .with_context(|| format!("failed to read configuration file {config_path}"))?,
+        )
+    } else {
+        None
+    };
+    let mut sides = vec![(format!("`{config_path}`"), head)];
+    if policy_from == discipline::cli::PolicyFrom::Base {
+        let base = discipline::policy_floor::side_text(config_path, |p| git.base_content(p))?;
+        sides.push((format!("`{config_path}` on the base ref"), base));
+    }
+    let mut failures = Vec::new();
+    for (label, text) in sides {
+        let weakenings = discipline::base_policy::judge(policy, &label, text.as_deref())?;
+        if !weakenings.is_empty() {
+            let what = weakenings
+                .iter()
+                .map(|w| format!("[{}] {}", w.gate, w.what()))
+                .collect::<Vec<_>>()
+                .join("; ");
+            failures.push(discipline::refusals::PolicyFailure::new(
+                discipline::refusals::RefusalKind::BasePolicyLoosened,
+                format!("{label} loosens the base policy: {what}; no directive lifts it"),
+            ));
+        }
+    }
+    Ok(failures)
 }
 
 fn is_gitlab_ci() -> bool {
@@ -710,18 +760,23 @@ fn check_inner(args: &CheckArgs, is_gitlab: bool, progress: &mut Progress) -> Re
         Some(non_empty_sources)
     };
     let (config, config_path) = discipline::timings::phase("configuration", || {
-        load_config(
+        discipline::cli::load_config_over(
             &args.config,
             Some(git.root()),
             extra_fail,
             extra_sources.clone(),
+            Some(discipline::cli::BasePolicyArg {
+                path: args.base_policy.as_deref().unwrap_or(Path::new("")),
+                sha256: args.base_policy_sha256.as_deref(),
+            }),
         )
     })
     .map_err(|e| tag(Reason::Configuration, e))?;
     // `--policy-from base`: the change is judged by the base ref's configuration. Its own
     // copy is still loaded (it must parse) and kept for `config-integrity` to diff.
     let (config, head_config) = if args.policy_from == discipline::cli::PolicyFrom::Base {
-        let overrides = build_overrides(&args.config, extra_fail, extra_sources);
+        let mut overrides = build_overrides(&args.config, extra_fail, extra_sources);
+        overrides.base_policy = config.base_policy.clone();
         let base = discipline::timings::phase("configuration", || {
             load_base_policy(&git, &config_path, &overrides)
         })
@@ -984,7 +1039,11 @@ fn check_inner(args: &CheckArgs, is_gitlab: bool, progress: &mut Progress) -> Re
     // The base side's floor: its budgets and approval rule hold whichever side judges the
     // change, and a protective gate or the file itself cannot be disarmed by it.
     let floor = discipline::timings::phase("policy-floor", || {
-        discipline::policy_floor::evaluate(&git, &config_path)
+        discipline::policy_floor::evaluate(&git, &config_path, config.base_policy.as_ref())
+    })
+    .map_err(|e| tag(Reason::Configuration, e))?;
+    let base_policy_failures = discipline::timings::phase("policy-floor", || {
+        base_policy_loosenings(&git, &config_path, &config, args.policy_from)
     })
     .map_err(|e| tag(Reason::Configuration, e))?;
     let directives = discipline::policy_floor::stricter_directives(
@@ -1000,6 +1059,7 @@ fn check_inner(args: &CheckArgs, is_gitlab: bool, progress: &mut Progress) -> Re
         &discipline::forge::HttpApi::from_env(),
     )?;
     summary.policy_failures.extend(floor.failures);
+    summary.policy_failures.extend(base_policy_failures);
     // What the change touches that a reviewer routes on: an inventory beside the verdict,
     // never part of it (#944).
     summary.review_routing =

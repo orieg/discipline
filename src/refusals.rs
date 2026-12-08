@@ -42,6 +42,9 @@ pub enum RefusalKind {
     ProtectiveGateDisarmed,
     /// The change deletes the configuration file the base side holds.
     PolicyFileDeleted,
+    /// The repository's configuration loosens the base policy the runner supplies
+    /// (`--base-policy`).
+    BasePolicyLoosened,
 }
 
 /// What the reports say about one kind of refusal.
@@ -110,6 +113,14 @@ pub const REFUSALS: &[RefusalInfo] = &[
         blocks: true,
         title: "Policy File Deleted",
         message: "The change deletes the configuration file the base branch holds (`discipline.toml`, or the file `--config` names), so the run is refused, and the base side's override budgets and approval rule still apply to it. No directive lifts this.",
+    },
+    RefusalInfo {
+        kind: RefusalKind::BasePolicyLoosened,
+        code: "base-policy-loosened",
+        key: "--base-policy",
+        blocks: true,
+        title: "Base Policy Loosened",
+        message: "The repository's configuration loosens the base policy the runner supplies (`--base-policy`), judged key by key as `config-integrity` judges a change against the base branch, so the run is refused. The repository's file may only tighten the base policy; no directive lifts this. The keys are named in the JSON report (`policy_failures`).",
     },
 ];
 
@@ -274,6 +285,7 @@ mod tests {
             RefusalKind::HiddenDirective,
             RefusalKind::ProtectiveGateDisarmed,
             RefusalKind::PolicyFileDeleted,
+            RefusalKind::BasePolicyLoosened,
         ];
         for kind in kinds {
             // Exhaustive: a new variant does not compile until it is listed above.
@@ -283,7 +295,8 @@ mod tests {
                 | RefusalKind::ApprovalRequired
                 | RefusalKind::HiddenDirective
                 | RefusalKind::ProtectiveGateDisarmed
-                | RefusalKind::PolicyFileDeleted => {}
+                | RefusalKind::PolicyFileDeleted
+                | RefusalKind::BasePolicyLoosened => {}
             }
             assert_eq!(REFUSALS.iter().filter(|r| r.kind == kind).count(), 1);
             assert_eq!(kind.info().kind, kind);
