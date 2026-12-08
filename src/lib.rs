@@ -20,6 +20,7 @@
 pub mod ast;
 pub mod audit;
 pub mod audit_html;
+pub mod audit_sample;
 pub mod base_policy;
 pub mod baseline;
 pub mod cli;

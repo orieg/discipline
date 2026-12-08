@@ -934,7 +934,7 @@ List the escape hatches the last N merged changes carried: directives, configura
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .PP
-\fBdiscipline audit\fR <\fB\-\-last\fR> [\fB\-\-ref\fR] [\fB\-\-json\fR] [\fB\-\-format\fR] [\fB\-o\fR|\fB\-\-output\fR] [\fB\-\-forge\fR] [\fB\-\-reasons\fR] [\fB\-\-replay\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBdiscipline audit\fR <\fB\-\-last\fR> [\fB\-\-ref\fR] [\fB\-\-json\fR] [\fB\-\-format\fR] [\fB\-o\fR|\fB\-\-output\fR] [\fB\-\-forge\fR] [\fB\-\-reasons\fR] [\fB\-\-replay\fR] [\fB\-\-sample\fR] [\fB\-\-seed\fR] [\fB\-\-outcomes\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .PP
@@ -975,6 +975,15 @@ Include each directive\*(Aqs reason text (by default only its SHA\-256 and lengt
 .TP
 \fB\-\-replay\fR \fI<FILE>\fR
 A `discipline replay \-\-json` report of the same history: says which waivers lifted a finding and which lifted nothing
+.TP
+\fB\-\-sample\fR \fI<N>\fR
+Draw this many of the audited changes for a person to review after merge, stratified by exception, authority file, tests removed and the rest, and list them with links
+.TP
+\fB\-\-seed\fR \fI<S>\fR [default: 0]
+The seed of the `\-\-sample` draw: the same seed draws the same changes from the same history
+.TP
+\fB\-\-outcomes\fR \fI<FILE>\fR
+A TOML file of review outcomes the reviewer writes and commits (`[[outcome]]` with `change` and `verdict` = `escape` or `clean`): reports k escaped of n reviewed with a Wilson 95% interval. Never written by discipline
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help

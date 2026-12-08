@@ -259,7 +259,7 @@ _discipline() {
             return 0
             ;;
         discipline__subcmd__audit)
-            opts="-o -h --last --ref --json --format --output --forge --reasons --replay --help"
+            opts="-o -h --last --ref --json --format --output --forge --reasons --replay --sample --seed --outcomes --help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -286,6 +286,18 @@ _discipline() {
                     return 0
                     ;;
                 --replay)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --sample)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --seed)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --outcomes)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;

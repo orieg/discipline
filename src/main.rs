@@ -200,6 +200,9 @@ fn run_command(command: Commands) -> Result<bool> {
                 reasons: args.reasons,
                 forge: args.forge,
                 replay: args.replay,
+                sample: args.sample,
+                seed: args.seed,
+                outcomes: args.outcomes,
             })?;
             use discipline::cli::AuditFormat;
             let format = if args.json {

@@ -780,6 +780,9 @@ Every option of every subcommand, generated from the binary's own definitions (`
 | `--forge` |  |  | Read each change's merged pull request from the forge (its body's directives, and whether another login approved it); needs a token that can read pull requests |
 | `--reasons` |  |  | Include each directive's reason text (by default only its SHA-256 and length) |
 | `--replay` |  |  | A `discipline replay --json` report of the same history: says which waivers lifted a finding and which lifted nothing |
+| `--sample` |  |  | Draw this many of the audited changes for a person to review after merge, stratified by exception, authority file, tests removed and the rest, and list them with links |
+| `--seed` |  | `0` | The seed of the `--sample` draw: the same seed draws the same changes from the same history |
+| `--outcomes` |  |  | A TOML file of review outcomes the reviewer writes and commits (`[[outcome]]` with `change` and `verdict` = `escape` or `clean`): reports k escaped of n reviewed with a Wilson 95% interval. Never written by discipline |
 
 **`discipline bench derive`**
 
@@ -1472,6 +1475,24 @@ On GitHub, `--forge` also reads when each pull request's body was last edited (`
 `waiver_density` is the trend of the audited changes, oldest first: each change's waivers (its `directive` and `inline-marker` records, pull-request bodies included under `--forge`), its changed files, and `per_mille`, waivers per 1000 changed files (a change of no file counts as one). `rising` is how many times in a row the density rose, ending at the newest change. It is a trend for reviewers, never a verdict on one change. The tripwire is off by default: `[audit] waiver_density_rise = N` in the audited branch's `discipline.toml` makes a rise of `N` or more changes in a row a policy failure (`policy_failures`, an `audit:` line on stderr, exit 1), and the `waiver-density-rise` check `found`; with the tripwire off that check is `not-checked`. `config-integrity` reports switching it off or raising `N` as a loosening (#944).
 
 The same history is where the review-routing section of `check` (`review_routing`, docs/ARCHITECTURE.md §7.4) is judged, by a criterion fixed before any data: over the merged changes of the first release window that has the data, non-zero routing rows should go with reviewer actions (`--forge`: review comments, requested changes) naming the same file. If no such correlation appears, the section shortens or folds into the gate table's footer rather than growing.
+
+**Sampled review after merge.** `--sample N` draws N of the audited changes for a person to review after merge, and `--seed S` (default 0) makes the draw reproducible: the same seed draws the same changes from the same history. Each change falls in the first stratum it matches: `exception` (it carried a record above), `authority` (it changed a file `review_routing` lists as an authority file: policy, CI, lockfile, build hook, toolchain, sandbox, agent instructions, code owners), `tests-removed` (a test its parent had is gone by name, where a language pack reads tests) or `other`. The draw is proportional to each stratum's size, with at least one change from every non-empty stratum while N allows; within a stratum changes are taken in the order of SHA-256 of `<seed>:<commit id>`. The text output lists each drawn change with its stratum and its pull-request or commit link; the JSON carries it as `sample`.
+
+```bash
+discipline audit --last 200 --sample 20 --seed 7                              # the review list
+discipline audit --last 200 --sample 20 --seed 7 --outcomes review/outcomes.toml  # the escape rate
+```
+
+The reviewer records each verdict in a TOML file they write and commit; discipline only reads it:
+
+```toml outcomes.toml
+[[outcome]]
+change = "#412"        # a pull request, or a commit id of 7 or more hex digits
+verdict = "escape"     # it passed the gates and was still wrong; else "clean"
+note = "free text"     # optional; read and never reported
+```
+
+`--outcomes <file>` reports k escaped of n reviewed with a two-sided Wilson 95% interval, per stratum and over the whole sample, and how many drawn changes are not yet reviewed. An outcome naming a change outside the draw is counted nowhere, so it cannot move the rate. The overall rate is unweighted: the at-least-one rule over-represents small strata, so compare the per-stratum rates, and read the overall one as the rate of the reviewed sample. A verdict is one reviewer's judgement, and the interval is wide at small n (0 of 10 is 0% to 27.8%). An unknown key or verdict, a malformed `change`, or two outcomes for one drawn change is exit 2, as is `--outcomes` or `--seed` without `--sample`. Outcomes are never read from or written to the forge.
 
 The command exits 0 when the audit ran, whatever it found, unless the `[audit]` tripwire fired (exit 1); 2 when the ref does not resolve or git cannot be read. The shape is defined by `discipline.audit.schema.json` at the repository root. The output is for people reviewing history: it is not offered to agents through `discipline mcp` or the `agent-prompt` format, since a list of accepted waivers is a list of what passes.
 

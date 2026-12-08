@@ -33,6 +33,20 @@
       },
       "type": "object"
     },
+    "Interval": {
+      "description": "Two-sided Wilson 95% interval of `escapes` of `reviewed`, `[lower, upper]`; null when nothing is reviewed",
+      "items": {
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "Record": {
       "additionalProperties": false,
       "properties": {
@@ -665,6 +679,173 @@
         "object",
         "null"
       ]
+    },
+    "sample": {
+      "additionalProperties": false,
+      "description": "The review sample `--sample` drew (#1073): a reproducible, stratified draw of the audited changes for a person to review after merge, and the escape rate the `--outcomes` file records for it. Omitted without `--sample`",
+      "properties": {
+        "changes": {
+          "description": "The drawn changes, by stratum in `strata` order, then in draw order (SHA-256 of `<seed>:<commit id>`)",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "link": {
+                "description": "Its pull request's page, else its commit's page; null without a known forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "matches": {
+                "description": "Every stratum it matches; empty for `other`",
+                "items": {
+                  "enum": [
+                    "exception",
+                    "authority",
+                    "tests-removed"
+                  ]
+                },
+                "type": "array"
+              },
+              "outcome": {
+                "description": "The verdict the outcomes file records, `escape` or `clean`; null while not reviewed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pr": {
+                "description": "Its pull request, from the subject or `--forge`",
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "The change's commit",
+                "type": "string"
+              },
+              "stratum": {
+                "description": "The stratum it was drawn from: the first it matches",
+                "enum": [
+                  "exception",
+                  "authority",
+                  "tests-removed",
+                  "other"
+                ]
+              }
+            },
+            "required": [
+              "sha",
+              "pr",
+              "stratum",
+              "matches",
+              "link",
+              "outcome"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "drawn": {
+          "description": "Changes drawn: the smaller of `requested` and the changes audited",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "escapes": {
+          "description": "Of those, the ones recorded `escape`",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval": {
+          "$ref": "#/$defs/Interval"
+        },
+        "outcomes_read": {
+          "description": "An outcomes file was read with `--outcomes`",
+          "type": "boolean"
+        },
+        "outside_sample": {
+          "description": "Outcomes naming a change this draw did not take: read and not counted",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "requested": {
+          "description": "The `--sample` size asked for",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "reviewed": {
+          "description": "Drawn changes with an outcome",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seed": {
+          "description": "The `--seed` of the draw",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "strata": {
+          "description": "Every stratum, empty ones included: `exception`, `authority`, `tests-removed`, `other`",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "changes": {
+                "description": "Audited changes in the stratum",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "drawn": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "escapes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "interval": {
+                "$ref": "#/$defs/Interval"
+              },
+              "reviewed": {
+                "description": "Drawn changes with an outcome",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "stratum": {
+                "enum": [
+                  "exception",
+                  "authority",
+                  "tests-removed",
+                  "other"
+                ]
+              }
+            },
+            "required": [
+              "stratum",
+              "changes",
+              "drawn",
+              "reviewed",
+              "escapes",
+              "interval"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "seed",
+        "requested",
+        "drawn",
+        "changes",
+        "strata",
+        "outcomes_read",
+        "reviewed",
+        "escapes",
+        "interval",
+        "outside_sample"
+      ],
+      "type": "object"
     },
     "schema_version": {
       "const": 1,

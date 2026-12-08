@@ -50,6 +50,12 @@ pub struct Options {
     pub forge: bool,
     /// A `discipline replay --json` report, read for which waivers lifted a finding.
     pub replay: Option<std::path::PathBuf>,
+    /// Draw this many of the audited changes for review after merge (#1073).
+    pub sample: Option<usize>,
+    /// The seed of that draw.
+    pub seed: u64,
+    /// A file of review outcomes for the drawn changes, written by the reviewer.
+    pub outcomes: Option<std::path::PathBuf>,
 }
 
 /// One exception one change carried.
@@ -510,6 +516,9 @@ pub struct Summary {
     /// What the tip's `[audit]` table refuses in this history; any entry exits 1.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub policy_failures: Vec<String>,
+    /// The review sample `--sample` drew, with the outcomes `--outcomes` recorded for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample: Option<crate::audit_sample::Sample>,
 }
 
 /// The waiver density of the audited changes, oldest first (#944): the waivers a change
@@ -1010,6 +1019,9 @@ impl Summary {
         out.push_str(
             "Directives are read from commit messages only; whether one lifted a finding is `discipline replay`'s to say.\n",
         );
+        if let Some(sample) = &self.sample {
+            out.push_str(&sample.render());
+        }
         out
     }
 }
@@ -1555,6 +1567,12 @@ pub fn run(opts: &Options) -> Result<Summary> {
     if opts.last == 0 {
         bail!("--last must be at least 1");
     }
+    if opts.sample == Some(0) {
+        bail!("--sample must be at least 1");
+    }
+    if opts.sample.is_none() && opts.outcomes.is_some() {
+        bail!("--outcomes needs --sample");
+    }
     let repo = crate::gitctx::discover_repository(".")?;
     let (reference, tip) = crate::gitctx::history_tip(&repo, opts.reference.as_deref())?;
     let commits = crate::replay::commits_to_replay(&repo, tip, opts.last)?;
@@ -1566,12 +1584,16 @@ pub fn run(opts: &Options) -> Result<Summary> {
         .unwrap_or_else(|| DisciplineConfig::default_for_repo("audit"));
     let mut marked = std::collections::BTreeSet::new();
     let mut sizes: Vec<(String, Option<u64>, usize)> = Vec::new();
+    // What the review sample stratifies on, read only when one is drawn.
+    let mut facts: Vec<crate::audit_sample::ChangeFacts> = Vec::new();
     for (ord, c) in commits.iter().enumerate() {
-        let files = repo
+        let diff = repo
             .diff_tree_to_tree(Some(&c.parent(0)?.tree()?), Some(&c.tree()?), None)
-            .with_context(|| format!("cannot diff change {}", c.id()))?
-            .deltas()
-            .len();
+            .with_context(|| format!("cannot diff change {}", c.id()))?;
+        let files = diff.deltas().len();
+        if opts.sample.is_some() {
+            facts.push(sample_facts(&repo, c, &diff, &tip_config)?);
+        }
         sizes.push((
             c.id().to_string(),
             crate::replay::pr_from_subject(&crate::gitctx::commit_subject(c)),
@@ -1686,9 +1708,70 @@ pub fn run(opts: &Options) -> Result<Summary> {
     s.waiver_density = WaiverDensity::of(&sizes, &s.records, tip_config.audit.waiver_density_rise);
     waiver_density_check(&mut s.checks, &s.waiver_density);
     s.policy_failures.extend(s.waiver_density.failure());
+    if let Some(n) = opts.sample {
+        for f in &mut facts {
+            f.exception = s.records.iter().any(|r| r.sha == f.sha);
+            if f.pr.is_none() {
+                f.pr = pulls.iter().find(|p| p.sha == f.sha).map(|p| p.pr);
+            }
+        }
+        let mut sample = crate::audit_sample::draw(&facts, n, opts.seed, s.links.as_ref());
+        if let Some(path) = &opts.outcomes {
+            crate::audit_sample::read_outcomes(&mut sample, path)?;
+        }
+        s.sample = Some(sample);
+    }
     s.pulls = pulls;
     s.issues = issues;
     Ok(s)
+}
+
+/// What the review sample stratifies one change on: the authority files it changed and
+/// the tests it removed by name, the way `review_routing` counts them. Whether it carried
+/// a record is filled in once every record is read.
+fn sample_facts(
+    repo: &Repository,
+    c: &Commit,
+    diff: &git2::Diff,
+    tip_config: &DisciplineConfig,
+) -> Result<crate::audit_sample::ChangeFacts> {
+    let (pt, ct) = (c.parent(0)?.tree()?, c.tree()?);
+    let registry = crate::ast::default_registry();
+    let vocab = crate::guards::agent_diff::assert_vocabulary(tip_config);
+    let mut authority = false;
+    let mut tests_removed = 0;
+    for d in diff.deltas() {
+        let path = |f: git2::DiffFile| f.path().map(|p| p.to_string_lossy().into_owned());
+        let old = path(d.old_file());
+        let new = path(d.new_file());
+        authority |= [&old, &new]
+            .into_iter()
+            .flatten()
+            .any(|p| crate::routing::authority_surface(p, CONFIG_NAME).is_some());
+        let text =
+            |tree: &git2::Tree, p: &Option<String>, exists: bool| -> Result<Option<String>> {
+                Ok(match p {
+                    Some(p) if exists => blob_text(repo, tree, p)?.filter(|t| !t.contains('\0')),
+                    _ => None,
+                })
+            };
+        let base = text(&pt, &old, d.old_file().exists())?;
+        let head = text(&ct, &new, d.new_file().exists())?;
+        let (_, removed) = crate::routing::test_delta(
+            &registry,
+            &vocab,
+            (old.as_deref().unwrap_or(""), base.as_deref()),
+            (new.as_deref().unwrap_or(""), head.as_deref()),
+        );
+        tests_removed += removed;
+    }
+    Ok(crate::audit_sample::ChangeFacts {
+        sha: c.id().to_string(),
+        pr: crate::replay::pr_from_subject(&crate::gitctx::commit_subject(c)),
+        exception: false,
+        authority,
+        tests_removed,
+    })
 }
 
 /// One change as a `discipline replay --json` report records it: whether its check ran,
