@@ -762,12 +762,10 @@ fn check_inner(args: &CheckArgs, is_gitlab: bool, progress: &mut Progress) -> Re
             Some(git.root()),
             extra_fail,
             extra_sources.clone(),
-            args.base_policy
-                .as_deref()
-                .map(|path| discipline::cli::BasePolicyArg {
-                    path,
-                    sha256: args.base_policy_sha256.as_deref(),
-                }),
+            Some(discipline::cli::BasePolicyArg {
+                path: args.base_policy.as_deref().unwrap_or(Path::new("")),
+                sha256: args.base_policy_sha256.as_deref(),
+            }),
         )
     })
     .map_err(|e| tag(Reason::Configuration, e))?;

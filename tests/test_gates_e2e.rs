@@ -28242,13 +28242,37 @@ fn a_base_policy_is_read_under_the_file_and_may_only_be_tightened() {
     assert_eq!(run.code, 1);
     assert!(base_policy_refused(&run));
 
+    // An unset action input is an empty variable: no policy, as with no variable at all.
+    let empty = repo.run(
+        &["check", "--format", "json", "--base", "main"],
+        &[
+            ("DISCIPLINE_BASE_POLICY", ""),
+            ("DISCIPLINE_BASE_POLICY_SHA256", ""),
+        ],
+    );
+    assert_eq!(
+        empty.code, without.code,
+        "{}\n{}",
+        empty.stdout, empty.stderr
+    );
+    assert!(!base_policy_refused(&empty));
+    // A pin with no policy beside it pins nothing: refused, not ignored.
+    let zeros = "0".repeat(64);
+    let pin_alone = repo.run(
+        &["check", "--format", "json", "--base", "main"],
+        &[
+            ("DISCIPLINE_BASE_POLICY", ""),
+            ("DISCIPLINE_BASE_POLICY_SHA256", &zeros),
+        ],
+    );
+    assert_eq!(pin_alone.code, 2, "{}", pin_alone.stderr);
+
     // Fail closed: a missing file, a pin the file does not match, a policy that does not
     // load, and an unpinned policy inside the repository are exit 2.
     let missing = outside.path().join("missing.toml");
     let run = repo.check(&["--base-policy", missing.to_str().unwrap()]);
     assert_eq!(run.code, 2, "{}\n{}", run.stdout, run.stderr);
     assert_eq!(run.could_not_check().0, "configuration");
-    let zeros = "0".repeat(64);
     let run = repo.check(&["--base-policy", policy_arg, "--base-policy-sha256", &zeros]);
     assert_eq!(run.code, 2, "{}", run.stderr);
     assert!(
