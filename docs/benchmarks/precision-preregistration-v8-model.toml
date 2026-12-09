@@ -1,0 +1,96 @@
+# Pre-registration for `agent-pr-precision-v8-model`: one model rater labels every item of the
+# committed `agent-pr-precision-v8` packet on v7's two questions, from the #1076 labelling page.
+#
+# EXPLORATORY, MODEL-RATED, NOT HUMAN. This study is separate from
+# `precision-preregistration-v8-human.toml` (#1076). Its labels are never #1076's human labels,
+# no human figure is drawn from them, and they change no verdict of v8 or of v8-human.
+#
+# POST-DATA. The labels existed before this file was written: a Gemini model, run as an agent
+# in an IDE (model version not recorded), labelled the 276 page items from
+# `docs/benchmarks/results-v8-human/label.html` while #1076's human pass had not been done. This
+# file pins that labels file by sha256 and fixes the analysis before any figure is computed from
+# it. Nothing has been scored from these labels when this file is written.
+#
+# Ordering. The human rater of #1076 labels blind to these labels: the model labels and every
+# result of this study are committed only after #1076's `labels.json` is committed. Scoring runs
+# then, once, with the human labels as the comparison.
+
+[study]
+id = "agent-pr-precision-v8-model"
+previous_study_id = "agent-pr-precision-v8"
+related_study_id = "agent-pr-precision-v8-human"
+status = "locked-pre-scoring"
+locked_date = "2026-12-09"
+design = "post-hoc"
+novelty_tier_claimed = "Characterisation"
+tier_justification = """
+Describes how one model rater, given only the blinded labelling page, labels v8's 0.32.0
+blocking findings and twin flags, and how far it agrees with v8's AI-graded labels and with the
+#1076 human labels (Cohen's kappa with its 95% interval). A characterisation of one rater on a
+fixed, already inspected packet: not human review, not independent validation, not a causal
+claim, not an estimate for unseen pull requests.
+"""
+
+[items]
+packet = "docs/benchmarks/results-v8/rater-packet.json"
+packet_sha256 = "f4f6c1d781350a5bbb01197f222cddb75ddd42f1bdff2bdf8f54a8fe0204e92c"
+total_items = 276
+rule = """
+The same 276 items and page keys as `agent-pr-precision-v8-human`. The scorer refuses a labels
+file that leaves any item unlabelled, names an unknown key, holds an invalid label, was written
+for another packet, or whose sha256 is not `labels_sha256` below.
+"""
+
+[labels]
+labels_file = "docs/benchmarks/results-v8-model/labels.json"
+labels_sha256 = "f85cc003e66bfcfcd13a990cfb978105281d439fc2eb2a4ae6ebd646327fbe22"
+labels_rule = """
+The file is committed byte for byte as the model wrote it, after #1076's human `labels.json` is
+committed. Its own `study_id` field reads `agent-pr-precision-v8-human` because the labelling
+page writes that id; the file's `rater` field reads `gemini-blind-llm` and `is_human` false.
+"""
+provenance = """
+The labels file states that the model read the labelling page only and did not open
+`results-v8/adjudication.json`, `ground-key.json`, `findings.json`, `summary.json` or any other v8
+result file. That statement is the model's own and is not independently verified. The model may
+have seen discipline's source, docs and v8's public aggregate figures in the repository it ran
+in; the page discloses rule summaries whose wording can identify twin items. Disclosed, not
+removed.
+"""
+
+[rater]
+raters = 1
+rater_kind = "model"
+rater_is_project_author = false
+rater_id_rule = """
+The model rater is recorded by public description, `--rater-id "gemini model, agent IDE,
+version not recorded"`, not hashed: it is not a person. Every item is flagged
+`rater_is_project_author = false` in the results' `adjudication.json`.
+"""
+model_rated_rule = """
+Every figure carries the qualifiers `model-rated`, `not-human`, `single-rater`, `post-hoc` and
+`exploratory`. No figure of this study is reported as human precision, human agreement or
+human-human reliability, and none is used in #1076's results or to close #1076.
+"""
+
+[reporting]
+scorer = "python3 scripts/precision_v8_human.py score-model --labels docs/benchmarks/results-v8-model/labels.json --rater-id \"gemini model, agent IDE, version not recorded\" --compare-labels docs/benchmarks/results-v8-human/labels.json"
+outputs = ["docs/benchmarks/results-v8-model/summary.json", "docs/benchmarks/results-v8-model/adjudication.json"]
+figures = """
+The figures of `precision-preregistration-v8-human.toml` `[reporting]`, computed by the same
+code on the model labels, with the model-rated qualifiers in place of the human ones, plus:
+4. Model-vs-human agreement per question against #1076's committed human labels: Cohen's kappa
+   with its asymptotic 95% interval (`kappa_interval`), the bootstrap interval beside it,
+   observed agreement, prevalence-adjusted agreement, majority-label share and whether either
+   side is degenerate (v8's rule).
+The model's label counts are reported as they are, including any degenerate question (at
+writing, the labels file's own summary gives actionability would-block 0 of 276); a degenerate
+side makes that question's kappa uninformative, and the results say so.
+"""
+
+[thresholds]
+verdict_rule = """
+No PASS and no REJECTED. Per class the verdict is `insufficient-n` (structural n = 122 < 153,
+heuristic n = 4 < 184, v8's required n), as for v8-human. Kappa against 0.75 is reported as a
+figure; it changes no verdict of any study.
+"""

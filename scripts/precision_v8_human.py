@@ -43,9 +43,13 @@ OUT_DIR = ROOT / "docs/benchmarks/results-v8-human"
 PAGE = OUT_DIR / "label.html"
 V7_PREREG = ROOT / "docs/benchmarks/precision-preregistration-v7.toml"
 PREREG = ROOT / "docs/benchmarks/precision-preregistration-v8-human.toml"
+MODEL_STUDY_ID = "agent-pr-precision-v8-model"
+MODEL_PREREG = ROOT / "docs/benchmarks/precision-preregistration-v8-model.toml"
+MODEL_OUT_DIR = ROOT / "docs/benchmarks/results-v8-model"
 PAGE_FIELDS = ("repo", "commit_sha", "commit_subject", "file", "line", "rule_summary",
                "diff_excerpt", "line_context")
 QUALIFIERS = ["author-rated", "single-rater", "post-hoc"]
+MODEL_QUALIFIERS = ["model-rated", "not-human", "single-rater", "post-hoc", "exploratory"]
 AMENDED_VERDICT = "INTERMEDIATE_amended_threshold_redesign"
 
 
@@ -309,7 +313,28 @@ def agreement(a: list, b: list) -> dict:
             "meets_bar": k["kappa"] >= pv8.KAPPA_BAR}
 
 
-def score(args) -> int:
+def human_profile(args) -> dict:
+    """The pre-registered #1076 study: one human rater, the project author."""
+    return {"study_id": STUDY_ID, "preregistration": "docs/benchmarks/precision-preregistration-v8-human.toml",
+            "kind": "human", "is_author": True, "qualifiers": QUALIFIERS,
+            "rater_id": "sha256:" + hashlib.sha256(args.rater_id.encode("utf-8")).hexdigest()[:16],
+            "disclosure": ("author-rated: one human rater, the project author, who wrote discipline, labelled every "
+                           "item after v8's AI-graded results were published; no independent human labelled any item.")}
+
+
+def model_profile(args) -> dict:
+    """The exploratory model-rated study: one model rater, never a human, never #1076's figures."""
+    pinned = MODEL_PREREG.read_text().split('labels_sha256 = "', 1)[1].split('"', 1)[0]
+    if sha256_file(Path(args.labels)) != pinned:
+        raise SystemExit(f"{args.labels}: sha256 is not the labels_sha256 the model-rated pre-registration pins")
+    return {"study_id": MODEL_STUDY_ID, "preregistration": "docs/benchmarks/precision-preregistration-v8-model.toml",
+            "kind": "model", "is_author": False, "qualifiers": MODEL_QUALIFIERS, "rater_id": args.rater_id,
+            "disclosure": ("model-rated, not human: one model rater labelled every item from the labelling page; "
+                           "these are not the #1076 human labels and no human figure is drawn from them.")}
+
+
+def score(args, profile=None) -> int:
+    profile = profile or human_profile(args)
     v8 = Path(args.v8_dir)
     packet_path = v8 / "rater-packet.json"
     human = read_labels(Path(args.labels), packet_path)
@@ -345,7 +370,7 @@ def score(args) -> int:
                 would = "INTERMEDIATE_floor_within_ci" if rf["point"] >= pv8.FLOORS[cls] else "REJECTED"
             entry["verdict_labels_would_give"] = would
             entry["verdict"] = would if would == "insufficient-n" else AMENDED_VERDICT
-            entry["verdict_qualifiers"] = QUALIFIERS
+            entry["verdict_qualifiers"] = profile["qualifiers"]
             entry["floor"], entry["required_n"] = pv8.FLOORS[cls], pv8.REQUIRED_N[cls]
         classes[cls] = entry
     per_gate = {}
@@ -363,31 +388,36 @@ def score(args) -> int:
              "llm_rater_2": lambda i, q: llm[i]["rater_2"][q]}
     agree = {name: {q: agreement([human[i][q] for i in ids], [f(i, q) for i in ids]) for q in pv8.QUESTIONS}
              for name, f in slots.items()}
-    rater_id = "sha256:" + hashlib.sha256(args.rater_id.encode("utf-8")).hexdigest()[:16]
+    rater_id = profile["rater_id"]
     summary = {
-        "study_id": STUDY_ID, "previous_study_id": "agent-pr-precision-v8",
-        "preregistration": "docs/benchmarks/precision-preregistration-v8-human.toml",
+        "study_id": profile["study_id"], "previous_study_id": "agent-pr-precision-v8",
+        "preregistration": profile["preregistration"],
         "labels_sha256": sha256_file(Path(args.labels)), "packet_sha256": sha256_file(packet_path),
-        "human_rater_kind": "human", "human_rater_id": rater_id, "rater_is_project_author": True,
-        "raters": 1, "qualifiers": QUALIFIERS,
-        "disclosure": ("author-rated: one human rater, the project author, who wrote discipline, labelled every "
-                       "item after v8's AI-graded results were published; no independent human labelled any item."),
+        "human_rater_kind": profile["kind"], "human_rater_id": rater_id, "rater_is_project_author": profile["is_author"],
+        "raters": 1, "qualifiers": profile["qualifiers"],
+        "disclosure": profile["disclosure"],
         "human_human_kappa": None,
-        "human_human_kappa_reason": "one human rater; human-human agreement is not measured.",
+        "human_human_kappa_reason": ("one human rater; human-human agreement is not measured." if profile["kind"] == "human"
+                                     else "no human rater in this study; human-human agreement is not measured."),
         "classes": classes, "per_gate": dict(sorted(per_gate.items())),
         "agreement_with_llm": agree, "min_acceptable_kappa": pv8.KAPPA_BAR,
         "bootstrap_seed": pv8.BOOTSTRAP_SEED, "bootstrap_resamples": pv8.BOOTSTRAP_RESAMPLES,
     }
+    if getattr(args, "compare_labels", None):
+        other = read_labels(Path(args.compare_labels), packet_path)
+        summary["agreement_with_human"] = {
+            "labels_sha256": sha256_file(Path(args.compare_labels)),
+            **{q: agreement([human[i][q] for i in ids], [other[i][q] for i in ids]) for q in pv8.QUESTIONS}}
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (out / "adjudication.json").write_text(json.dumps({
-        "study_id": STUDY_ID, "human_rater_id": rater_id, "human_rater_kind": "human",
-        "items": [{"item_id": it["item_id"], "human": it["final"], "rater_is_project_author": True}
+        "study_id": profile["study_id"], "human_rater_id": rater_id, "human_rater_kind": profile["kind"],
+        "items": [{"item_id": it["item_id"], "human": it["final"], "rater_is_project_author": profile["is_author"]}
                   for it in items]}, indent=2) + "\n")
     s = classes["structural-ast-and-deterministic"]["rule_fidelity"]
     k = agree["llm_final"]["rule_fidelity"]
-    print(f"author-rated: structural rule fidelity {s['k']}/{s['n']} (Wilson {s['wilson_95'][0]:.3f}-"
+    print(f"{profile['qualifiers'][0]}: structural rule fidelity {s['k']}/{s['n']} (Wilson {s['wilson_95'][0]:.3f}-"
           f"{s['wilson_95'][1]:.3f}); kappa vs LLM final {k['kappa']:.3f}")
     return 0
 
@@ -494,6 +524,30 @@ def self_test() -> int:
         kr = s["agreement_with_llm"]["llm_final"]["rule_fidelity"]
         assert abs(kr["kappa"]) < 0.2 and kr["kappa_95_asymptotic"][0] < kr["kappa"] < kr["kappa_95_asymptotic"][1]
 
+        # The model-rated profile: never labelled human or author, and compared with human labels.
+        p = td / "model.json"
+        p.write_text(json.dumps({"study_id": STUDY_ID, "packet_sha256": sha256_file(packet_path), "labels": copy}))
+        h = td / "human.json"
+        h.write_text(json.dumps({"study_id": STUDY_ID, "packet_sha256": sha256_file(packet_path), "labels": flipped}))
+        ns = argparse.Namespace(labels=str(p), v8_dir=str(V8_DIR), rater_id="synthetic model",
+                                out_dir=str(td / "model"), compare_labels=str(h))
+        try:
+            model_profile(ns)
+            raise AssertionError("labels whose sha256 is not pinned were accepted")
+        except SystemExit:
+            pass
+        prof = {"study_id": MODEL_STUDY_ID, "preregistration": "x", "kind": "model", "is_author": False,
+                "qualifiers": MODEL_QUALIFIERS, "rater_id": "synthetic model", "disclosure": "model-rated, not human"}
+        score(ns, prof)
+        s = json.loads((td / "model" / "summary.json").read_text())
+        assert s["study_id"] == MODEL_STUDY_ID and s["human_rater_kind"] == "model"
+        assert s["rater_is_project_author"] is False and "author-rated" not in s["qualifiers"]
+        assert s["classes"]["structural-ast-and-deterministic"]["verdict_qualifiers"] == MODEL_QUALIFIERS
+        assert s["agreement_with_human"]["rule_fidelity"]["kappa"] < 0, "flipped human labels must disagree"
+        _close(s["agreement_with_human"]["actionability"]["kappa"], 1.0, "same actionability labels")
+        adj = json.loads((td / "model" / "adjudication.json").read_text())
+        assert not any(it["rater_is_project_author"] for it in adj["items"])
+
         # Fail closed: a missing item, an unknown key, an invalid label, another packet.
         bad_cases = {
             "missing": {k: v for k, v in list(copy.items())[1:]},
@@ -531,7 +585,15 @@ def main() -> int:
     sc.add_argument("--rater-id", required=True, help="the rater's raw identity; only its sha256 prefix is written")
     sc.add_argument("--v8-dir", default=str(V8_DIR))
     sc.add_argument("--out-dir", default=str(OUT_DIR))
+    sm = sub.add_parser("score-model", help="score the model-rated labels of precision-preregistration-v8-model.toml")
+    sm.add_argument("--labels", required=True, help="the model rater's labels.json, the file whose sha256 is pinned")
+    sm.add_argument("--rater-id", required=True, help="the model rater's public description, written as given")
+    sm.add_argument("--compare-labels", help="the committed human labels.json, for model-vs-human agreement")
+    sm.add_argument("--v8-dir", default=str(V8_DIR))
+    sm.add_argument("--out-dir", default=str(MODEL_OUT_DIR))
     args = p.parse_args()
+    if args.stage == "score-model":
+        return score(args, model_profile(args))
     return {"page": page, "score": score}[args.stage](args)
 
 
