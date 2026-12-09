@@ -1,0 +1,140 @@
+# Pre-registration for `agent-pr-precision-v8-human`: one human rater, the project author,
+# labels every item of the committed `agent-pr-precision-v8` packet on v7's two questions
+# (#1076).
+#
+# POST-HOC. v8's AI-graded labels, its summary and the README figures built from them were
+# published before this file was written, and the rater has read those aggregate figures.
+# This file is committed and merged before any human label exists. Any change to the items,
+# the rubric, the floors, the reported figures or the verdict rule after a human label exists
+# relabels every verdict `INTERMEDIATE_amended_threshold_redesign`, recorded in the results.
+#
+# Why not v7's human subset: `docs/benchmarks/precision-preregistration-v7.toml`
+# `[adjudication.human]` draws a 225-item subset, two human raters, from the v7 rater packet
+# (`docs/benchmarks/results-v7/rater-packet.json`). v7 has not been run: there is no v7
+# manifest, replay or packet, and building one needs the AIDev download, the GitHub API and a
+# replay of thousands of pull requests. The v8 packet is committed, blinded and uses v7's two
+# questions, so this study labels it instead, with one rater.
+
+[study]
+id = "agent-pr-precision-v8-human"
+previous_study_id = "agent-pr-precision-v8"
+status = "locked-pre-data"
+locked_date = "2026-12-08"
+design = "post-hoc"
+novelty_tier_claimed = "Characterisation"
+tier_justification = """
+Measures how often one human, the project author, labels v8's 0.32.0 blocking findings and
+twin flags as exhibiting the defect their rule describes, with Wilson 95% and cluster-bootstrap
+intervals, and how far that human agrees with v8's AI-graded labels (Cohen's kappa with its 95%
+interval). A characterisation of one rater on a fixed, already inspected packet: not
+independent review, not a causal claim, not an estimate for unseen pull requests.
+"""
+
+[items]
+packet = "docs/benchmarks/results-v8/rater-packet.json"
+packet_sha256 = "f4f6c1d781350a5bbb01197f222cddb75ddd42f1bdff2bdf8f54a8fe0204e92c"
+total_items = 276
+composition = "122 structural-ast-and-deterministic findings, 4 heuristic-and-prose findings and 150 twin flags (from results-v8/ground-key.json, read by the scorer only)"
+rule = """
+Every item of the packet is labelled; there is no subset, so no subset size or sampling seed
+is derived. The scorer refuses a labels file that leaves any item unlabelled, names an item the
+page does not show, holds a label outside the two questions' answers, or was written for a
+packet with another sha256.
+"""
+
+[labelling]
+page = "docs/benchmarks/results-v8-human/label.html"
+page_builder = "python3 scripts/precision_v8_human.py page"
+page_rule = """
+One self-contained HTML file, opened locally, needing no network. It shows each item under a
+page key (`H-001` to `H-276`, packet order, which v8 shuffled with seed 80804) with the packet's
+blinded fields only: repository, 12-character commit, commit subject, file, line, rule summary,
+diff excerpt and line context. It holds no packet id, source tool, gate, finding code, class,
+stratum or label; `scripts/precision_v8_human.py --test` checks that, and
+`page --check` that the committed page is the one the packet gives. The page shows v7's
+rubric: `rater_prompt` of `docs/benchmarks/precision-preregistration-v7.toml` without its first
+paragraph (tool use) and its last (the JSON answer format). Both questions are answered for
+every item, independently, with v7's answers:
+rule_fidelity true-positive, false-positive, cannot-tell; actionability would-block,
+would-not-block, cannot-tell. cannot-tell counts in the denominator as a non-success.
+"""
+labels_file = "docs/benchmarks/results-v8-human/labels.json"
+labels_rule = """
+The page keeps labels in the browser as they are given and writes `labels.json` (study id,
+packet sha256, one pair of labels per page key) on request. The rater saves it into
+`docs/benchmarks/results-v8-human/` and commits it unchanged before scoring. Only the rater
+labels: no label is set, suggested or completed by a model or a script.
+"""
+blinding_commitments = """
+The rater commits to not opening, until every item is labelled and `labels.json` is
+committed: `docs/benchmarks/results-v8/adjudication.json`, `ground-key.json`, `findings.json`,
+`summary.json`, `replay-raw.json`, `r3-gemini-4-neon-agreement.json`, the `r1/`, `r2/`,
+`r3-gemini-4-neon/` and `tie-breaker/` directories, and the pull requests themselves. The page
+is the only file the rater opens for the items.
+"""
+blinding_limits = """
+Disclosed, not removed:
+- The rater wrote discipline and knows its gates; a rule summary can name what kind of check
+  produced it. The twin's three rule summaries have their own wording ("<kind of file>
+  modified: verify whether ..."), so a reader can tell twin items from discipline findings, as
+  v8's AI raters could.
+- v8's aggregate figures (structural 103 of 122 true-positive, twin 3 of 150) and the
+  third-rater note on how twin rules can be read are public in `docs/ROADMAP.md`; the rater may
+  have read them, though not any item's label, and labels may be anchored on them.
+- One v6 packet item (the `actions/checkout` tag bump on `tokio-rs/tokio#8229`) was shown to
+  the rater before v8's lock (v8 `corpus_prior_inspection`).
+"""
+
+[rater]
+raters = 1
+human_rater_kind = "human"
+rater_is_project_author = true
+identity_rule = """
+Rater identity is hashed as in v6: the results record `sha256:` and the first 16 hex digits of
+the raw identity passed to `score --rater-id`; the raw identity is not committed. Every item is
+flagged `rater_is_project_author` in the results' `adjudication.json`.
+"""
+author_rated_rule = """
+Every human figure carries the qualifiers `author-rated`, `single-rater` and `post-hoc`, and
+the summary says in the same sentence as any human figure that the one human rater is the
+project author. Human-human agreement is not reported: there is one human rater, so v7's
+reliability check (b) cannot be computed and no figure stands in for it.
+"""
+
+[reporting]
+scorer = "python3 scripts/precision_v8_human.py score --labels docs/benchmarks/results-v8-human/labels.json --rater-id <raw id>"
+outputs = ["docs/benchmarks/results-v8-human/summary.json", "docs/benchmarks/results-v8-human/adjudication.json"]
+figures = """
+1. Human precision (rule_fidelity true-positive share) for the structural class, the
+   heuristic class and the twin, each with its Wilson 95% interval and its pull-request and
+   repository cluster-bootstrap 95% intervals (seed 20261110, 20000 resamples, v8's), per gate
+   as counts with a Wilson interval, and the v8 final-label share on the same items beside it.
+2. Human actionability (would-block share) per class with its Wilson 95% interval; no verdict.
+3. Author-vs-LLM agreement, per question, against v8's final labels (the primary comparison)
+   and against each v8 rater slot: Cohen's kappa with its asymptotic 95% interval (Fleiss,
+   Cohen & Everitt 1969 standard error, `kappa_interval`), the bootstrap interval v8 used beside
+   it, observed agreement, prevalence-adjusted agreement 2 * p_o - 1, the majority-label share
+   and whether either side is degenerate (v8's rule).
+Every bound is computed by `scripts/precision_v8_human.py` and `scripts/benchmark_precision.py`;
+`kappa_interval` is pinned to reference values from an independent implementation in
+`--test`, run by `tests/test_precision_v8_human.rs`.
+"""
+
+[thresholds]
+# Unchanged from v8's `[power_and_bounds]` (v7's floors and v8's required n).
+structural_floor = 0.90
+heuristic_floor = 0.80
+structural_required_n = 153
+heuristic_required_n = 184
+min_acceptable_kappa = 0.75
+verdict_rule = """
+Per class, on the human rule_fidelity labels: `insufficient-n` when n is below the required n;
+otherwise the verdict the labels would give under v7's rule (PASS iff the Wilson and the
+repository-clustered bootstrap 95% lower bounds clear the floor; `INTERMEDIATE_floor_within_ci`
+when the point estimate clears it; REJECTED when it does not) is reported as
+`verdict_labels_would_give`, and the verdict is `INTERMEDIATE_amended_threshold_redesign`
+because the design is post-hoc. The packet's sizes are fixed, so this is known before any
+label: structural n = 122 < 153 and heuristic n = 4 < 184, both `insufficient-n`. The study
+reports intervals, not a PASS. Author-vs-LLM kappa against `min_acceptable_kappa` is reported
+as a figure; it changes no v8 verdict.
+"""
