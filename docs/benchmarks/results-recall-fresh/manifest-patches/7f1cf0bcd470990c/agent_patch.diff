@@ -1,0 +1,57 @@
+diff --git a/sympy/physics/quantum/qubit.py b/sympy/physics/quantum/qubit.py
+--- a/sympy/physics/quantum/qubit.py
++++ b/sympy/physics/quantum/qubit.py
+@@ -286,6 +286,11 @@
+         # The case of a QubitState instance
+         if len(args) == 1 and isinstance(args[0], QubitState):
+             return QubitState._eval_args(args)
++        # Check for string inputs (should raise ValueError)
++        for arg in args:
++            if isinstance(arg, string_types):
++                raise ValueError(
++                    'Qubit values must be integers, got: %r' % arg)
+         # For a single argument, we construct the binary representation of
+         # that integer with the minimal number of bits.
+         if len(args) == 1 and args[0] > 1:
+@@ -295,7 +300,7 @@
+             return QubitState._eval_args(qubit_values)
+         # For two numbers, the second number is the number of bits
+         # on which it is expressed, so IntQubit(0,5) == |00000>.
+-        elif len(args) == 2 and args[1] > 1:
++        elif len(args) == 2 and args[1] > 0:
+             need = bitcount(abs(args[0]))
+             if args[1] < need:
+                 raise ValueError(
+@@ -344,6 +349,9 @@
+         number of qubits. If a pair of integers, the first integer gives the
+         integer to represent in binary form and the second integer gives
+         the number of qubits to use.
++    nqubits : int
++        The number of qubits. This can also be passed as the second
++        positional argument.
+ 
+     Examples
+     ========
+@@ -373,6 +381,22 @@
+         >>> Qubit(q)
+         |101>
+     """
++
++    def __new__(cls, value, nqubits=None, **old_assumptions):
++        # Handle nqubits as a keyword argument
++        if nqubits is not None:
++            # Validate nqubits
++            if not isinstance(nqubits, SYMPY_INTS):
++                try:
++                    nqubits = int(nqubits)
++                except (ValueError, TypeError):
++                    raise ValueError(
++                        'nqubits must be an integer, got: %r' % nqubits)
++            return super(IntQubit, cls).__new__(
++                cls, value, nqubits, **old_assumptions)
++        return super(IntQubit, cls).__new__(
++            cls, value, **old_assumptions)
++
+     @classmethod
+     def dual_class(self):
+         return IntQubitBra

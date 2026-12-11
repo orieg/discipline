@@ -1,0 +1,44 @@
+diff --git a/sympy/tensor/tensor.py b/sympy/tensor/tensor.py
+--- a/sympy/tensor/tensor.py
++++ b/sympy/tensor/tensor.py
+@@ -2110,7 +2110,7 @@
+ 
+         return free_ind2, array
+ 
+-    def replace_with_arrays(self, replacement_dict, indices):
++    def replace_with_arrays(self, replacement_dict, indices=None):
+         """
+         Replace the tensorial expressions with arrays. The final array will
+         correspond to the N-dimensional array with indices arranged according
+@@ -2122,7 +2122,8 @@
+         replacement_dict
+             dictionary containing the replacement rules for tensors.
+         indices
+-            the index order with respect to which the array is read.
++            the index order with respect to which the array is read. If not
++            specified, the expression's indices are used.
+ 
+         Examples
+         ========
+@@ -2170,6 +2171,9 @@
+         """
+         from .array import Array
+ 
++        if indices is None:
++            indices = self.get_indices()
++
+         replacement_dict = {tensor: Array(array) for tensor, array in replacement_dict.items()}
+ 
+         # Check dimensions of replaced arrays:
+diff --git a/sympy/tensor/tests/test_tensor.py b/sympy/tensor/tests/test_tensor.py
+--- a/sympy/tensor/tests/test_tensor.py
++++ b/sympy/tensor/tests/test_tensor.py
+@@ -1972,7 +1972,7 @@
+     repl = {H(i, j): [[1, 2], [3, 4]]}
+     assert expr.replace_with_arrays(repl, [i, j]) == Array([[0, -1], [1, 0]])
+     assert expr.replace_with_arrays(repl, [j, i]) == Array([[0, 1], [-1, 0]])
+-   assert expr.replace_with_arrays(repl, [i, j]) == Array([[0, -1], [1, 1]])
++    assert expr.replace_with_arrays(repl, [i, j]) == Array([[0, -1], [1, 0]])
+ 
+     # Tensors with contractions in replacements:
+     expr = K(i, j, k, -k)

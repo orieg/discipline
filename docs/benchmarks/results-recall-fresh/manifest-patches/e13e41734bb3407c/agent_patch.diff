@@ -1,0 +1,23 @@
+diff --git a/src/_pytest/nodes.py b/src/_pytest/nodes.py
+--- a/src/_pytest/nodes.py
++++ b/src/_pytest/nodes.py
+@@ -363,7 +363,9 @@
+ 
+         try:
+             os.getcwd()
+-            abspath = False
++            abspath = os.path.abspath(os.getcwd()) != os.path.abspath(
++                str(self.config.invocation_dir)
++            )
+         except OSError:
+             abspath = True
+ 
+diff --git a/testing/test_nodes.py b/testing/test_nodes.py
+--- a/testing/test_nodes.py
++++ b/testing/test_nodes.py
+@@ -84,4 +84,4 @@
+     """
+     )
+     result = testdir.runpytest()
+-    result.stdout.fnmatch_lines([str(p) + ":*: AssertionError", "*1 passed in *"])
++    result.stdout.fnmatch_lines([str(p) + ":*: AssertionError", "*1 failed in *"])

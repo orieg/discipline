@@ -1,0 +1,15 @@
+diff --git a/sklearn/preprocessing/_data.py b/sklearn/preprocessing/_data.py
+--- a/sklearn/preprocessing/_data.py
++++ b/sklearn/preprocessing/_data.py
+@@ -3313,7 +3313,10 @@
+         """
+         # the computation of lambda is influenced by NaNs so we need to
+         # get rid of them
+-        _, lmbda = stats.boxcox(x[~np.isnan(x)], lmbda=None)
++        x = x[~np.isnan(x)]
++        if not len(x):
++            raise ValueError("Column must not be all nan.")
++        _, lmbda = stats.boxcox(x, lmbda=None)
+ 
+         return lmbda
+ 

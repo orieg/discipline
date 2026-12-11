@@ -1,0 +1,23 @@
+diff --git a/sklearn/model_selection/_search.py b/sklearn/model_selection/_search.py
+--- a/sklearn/model_selection/_search.py
++++ b/sklearn/model_selection/_search.py
+@@ -671,6 +671,19 @@
+                 all_candidate_params.extend(candidate_params)
+                 all_out.extend(out)
+ 
++                if len(all_out) == 0:
++                    raise TypeError('No fits were performed. '
++                                    'Was the CV iterator empty? '
++                                    'Were there no candidates?')
++
++                # Check for CV inconsistency: cv.split returning different
++                # number of splits than get_n_splits
++                n_actual = len(all_out) // len(candidate_params)
++                if n_actual != n_splits:
++                    raise ValueError('cv.split and cv.get_n_splits returned '
++                                     'inconsistent results. Expected '
++                                     '%d splits, got %d' % (n_splits, n_actual))
++
+                 # XXX: When we drop Python 2 support, we can use nonlocal
+                 # instead of results_container
+                 results_container[0] = self._format_results(

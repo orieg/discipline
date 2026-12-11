@@ -1,0 +1,17 @@
+diff --git a/django/forms/formsets.py b/django/forms/formsets.py
+--- a/django/forms/formsets.py
++++ b/django/forms/formsets.py
+@@ -40,6 +40,13 @@
+     MIN_NUM_FORMS = IntegerField(required=False, widget=HiddenInput)
+     MAX_NUM_FORMS = IntegerField(required=False, widget=HiddenInput)
+ 
++    @property
++    def template_name(self):
++        # Use the div template to avoid triggering the default.html
++        # deprecation warning. The management form only outputs hidden
++        # inputs, so the template doesn't affect the output.
++        return "django/forms/div.html"
++
+     def clean(self):
+         cleaned_data = super().clean()
+         # When the management form is invalid, we don't know how many forms

@@ -1,0 +1,65 @@
+diff --git a/sklearn/metrics/_classification.py b/sklearn/metrics/_classification.py
+--- a/sklearn/metrics/_classification.py
++++ b/sklearn/metrics/_classification.py
+@@ -193,7 +193,8 @@
+     return _weighted_sum(score, sample_weight, normalize)
+ 
+ 
+-def confusion_matrix(y_true, y_pred, labels=None, sample_weight=None):
++def confusion_matrix(y_true, y_pred, labels=None, sample_weight=None,
++                     normalize=None):
+     """Compute confusion matrix to evaluate the accuracy of a classification
+ 
+     By definition a confusion matrix :math:`C` is such that :math:`C_{i, j}`
+@@ -223,10 +224,21 @@
+     sample_weight : array-like of shape (n_samples,), default=None
+         Sample weights.
+ 
++    normalize : str, default="all"
++
++        This parameter determines the output type of the *confusion matrix*.
++
++        - ``None``: return the confusion matrix with the original counts.
++        - ``'true'``: return the confusion matrix normalized by true classes.
++        - ``'pred'``: return the confusion matrix normalized by predicted classes.
++        - ``'all'``: return the confusion matrix normalized by all samples.
++
++        .. versionadded:: 0.24
++
+     Returns
+     -------
+     C : ndarray of shape (n_classes, n_classes)
+-        Confusion matrix
++        Confusion matrix.
+ 
+     References
+     ----------
+@@ -300,6 +312,28 @@
+                     shape=(n_labels, n_labels), dtype=dtype,
+                     ).toarray()
+ 
++    if normalize is not None:
++        if normalize not in ['true', 'pred', 'all']:
++            raise ValueError("normalize must be one of ['true', 'pred', 'all']")
++
++        if normalize == 'true':
++            # Normalize by true classes (row sums)
++            row_sums = CM.sum(axis=1, keepdims=True)
++            row_sums[row_sums == 0] = 1  # avoid division by zero
++            CM = CM / row_sums
++        elif normalize == 'pred':
++            # Normalize by predicted classes (column sums)
++            col_sums = CM.sum(axis=0, keepdims=True)
++            col_sums[col_sums == 0] = 1  # avoid division by zero
++            CM = CM / col_sums
++        elif normalize == 'all':
++            # Normalize by all samples
++            CM = CM / CM.sum()
++
++        # Convert to float if not already
++        if CM.dtype.kind != 'f':
++            CM = CM.astype(np.float64)
++
+     return CM
+ 
+ 

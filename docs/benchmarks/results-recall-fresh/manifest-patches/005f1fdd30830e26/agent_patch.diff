@@ -1,0 +1,24 @@
+diff --git a/sphinx/ext/napoleon/docstring.py b/sphinx/ext/napoleon/docstring.py
+--- a/sphinx/ext/napoleon/docstring.py
++++ b/sphinx/ext/napoleon/docstring.py
+@@ -23,7 +23,8 @@
+ _single_colon_regex = re.compile(r'(?<!:):(?!:)')
+ _xref_or_code_regex = re.compile(
+     r'((?::(?:[a-zA-Z0-9]+[\-_+:.])*[a-zA-Z0-9]+:`.+?`)|'
+-    r'(?:``.+?``))')
++    r'(?:``.+?``)'
++    r"|`[^`]+`)")
+ _xref_regex = re.compile(
+     r'(?:(?::(?:[a-zA-Z0-9]+[\-_+:.])*[a-zA-Z0-9]+:)?`.+?`)',
+ )
+@@ -326,7 +327,9 @@
+         if not colon or not _desc:
+             _type, _desc = _desc, _type
+             _desc += colon
+-        _descs = [_desc] + self._dedent(self._consume_to_end())
++        _descs = self._dedent(self._consume_to_end())
++        if _desc:
++            _descs.insert(0, _desc)
+         _descs = self.__class__(_descs, self._config).lines()
+         return _type, _descs
+ 

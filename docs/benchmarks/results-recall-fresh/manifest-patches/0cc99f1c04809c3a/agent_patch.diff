@@ -1,0 +1,91 @@
+diff --git a/sklearn/utils/multiclass.py b/sklearn/utils/multiclass.py
+--- a/sklearn/utils/multiclass.py
++++ b/sklearn/utils/multiclass.py
+@@ -167,6 +167,25 @@
+     if not (hasattr(y, "shape") and y.ndim == 2 and y.shape[1] > 1):
+         return False
+ 
++    # Check if y contains integer-like values (including for object dtype arrays
++    # from pandas nullable dtypes like Int64, boolean)
++    def _is_integral_like_dtype(dtype):
++        if dtype.kind in "biu":  # bool, int, uint
++            return True
++        if dtype == object and not issparse(y):
++            # Check if the first element is an integer-like type or pd.NA
++            if y.size > 0:
++                first_elem = y.flat[0]
++                # Include int, bool (which is subclass of int), and pd.NA
++                if isinstance(first_elem, (int, bool)):
++                    return True
++                # Check for pandas NA type (nullable dtypes)
++                if type(first_elem).__name__ == "NAType" and type(first_elem).__module__.startswith(
++                    "pandas"
++                ):
++                    return True
++        return False
++
+     if issparse(y):
+         if isinstance(y, (dok_matrix, lil_matrix)):
+             y = y.tocsr()
+@@ -180,7 +199,7 @@
+         labels = xp.unique_values(y)
+ 
+         return len(labels) < 3 and (
+-            y.dtype.kind in "biu" or _is_integral_float(labels)  # bool, int, uint
++            _is_integral_like_dtype(y.dtype) or _is_integral_float(labels)  # bool, int, uint
+         )
+ 
+ 
+@@ -340,9 +359,20 @@
+             return "binary"  # []
+         # 2-D empty array: [[]]
+         return "unknown"
+-    if not issparse(y) and y.dtype == object and not isinstance(y.flat[0], str):
+-        # [obj_1] and not ["label_1"]
+-        return "unknown"
++    if not issparse(y) and y.dtype == object:
++        # Check that y does not contain mixed types that cannot be compared
++        # (e.g., int and str). We allow strings and numeric types (including
++        # pandas NA for nullable dtypes).
++        first_elem = y.flat[0]
++        if not isinstance(first_elem, (str, int, float, bool)):
++            # Check for pandas NA type (nullable dtypes like Int64, Float64,
++            # boolean convert to object dtype with pd.NA values)
++            if not (
++                type(first_elem).__name__ == "NAType"
++                and type(first_elem).__module__.startswith("pandas")
++            ):
++                # [obj_1] and not ["label_1"] or numeric types
++                return "unknown"
+ 
+     # Check if multioutput
+     if y.ndim == 2 and y.shape[1] > 1:
+@@ -358,6 +388,28 @@
+             _assert_all_finite(data, input_name=input_name)
+             return "continuous" + suffix
+ 
++    # Also check object dtype arrays that may contain float values
++    # (e.g., from pandas nullable Float64 dtype)
++    if y.dtype == object and not issparse(y):
++        try:
++            # Check if all elements are numeric (int, float, or bool)
++            # by attempting to convert to float
++            data = y.data if issparse(y) else y
++            # Check if the array contains any non-integer floats
++            # We need to handle object arrays that may contain floats
++            if data.size > 0:
++                first_elem = data.flat[0]
++                if isinstance(first_elem, float):
++                    # Array contains floats, check if any are non-integer
++                    # Convert to float array and check
++                    data_as_float = np.array(data, dtype=float)
++                    if xp.any(data_as_float != data_as_float.astype(int)):
++                        _assert_all_finite(data_as_float, input_name=input_name)
++                        return "continuous" + suffix
++        except (ValueError, TypeError):
++            # Cannot convert to float, array likely contains non-numeric types
++            pass
++
+     # Check multiclass
+     first_row = y[0] if not issparse(y) else y.getrow(0).data
+     if xp.unique_values(y).shape[0] > 2 or (y.ndim == 2 and len(first_row) > 1):

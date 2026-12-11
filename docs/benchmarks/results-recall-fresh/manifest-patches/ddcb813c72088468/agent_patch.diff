@@ -1,0 +1,26 @@
+diff --git a/astropy/wcs/wcs.py b/astropy/wcs/wcs.py
+--- a/astropy/wcs/wcs.py
++++ b/astropy/wcs/wcs.py
+@@ -1218,6 +1218,10 @@
+                 raise ValueError(
+                     "Coordinate arrays are not broadcastable to each other")
+ 
++            # Check for empty arrays - if any axis is empty, return empty results
++            if any(x.size == 0 for x in axes):
++                return [x.reshape(x.shape) for x in axes]
++
+             xy = np.hstack([x.reshape((x.size, 1)) for x in axes])
+ 
+             if ra_dec_order and sky == 'input':
+@@ -1235,6 +1239,11 @@
+                 raise ValueError(
+                     "When providing two arguments, the array must be "
+                     "of shape (N, {0})".format(self.naxis))
++
++            # Check for empty array - if empty, return empty result
++            if xy.size == 0:
++                return xy.copy()
++
+             if ra_dec_order and sky == 'input':
+                 xy = self._denormalize_sky(xy)
+             result = func(xy, origin)

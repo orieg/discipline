@@ -1,0 +1,40 @@
+diff --git a/lib/mpl_toolkits/mplot3d/axes3d.py b/lib/mpl_toolkits/mplot3d/axes3d.py
+--- a/lib/mpl_toolkits/mplot3d/axes3d.py
++++ b/lib/mpl_toolkits/mplot3d/axes3d.py
+@@ -2249,13 +2249,34 @@
+             *[np.ravel(np.ma.filled(t, np.nan)) for t in [xs, ys, zs]])
+         s = np.ma.ravel(s)  # This doesn't have to match x, y in size.
+ 
+-        xs, ys, zs, s, c = cbook.delete_masked_points(xs, ys, zs, s, c)
++        # Extract color-related kwargs for filtering.
++        # c may be passed as a positional arg or in kwargs.
++        c = kwargs.pop('c', c)  # c may be in kwargs.
++        # color/facecolors are always in kwargs.
++        color = kwargs.pop('color', None)
++        facecolors = kwargs.pop('facecolors', None)
++        facecolors = kwargs.pop('facecolor', facecolors)
++
++        # Filter color arrays along with xs, ys, zs, s.
++        if facecolors is not None:
++            xs, ys, zs, s, facecolors = cbook.delete_masked_points(
++                xs, ys, zs, s, facecolors)
++            color = facecolors
++        elif color is not None:
++            xs, ys, zs, s, color = cbook.delete_masked_points(
++                xs, ys, zs, s, color)
++        else:
++            xs, ys, zs, s, c = cbook.delete_masked_points(xs, ys, zs, s, c)
++
++        kwargs['c'] = c
++        if color is not None:
++            kwargs['color'] = color
+ 
+         # For xs and ys, 2D scatter() will do the copying.
+         if np.may_share_memory(zs_orig, zs):  # Avoid unnecessary copies.
+             zs = zs.copy()
+ 
+-        patches = super().scatter(xs, ys, s=s, c=c, *args, **kwargs)
++        patches = super().scatter(xs, ys, s=s, *args, **kwargs)
+         art3d.patch_collection_2d_to_3d(patches, zs=zs, zdir=zdir,
+                                         depthshade=depthshade)
+ 

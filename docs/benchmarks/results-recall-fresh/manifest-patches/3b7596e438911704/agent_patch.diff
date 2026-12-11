@@ -1,0 +1,42 @@
+diff --git a/xarray/core/dataset.py b/xarray/core/dataset.py
+--- a/xarray/core/dataset.py
++++ b/xarray/core/dataset.py
+@@ -3596,6 +3596,38 @@
+                     "variable or dimension in this dataset"
+                 )
+ 
++        # Check if any rename would create a dimension coordinate without an index
++        for old_name, new_name in name_dict.items():
++            # Case 1: Renaming a coordinate variable to a dimension name
++            if old_name in self._coord_names and old_name not in self.dims:
++                # old_name is a coordinate, not a dimension
++                # Check if new_name is a dimension name
++                if new_name in self.dims:
++                    # The coordinate will be renamed to new_name which is a dimension
++                    var = self.variables.get(old_name)
++                    if var is not None and new_name in var.dims:
++                        warnings.warn(
++                            f"rename {old_name!r} to {new_name!r} does not create an "
++                            f"index because {new_name!r} is already a dimension.",
++                            UserWarning,
++                            stacklevel=2,
++                        )
++            # Case 2: Renaming a dimension to a coordinate name
++            elif old_name in self.dims and old_name not in self._coord_names:
++                # old_name is a dimension, not a coordinate
++                # Check if new_name is already a coordinate name
++                if new_name in self._coord_names:
++                    # The dimension will be renamed to new_name
++                    # Check if the coordinate has old_name as one of its dimensions
++                    coord_var = self.variables.get(new_name)
++                    if coord_var is not None and old_name in coord_var.dims:
++                        warnings.warn(
++                            f"rename {old_name!r} to {new_name!r} does not create an "
++                            f"index because {new_name!r} is already a coordinate.",
++                            UserWarning,
++                            stacklevel=2,
++                        )
++
+         variables, coord_names, dims, indexes = self._rename_all(
+             name_dict=name_dict, dims_dict=name_dict
+         )

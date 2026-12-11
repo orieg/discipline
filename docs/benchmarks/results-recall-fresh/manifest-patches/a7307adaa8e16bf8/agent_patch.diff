@@ -1,0 +1,40 @@
+diff --git a/sklearn/utils/validation.py b/sklearn/utils/validation.py
+--- a/sklearn/utils/validation.py
++++ b/sklearn/utils/validation.py
+@@ -465,6 +465,36 @@
+         if dtype_orig is not None and dtype_orig in dtype:
+             # no dtype conversion required
+             dtype = None
++        elif (dtypes_orig is not None and
++              all(d in dtype for d in dtypes_orig)):
++            # no dtype conversion required for DataFrames with all
++            # columns having compatible dtypes
++            dtype = None
++        elif dtypes_orig is not None:
++            # DataFrame with mixed dtypes. Find the minimal common dtype
++            # that is in the accepted types.
++            from numpy import find_common_type
++            try:
++                dtype_orig = find_common_type(list(dtypes_orig), [])
++            except TypeError:
++                # find_common_type may fail with some pandas dtypes
++                # In this case, fall back to the first element of dtype
++                dtype = dtype[0]
++            else:
++                if dtype_orig in dtype:
++                    # Common dtype is in the accepted list, preserve it
++                    dtype = None
++                else:
++                    # Find the minimal dtype in the accepted list that can
++                    # represent the common dtype
++                    for d in dtype:
++                        if np.can_cast(dtype_orig, d):
++                            dtype = d
++                            break
++                    else:
++                        # No dtype in the list can represent the common dtype,
++                        # fall back to the first element
++                        dtype = dtype[0]
+         else:
+             # dtype conversion required. Let's select the first element of the
+             # list of accepted types.

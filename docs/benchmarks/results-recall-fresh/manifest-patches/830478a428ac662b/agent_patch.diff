@@ -1,0 +1,56 @@
+diff --git a/sympy/solvers/decompogen.py b/sympy/solvers/decompogen.py
+--- a/sympy/solvers/decompogen.py
++++ b/sympy/solvers/decompogen.py
+@@ -1,8 +1,10 @@
+ from sympy.core import (Function, Pow, sympify, Expr)
+ from sympy.core.relational import Relational
+ from sympy.core.singleton import S
++from sympy.functions.elementary.miscellaneous import MinMaxBase
+ from sympy.polys import Poly, decompose
+ from sympy.utilities.misc import func_name
++from collections import Counter
+ 
+ 
+ def decompogen(f, symbol):
+@@ -51,6 +53,41 @@
+         result += [f.subs(arg, symbol)] + decompogen(arg, symbol)
+         return result
+ 
++    # ===== Min/Max ===== #
++    if isinstance(f, MinMaxBase):
++        args = f.args
++        # Find common sub-expressions in at least 2 args
++        def _get_subexprs(expr, sym):
++            subexprs = set()
++            if isinstance(expr, Expr) and sym in expr.free_symbols and expr != sym:
++                subexprs.add(expr)
++                for arg in expr.args:
++                    subexprs.update(_get_subexprs(arg, sym))
++            return subexprs
++
++        subexpr_lists = [_get_subexprs(arg, symbol) for arg in args]
++        all_subexprs = []
++        for subexprs in subexpr_lists:
++            all_subexprs.extend(subexprs)
++        common = {expr for expr, count in Counter(all_subexprs).items() if count >= 2}
++
++        if common:
++            # Get the outermost common sub-expression (most complex)
++            # Use count of all nodes in expression tree
++            def _count_nodes(expr):
++                count = 1
++                for arg in expr.args:
++                    count += _count_nodes(arg)
++                return count
++
++            outermost = sorted(common, key=_count_nodes, reverse=True)[0]
++            f1 = f.subs(outermost, symbol)
++            f2 = outermost
++            result += [f1] + decompogen(f2, symbol)
++            return result
++        else:
++            return [f]
++
+     # ===== Convert to Polynomial ===== #
+     fp = Poly(f)
+     gens = list(filter(lambda x: symbol in x.free_symbols, fp.gens))

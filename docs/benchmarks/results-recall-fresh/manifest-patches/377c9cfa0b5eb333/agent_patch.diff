@@ -1,0 +1,30 @@
+diff --git a/django/forms/models.py b/django/forms/models.py
+--- a/django/forms/models.py
++++ b/django/forms/models.py
+@@ -1246,11 +1246,22 @@
+     def to_python(self, value):
+         if value in self.empty_values:
+             return None
+-        try:
++        if hasattr(value, '_meta'):
++            if value._meta.model is not self.queryset.model:
++                raise ValidationError(
++                    self.error_messages['invalid_choice'], code='invalid_choice'
++                )
+             key = self.to_field_name or 'pk'
+-            value = self.queryset.get(**{key: value})
+-        except (ValueError, TypeError, self.queryset.model.DoesNotExist):
+-            raise ValidationError(self.error_messages['invalid_choice'], code='invalid_choice')
++            try:
++                value = self.queryset.get(**{key: getattr(value, key)})
++            except (ValueError, TypeError, self.queryset.model.DoesNotExist):
++                raise ValidationError(self.error_messages['invalid_choice'], code='invalid_choice')
++        else:
++            try:
++                key = self.to_field_name or 'pk'
++                value = self.queryset.get(**{key: value})
++            except (ValueError, TypeError, self.queryset.model.DoesNotExist):
++                raise ValidationError(self.error_messages['invalid_choice'], code='invalid_choice')
+         return value
+ 
+     def validate(self, value):

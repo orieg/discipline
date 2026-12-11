@@ -1,0 +1,130 @@
+diff --git a/sklearn/gaussian_process/_gpr.py b/sklearn/gaussian_process/_gpr.py
+--- a/sklearn/gaussian_process/_gpr.py
++++ b/sklearn/gaussian_process/_gpr.py
+@@ -110,6 +110,16 @@
+         which might cause predictions to change if the data is modified
+         externally.
+ 
++    n_targets : int or None, default=None
++        The number of targets in the training data. If None, the number of
++        targets is inferred from the training data. If set, it must be
++        consistent with the number of targets in the training data, otherwise
++        a ``ValueError`` is raised. This is useful for setting the expected
++        number of targets before calling ``fit``, which is required for
++        methods like ``sample_y`` to work correctly with prior predictions.
++
++        .. versionadded:: 1.4
++
+     random_state : int, RandomState instance or None, default=None
+         Determines random number generation used to initialize the centers.
+         Pass an int for reproducible results across multiple function calls.
+@@ -148,6 +158,11 @@
+ 
+         .. versionadded:: 1.0
+ 
++    n_targets_ : int
++        Number of targets seen during :term:`fit`.
++
++        .. versionadded:: 1.4
++
+     See Also
+     --------
+     GaussianProcessClassifier : Gaussian process classification (GPC)
+@@ -181,6 +196,7 @@
+         "n_restarts_optimizer": [Interval(Integral, 0, None, closed="left")],
+         "normalize_y": ["boolean"],
+         "copy_X_train": ["boolean"],
++        "n_targets": [None, Interval(Integral, 1, None, closed="left")],
+         "random_state": ["random_state"],
+     }
+ 
+@@ -193,6 +209,7 @@
+         n_restarts_optimizer=0,
+         normalize_y=False,
+         copy_X_train=True,
++        n_targets=None,
+         random_state=None,
+     ):
+         self.kernel = kernel
+@@ -201,6 +218,7 @@
+         self.n_restarts_optimizer = n_restarts_optimizer
+         self.normalize_y = normalize_y
+         self.copy_X_train = copy_X_train
++        self.n_targets = n_targets
+         self.random_state = random_state
+ 
+     def fit(self, X, y):
+@@ -243,6 +261,14 @@
+             dtype=dtype,
+         )
+ 
++        # Validate n_targets against the number of targets in y
++        n_targets_in_y = y.shape[1] if y.ndim == 2 else 1
++        if self.n_targets is not None and self.n_targets != n_targets_in_y:
++            raise ValueError(
++                f"The number of targets seen in `y` ({n_targets_in_y}) is "
++                f"inconsistent with `n_targets` ({self.n_targets})."
++            )
++
+         # Normalize target value
+         if self.normalize_y:
+             self._y_train_mean = np.mean(y, axis=0)
+@@ -267,6 +293,7 @@
+ 
+         self.X_train_ = np.copy(X) if self.copy_X_train else X
+         self.y_train_ = np.copy(y) if self.copy_X_train else y
++        self.n_targets_ = n_targets_in_y
+ 
+         if self.optimizer is not None and self.kernel_.n_dims > 0:
+             # Choose hyperparameters based on maximizing the log-marginal
+@@ -386,19 +413,36 @@
+ 
+         X = self._validate_data(X, ensure_2d=ensure_2d, dtype=dtype, reset=False)
+ 
+-        if not hasattr(self, "X_train_"):  # Unfitted;predict based on GP prior
++        if not hasattr(self, "X_train_"):  # Unfitted; predict based on GP prior
+             if self.kernel is None:
+                 kernel = C(1.0, constant_value_bounds="fixed") * RBF(
+                     1.0, length_scale_bounds="fixed"
+                 )
+             else:
+                 kernel = self.kernel
+-            y_mean = np.zeros(X.shape[0])
++
++            # Determine n_targets for output shape
++            # Use n_targets_ if available (after fit), otherwise n_targets (if set by user)
++            # or default to 1 (before fit without n_targets set)
++            if hasattr(self, "n_targets_"):
++                n_targets = self.n_targets_
++            else:
++                n_targets = self.n_targets if self.n_targets is not None else 1
++
++            if n_targets == 1:
++                y_mean = np.zeros(X.shape[0])
++            else:
++                y_mean = np.zeros((X.shape[0], n_targets))
++
+             if return_cov:
+                 y_cov = kernel(X)
++                if n_targets > 1:
++                    y_cov = np.stack([y_cov] * n_targets, axis=-1)
+                 return y_mean, y_cov
+             elif return_std:
+                 y_var = kernel.diag(X)
++                if n_targets > 1:
++                    y_var = np.stack([y_var] * n_targets, axis=-1)
+                 return y_mean, np.sqrt(y_var)
+             else:
+                 return y_mean
+diff --git a/sklearn/gaussian_process/tests/test_gpr.py b/sklearn/gaussian_process/tests/test_gpr.py
+--- a/sklearn/gaussian_process/tests/test_gpr.py
++++ b/sklearn/gaussian_process/tests/test_gpr.py
+@@ -786,7 +786,7 @@
+     shape_before_fit = model.sample_y(X, n_samples=n_samples).shape
+     model.fit(X, y)
+     shape_after_fit = model.sample_y(X, n_samples=n_samples).shape
+-    assert shape_before_fit != shape_after_fit
++    assert shape_before_fit == shape_after_fit
+ 
+ 
+ @pytest.mark.parametrize("n_targets", [None, 1, 2, 3])

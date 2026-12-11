@@ -1,0 +1,62 @@
+diff --git a/sklearn/utils/_pprint.py b/sklearn/utils/_pprint.py
+--- a/sklearn/utils/_pprint.py
++++ b/sklearn/utils/_pprint.py
+@@ -67,23 +67,13 @@
+ import pprint
+ from collections import OrderedDict
+ 
++import numpy as np
++
+ from ..base import BaseEstimator
+ from .._config import get_config
+ from . import is_scalar_nan
+ 
+ 
+-class KeyValTuple(tuple):
+-    """Dummy class for correctly rendering key-value tuples from dicts."""
+-    def __repr__(self):
+-        # needed for _dispatch[tuple.__repr__] not to be overridden
+-        return super().__repr__()
+-
+-
+-class KeyValTupleParam(KeyValTuple):
+-    """Dummy class for correctly rendering key-value tuples from parameters."""
+-    pass
+-
+-
+ def _changed_params(estimator):
+     """Return dict (param_name: value) of parameters that were given to
+     estimator with non-default values."""
+@@ -95,12 +85,30 @@
+     init_params = signature(init_func).parameters
+     init_params = {name: param.default for name, param in init_params.items()}
+     for k, v in params.items():
+-        if (v != init_params[k] and
+-                not (is_scalar_nan(init_params[k]) and is_scalar_nan(v))):
++        # Use array_equal for numpy arrays since `v != default` would return
++        # an array, which is ambiguous in a boolean context
++        if isinstance(v, np.ndarray) or isinstance(init_params[k], np.ndarray):
++            changed = not np.array_equal(v, init_params[k])
++        else:
++            changed = v != init_params[k]
++        if changed and not (is_scalar_nan(init_params[k]) and
++                            is_scalar_nan(v)):
+             filtered_params[k] = v
+     return filtered_params
+ 
+ 
++class KeyValTuple(tuple):
++    """Dummy class for correctly rendering key-value tuples from dicts."""
++    def __repr__(self):
++        # needed for _dispatch[tuple.__repr__] not to be overridden
++        return super().__repr__()
++
++
++class KeyValTupleParam(KeyValTuple):
++    """Dummy class for correctly rendering key-value tuples from parameters."""
++    pass
++
++
+ class _EstimatorPrettyPrinter(pprint.PrettyPrinter):
+     """Pretty Printer class for estimator objects.
+ 

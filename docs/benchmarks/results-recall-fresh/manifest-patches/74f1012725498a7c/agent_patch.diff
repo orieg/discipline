@@ -1,0 +1,17 @@
+diff --git a/sympy/core/numbers.py b/sympy/core/numbers.py
+--- a/sympy/core/numbers.py
++++ b/sympy/core/numbers.py
+@@ -1041,8 +1041,12 @@
+             if type(num[1]) is str:
+                 # it's a hexadecimal (coming from a pickled object)
+                 # assume that it is in standard form
++                # Handle Python 2 long int representation (e.g., '1L')
++                s = num[1]
++                if s.endswith(('l', 'L')):
++                    s = s[:-1]
+                 num = list(num)
+-                num[1] = long(num[1], 16)
++                num[1] = int(s, 16)
+                 _mpf_ = tuple(num)
+             else:
+                 if len(num) == 4:

@@ -1,0 +1,70 @@
+diff --git a/sympy/functions/special/polynomials.py b/sympy/functions/special/polynomials.py
+--- a/sympy/functions/special/polynomials.py
++++ b/sympy/functions/special/polynomials.py
+@@ -490,6 +490,9 @@
+                 return S.NegativeOne**n * chebyshevt(n, -x)
+             # T_{-n}(x)  --->  T_n(x)
+             if n.could_extract_minus_sign():
++                # Make sure we don't get infinite recursion
++                if (-n).could_extract_minus_sign():
++                    return cls(n, x)
+                 return chebyshevt(-n, x)
+             # We can evaluate for some special values of x
+             if x == S.Zero:
+@@ -601,8 +604,10 @@
+                 if n == S.NegativeOne:
+                     # n can not be -1 here
+                     return S.Zero
+-                else:
+-                    return -chebyshevu(-n - 2, x)
++                # Make sure we don't get infinite recursion
++                if (-n - 2).could_extract_minus_sign():
++                    return cls(n, x)
++                return -chebyshevu(-n - 2, x)
+             # We can evaluate for some special values of x
+             if x == S.Zero:
+                 return cos(S.Half * S.Pi * n)
+@@ -784,6 +789,9 @@
+                 return S.NegativeOne**n * legendre(n, -x)
+             # L_{-n}(x)  --->  L_{n-1}(x)
+             if n.could_extract_minus_sign():
++                # Make sure we don't get infinite recursion
++                if (-n - S.One).could_extract_minus_sign():
++                    return cls(n, x)
+                 return legendre(-n - S.One, x)
+             # We can evaluate for some special values of x
+             if x == S.Zero:
+@@ -893,6 +901,9 @@
+     def eval(cls, n, m, x):
+         if m.could_extract_minus_sign():
+             # P^{-m}_n  --->  F * P^m_n
++            # Make sure we don't get infinite recursion
++            if (-m).could_extract_minus_sign():
++                return cls(n, m, x)
+             return S.NegativeOne**(-m) * (factorial(m + n)/factorial(n - m)) * assoc_legendre(n, -m, x)
+         if m == 0:
+             # P^0_n  --->  L_n
+@@ -1093,6 +1104,9 @@
+             # L_{n}(-x)  --->  exp(-x) * L_{-n-1}(x)
+             # L_{-n}(x)  --->  exp(x) * L_{n-1}(-x)
+             if n.could_extract_minus_sign():
++                # Make sure we don't get infinite recursion
++                if (n - 1).could_extract_minus_sign():
++                    return cls(n, x)
+                 return exp(x) * laguerre(n - 1, -x)
+             # We can evaluate for some special values of x
+             if x == S.Zero:
+@@ -1104,10 +1118,9 @@
+         else:
+             # n is a given fixed integer, evaluate into polynomial
+             if n.is_negative:
+-                raise ValueError(
+-                    "The index n must be nonnegative integer (got %r)" % n)
+-            else:
+-                return cls._eval_at_order(n, x)
++                # L_{-n}(x) = exp(x) * L_{n-1}(-x)
++                return exp(x) * laguerre(-n - 1, -x)
++            return cls._eval_at_order(n, x)
+ 
+     def fdiff(self, argindex=2):
+         if argindex == 1:

@@ -1,0 +1,14 @@
+diff --git a/xarray/core/coordinates.py b/xarray/core/coordinates.py
+--- a/xarray/core/coordinates.py
++++ b/xarray/core/coordinates.py
+@@ -315,7 +315,10 @@
+         variables, indexes = drop_coords(
+             coords, self._data._variables, self._data.xindexes
+         )
++        # Also update _coord_names to remove any dropped coordinates
++        dropped_names = set(self._data._variables.keys()) - set(variables.keys())
+         self._data._variables = variables
++        self._data._coord_names -= dropped_names
+         self._data._indexes = indexes
+ 
+     def __delitem__(self, key: Hashable) -> None:

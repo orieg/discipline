@@ -1,0 +1,20 @@
+diff --git a/tests/aggregation_regress/tests.py b/tests/aggregation_regress/tests.py
+--- a/tests/aggregation_regress/tests.py
++++ b/tests/aggregation_regress/tests.py
+@@ -1321,6 +1321,16 @@
+             lambda b: (b.name, b.authorCount),
+         )
+ 
++    def test_quoting_aggregate_order_by_f(self):
++        author = Author.objects.get(name="Peter Norvig")
++        qs = (
++            author.book_set.all()
++            .annotate(num=Count("authors"))
++            .order_by(F("num").desc())
++        )
++        list(qs.iterator())
++        list(qs.iterator())
++
+     def test_stddev(self):
+         self.assertEqual(
+             Book.objects.aggregate(StdDev("pages")),

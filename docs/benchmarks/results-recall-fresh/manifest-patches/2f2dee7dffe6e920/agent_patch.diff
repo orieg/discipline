@@ -1,0 +1,30 @@
+diff --git a/sklearn/linear_model/omp.py b/sklearn/linear_model/omp.py
+--- a/sklearn/linear_model/omp.py
++++ b/sklearn/linear_model/omp.py
+@@ -191,7 +191,7 @@
+     """
+     Gram = Gram.copy('F') if copy_Gram else np.asfortranarray(Gram)
+ 
+-    if copy_Xy:
++    if copy_Xy or not Xy.flags.writeable:
+         Xy = Xy.copy()
+ 
+     min_float = np.finfo(Gram.dtype).eps
+@@ -511,11 +511,16 @@
+         coef = np.zeros((len(Gram), Xy.shape[1]))
+ 
+     n_iters = []
++
++    if copy_Xy or not Xy.flags.writeable:
++        # Make the copy once instead of many times in _gram_omp itself.
++        Xy = Xy.copy()
++
+     for k in range(Xy.shape[1]):
+         out = _gram_omp(
+             Gram, Xy[:, k], n_nonzero_coefs,
+             norms_squared[k] if tol is not None else None, tol,
+-            copy_Gram=copy_Gram, copy_Xy=copy_Xy,
++            copy_Gram=copy_Gram, copy_Xy=False,
+             return_path=return_path)
+         if return_path:
+             _, idx, coefs, n_iter = out

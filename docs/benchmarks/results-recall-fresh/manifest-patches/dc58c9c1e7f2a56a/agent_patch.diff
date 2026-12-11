@@ -1,0 +1,24 @@
+diff --git a/sklearn/metrics/classification.py b/sklearn/metrics/classification.py
+--- a/sklearn/metrics/classification.py
++++ b/sklearn/metrics/classification.py
+@@ -1743,6 +1743,20 @@
+             average=average, sample_weight=sample_weight)
+         avg = [avg_p, avg_r, avg_f1, np.sum(s)]
+ 
++        if average == 'micro' and not y_type.startswith('multilabel'):
++            # For multiclass classification, the micro-average is the same
++            # as the accuracy, so we replace 'micro avg' with 'accuracy'
++            # and display only the accuracy value (in the recall column).
++            if y_type == 'multiclass':
++                line_heading = 'accuracy'
++                if output_dict:
++                    report_dict[line_heading] = avg_r
++                else:
++                    report += row_fmt.format(line_heading, 0., avg_r, 0.,
++                                             np.sum(s),
++                                             width=width, digits=digits)
++            continue
++
+         if output_dict:
+             report_dict[line_heading] = dict(
+                 zip(headers, [i.item() for i in avg]))

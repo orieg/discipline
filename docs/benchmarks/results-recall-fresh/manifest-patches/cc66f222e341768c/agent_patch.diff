@@ -1,0 +1,17 @@
+diff --git a/tests/roots/test-domain-py-xref-warning/conf.py b/tests/roots/test-domain-py-xref-warning/conf.py
+new file mode 100644
+--- /dev/null
++++ b/tests/roots/test-domain-py-xref-warning/conf.py
+@@ -0,0 +1,1 @@
++exclude_patterns = ['_build']
+diff --git a/tests/roots/test-domain-py-xref-warning/index.rst b/tests/roots/test-domain-py-xref-warning/index.rst
+new file mode 100644
+--- /dev/null
++++ b/tests/roots/test-domain-py-xref-warning/index.rst
+@@ -0,0 +1,6 @@
++Test
++====
++
++.. _existing-label:
++.. figure:: image.png
++.. _no-label:

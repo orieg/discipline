@@ -1,0 +1,46 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -93,18 +93,38 @@
+     else:
+         kwargs = {}
+ 
++    # Handle relative and absolute type annotations
++    # .Class -> relative reference to Class in current module/scope
++    # ~Module.Class -> absolute reference to Module.Class
++    if text.startswith(('.', '~')):
++        reftarget = text[1:]
++        refspecific = text.startswith('.')
++        kwargs['refspecific'] = refspecific
++    else:
++        reftarget = text
++        refspecific = False
++
+     if env.config.python_use_unqualified_type_names:
+         # Note: It would be better to use qualname to describe the object to support support
+         # nested classes.  But python domain can't access the real python object because this
+         # module should work not-dynamically.
+-        shortname = text.split('.')[-1]
++        shortname = reftarget.split('.')[-1]
+         contnodes: List[Node] = [pending_xref_condition('', shortname, condition='resolved'),
+-                                 pending_xref_condition('', text, condition='*')]
++                                 pending_xref_condition('', reftarget, condition='*')]
+     else:
+-        contnodes = [nodes.Text(text)]
++        # Determine the display text based on the prefix
++        if text.startswith('.'):
++            # Relative reference: show just the name
++            display_text = reftarget
++        elif text.startswith('~'):
++            # Absolute reference with tilde: show just the last component
++            display_text = reftarget.split('.')[-1]
++        else:
++            display_text = text
++        contnodes = [nodes.Text(display_text)]
+ 
+     return pending_xref('', *contnodes,
+-                        refdomain='py', reftype=reftype, reftarget=text, **kwargs)
++                        refdomain='py', reftype=reftype, reftarget=reftarget, **kwargs)
+ 
+ 
+ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Node]:

@@ -1,0 +1,89 @@
+diff --git a/django/views/generic/base.py b/django/views/generic/base.py
+--- a/django/views/generic/base.py
++++ b/django/views/generic/base.py
+@@ -1,5 +1,4 @@
+ import logging
+-import warnings
+ from functools import update_wrapper
+ 
+ from django.core.exceptions import ImproperlyConfigured
+@@ -10,8 +9,6 @@
+ from django.template.response import TemplateResponse
+ from django.urls import reverse
+ from django.utils.decorators import classonlymethod
+-from django.utils.deprecation import RemovedInDjango40Warning
+-from django.utils.functional import lazy
+ 
+ logger = logging.getLogger('django.request')
+ 
+@@ -155,32 +152,15 @@
+ 
+ 
+ class TemplateView(TemplateResponseMixin, ContextMixin, View):
+-    """Render a template."""
++    """
++    Render a template, with the context containing parameters captured
++    in the URL.
++    """
+     def get(self, request, *args, **kwargs):
+-        # RemovedInDjango40Warning: when the deprecation ends, replace with:
+-        #   context = self.get_context_data()
+-        context_kwargs = _wrap_url_kwargs_with_deprecation_warning(kwargs)
+-        context = self.get_context_data(**context_kwargs)
++        context = self.get_context_data(**kwargs)
+         return self.render_to_response(context)
+ 
+ 
+-# RemovedInDjango40Warning
+-def _wrap_url_kwargs_with_deprecation_warning(url_kwargs):
+-    context_kwargs = {}
+-    for key, value in url_kwargs.items():
+-        # Bind into function closure.
+-        def access_value(key=key, value=value):
+-            warnings.warn(
+-                'TemplateView passing URL kwargs to the context is '
+-                'deprecated. Reference %s in your template through '
+-                'view.kwargs instead.' % key,
+-                RemovedInDjango40Warning, stacklevel=2,
+-            )
+-            return value
+-        context_kwargs[key] = lazy(access_value, type(value))()
+-    return context_kwargs
+-
+-
+ class RedirectView(View):
+     """Provide a redirect on any GET request."""
+     permanent = False
+diff --git a/tests/generic_views/urls.py b/tests/generic_views/urls.py
+--- a/tests/generic_views/urls.py
++++ b/tests/generic_views/urls.py
+@@ -12,7 +12,13 @@
+     path('template/no_template/', TemplateView.as_view()),
+     path('template/login_required/', login_required(TemplateView.as_view())),
+     path('template/simple/<foo>/', TemplateView.as_view(template_name='generic_views/about.html')),
+-    path('template/custom/<foo>/', views.CustomTemplateView.as_view(template_name='generic_views/about.html')),
++    path(
++        'template/custom/<foo>/',
++        views.CustomTemplateView.as_view(
++            template_name='generic_views/about.html',
++            extra_context={'key': 'incorrect_value'}
++        ),
++    ),
+     path(
+         'template/content_type/',
+         TemplateView.as_view(template_name='generic_views/robots.txt', content_type='text/plain'),
+diff --git a/tests/generic_views/views.py b/tests/generic_views/views.py
+--- a/tests/generic_views/views.py
++++ b/tests/generic_views/views.py
+@@ -11,11 +11,6 @@
+ class CustomTemplateView(generic.TemplateView):
+     template_name = 'generic_views/about.html'
+ 
+-    def get_context_data(self, **kwargs):
+-        context = super().get_context_data(**kwargs)
+-        context.update({'key': 'value'})
+-        return context
+-
+ 
+ class ObjectDetail(generic.DetailView):
+     template_name = 'generic_views/detail.html'

@@ -1,0 +1,61 @@
+diff --git a/sklearn/linear_model/ridge.py b/sklearn/linear_model/ridge.py
+--- a/sklearn/linear_model/ridge.py
++++ b/sklearn/linear_model/ridge.py
+@@ -325,10 +325,10 @@
+         .. versionadded:: 0.17
+ 
+     return_intercept : boolean, default False
+-        If True and if X is sparse, the method also returns the intercept,
+-        and the solver is automatically changed to 'sag'. This is only a
+-        temporary fix for fitting the intercept with sparse data. For dense
+-        data, use sklearn.linear_model._preprocess_data before your regression.
++        If True and if solver='auto', the solver is changed to 'sag' and
++        the method also returns the intercept. This is only a temporary
++        fix for fitting the intercept with sparse data. For dense data,
++        use sklearn.linear_model._preprocess_data before your regression.
+ 
+         .. versionadded:: 0.17
+ 
+@@ -343,7 +343,7 @@
+ 
+     intercept : float or array, shape = [n_targets]
+         The intercept of the model. Only returned if `return_intercept`
+-        is True and if X is a scipy sparse array.
++        is True.
+ 
+     Notes
+     -----
+@@ -368,12 +368,15 @@
+                       return_n_iter=False, return_intercept=False,
+                       X_scale=None, X_offset=None):
+ 
+-    if return_intercept and sparse.issparse(X) and solver != 'sag':
+-        if solver != 'auto':
+-            warnings.warn("In Ridge, only 'sag' solver can currently fit the "
+-                          "intercept when X is sparse. Solver has been "
+-                          "automatically changed into 'sag'.")
+-        solver = 'sag'
++    if return_intercept and solver != 'sag':
++        if solver == 'auto':
++            solver = 'sag'
++        else:
++            raise ValueError(
++                "In Ridge, only 'sag' solver can fit the intercept, "
++                "but solver=%r was passed. Please use solver='sag' or "
++                "set return_intercept=False." % solver
++            )
+ 
+     _dtype = [np.float64, np.float32]
+ 
+@@ -433,7 +436,10 @@
+         alpha = np.repeat(alpha, n_targets)
+ 
+     if solver not in ('sparse_cg', 'cholesky', 'svd', 'lsqr', 'sag', 'saga'):
+-        raise ValueError('Solver %s not understood' % solver)
++        raise ValueError(
++            "Known solvers are 'sparse_cg', 'cholesky', 'svd' 'lsqr', 'sag' or "
++            "'saga'. Got %s." % solver
++        )
+ 
+     n_iter = None
+     if solver == 'sparse_cg':

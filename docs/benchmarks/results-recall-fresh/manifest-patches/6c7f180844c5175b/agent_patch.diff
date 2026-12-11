@@ -1,0 +1,20 @@
+diff --git a/lib/matplotlib/figure.py b/lib/matplotlib/figure.py
+--- a/lib/matplotlib/figure.py
++++ b/lib/matplotlib/figure.py
+@@ -1245,7 +1245,15 @@
+         """
+ 
+         if ax is None:
+-            ax = getattr(mappable, "axes", self.gca())
++            ax = getattr(mappable, "axes", None)
++        if ax is None:
++            raise ValueError(
++                'Unable to determine Axes to steal for colorbar from '
++                f'mappable with no axes.')
++        if not isinstance(ax, Axes):
++            raise TypeError(
++                'Unable to determine Axes to steal for colorbar from '
++                f'mappable with axes={ax}')
+ 
+         if (self.get_layout_engine() is not None and
+                 not self.get_layout_engine().colorbar_gridspec):

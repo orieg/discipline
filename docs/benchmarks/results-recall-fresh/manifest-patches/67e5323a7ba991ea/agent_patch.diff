@@ -1,0 +1,34 @@
+diff --git a/sklearn/mixture/base.py b/sklearn/mixture/base.py
+--- a/sklearn/mixture/base.py
++++ b/sklearn/mixture/base.py
+@@ -340,6 +340,30 @@
+         X = _check_X(X, None, self.means_.shape[1])
+         return self._estimate_weighted_log_prob(X).argmax(axis=1)
+ 
++    def fit_predict(self, X, y=None):
++        """Compute cluster centers and predict cluster
++        index for each sample.
++
++        Convenience method; equivalent to calling fit(X) followed
++        by predict(X).
++
++        Parameters
++        ----------
++        X : array-like, shape (n_samples, n_features)
++            List of n_features-dimensional data points. Each row
++            corresponds to a single data point.
++
++        y : Ignored
++            Not used, present here for API consistency by convention.
++
++        Returns
++        -------
++        labels : array, shape (n_samples,)
++            Component labels.
++        """
++        self.fit(X)
++        return self.predict(X)
++
+     def predict_proba(self, X):
+         """Predict posterior probability of each component given the data.
+ 

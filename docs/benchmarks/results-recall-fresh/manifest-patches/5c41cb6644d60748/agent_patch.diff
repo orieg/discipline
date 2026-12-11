@@ -1,0 +1,65 @@
+diff --git a/sklearn/metrics/pairwise.py b/sklearn/metrics/pairwise.py
+--- a/sklearn/metrics/pairwise.py
++++ b/sklearn/metrics/pairwise.py
+@@ -283,7 +283,7 @@
+     return distances if squared else np.sqrt(distances, out=distances)
+ 
+ 
+-def _euclidean_distances_upcast(X, XX=None, Y=None, YY=None):
++def _euclidean_distances_upcast(X, XX=None, Y=None, YY=None, batch_size=None):
+     """Euclidean distances between X and Y
+ 
+     Assumes X and Y have float32 dtype.
+@@ -291,6 +291,12 @@
+ 
+     X and Y are upcast to float64 by chunks, which size is chosen to limit
+     memory increase by approximately 10% (at least 10MiB).
++
++    Parameters
++    ----------
++    batch_size : int or None, default=None
++        The batch size to use for computing distances. If None, the batch
++        size will be automatically determined based on memory constraints.
+     """
+     n_samples_X = X.shape[0]
+     n_samples_Y = Y.shape[0]
+@@ -301,22 +307,23 @@
+     x_density = X.nnz / np.prod(X.shape) if issparse(X) else 1
+     y_density = Y.nnz / np.prod(Y.shape) if issparse(Y) else 1
+ 
+-    # Allow 10% more memory than X, Y and the distance matrix take (at least
+-    # 10MiB)
+-    maxmem = max(
+-        ((x_density * n_samples_X + y_density * n_samples_Y) * n_features
+-         + (x_density * n_samples_X * y_density * n_samples_Y)) / 10,
+-        10 * 2 ** 17)
+-
+-    # The increase amount of memory in 8-byte blocks is:
+-    # - x_density * batch_size * n_features (copy of chunk of X)
+-    # - y_density * batch_size * n_features (copy of chunk of Y)
+-    # - batch_size * batch_size (chunk of distance matrix)
+-    # Hence x² + (xd+yd)kx = M, where x=batch_size, k=n_features, M=maxmem
+-    #                                 xd=x_density and yd=y_density
+-    tmp = (x_density + y_density) * n_features
+-    batch_size = (-tmp + np.sqrt(tmp ** 2 + 4 * maxmem)) / 2
+-    batch_size = max(int(batch_size), 1)
++    if batch_size is None:
++        # Allow 10% more memory than X, Y and the distance matrix take (at least
++        # 10MiB)
++        maxmem = max(
++            ((x_density * n_samples_X + y_density * n_samples_Y) * n_features
++             + (x_density * n_samples_X * y_density * n_samples_Y)) / 10,
++            10 * 2 ** 17)
++
++        # The increase amount of memory in 8-byte blocks is:
++        # - x_density * batch_size * n_features (copy of chunk of X)
++        # - y_density * batch_size * n_features (copy of chunk of Y)
++        # - batch_size * batch_size (chunk of distance matrix)
++        # Hence x² + (xd+yd)kx = M, where x=batch_size, k=n_features, M=maxmem
++        #                                 xd=x_density and yd=y_density
++        tmp = (x_density + y_density) * n_features
++        batch_size = (-tmp + np.sqrt(tmp ** 2 + 4 * maxmem)) / 2
++        batch_size = max(int(batch_size), 1)
+ 
+     x_batches = gen_batches(X.shape[0], batch_size)
+     y_batches = gen_batches(Y.shape[0], batch_size)

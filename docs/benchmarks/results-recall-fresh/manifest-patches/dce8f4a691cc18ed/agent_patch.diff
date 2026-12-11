@@ -1,0 +1,23 @@
+diff --git a/sympy/polys/matrices/sdm.py b/sympy/polys/matrices/sdm.py
+--- a/sympy/polys/matrices/sdm.py
++++ b/sympy/polys/matrices/sdm.py
+@@ -917,8 +917,19 @@
+             continue
+ 
+         # Choose a pivot from Ai:
++        # For inexact domains (e.g., RR), check for numerical zero after cancellation
++        K = A.domain
+         j = min(Ai)
+         Aij = Ai[j]
++        # Check if the pivot is effectively zero due to numerical errors
++        # If so, skip to the next column
++        while K.almosteq(Aij, K.zero) and len(Ai) > 1:
++            Ai.pop(j)
++            j = min(Ai)
++            Aij = Ai[j]
++        # If all remaining values are effectively zero, discard this row
++        if K.almosteq(Aij, K.zero):
++            continue
+         pivot_row_map[j] = Ai
+         Ainz = set(Ai)
+ 

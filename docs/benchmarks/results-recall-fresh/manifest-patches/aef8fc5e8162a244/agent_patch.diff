@@ -1,0 +1,144 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -130,13 +130,13 @@
+ 
+ def _parse_annotation(annotation: str, env: BuildEnvironment | None) -> list[Node]:
+     """Parse type annotation."""
+-    def unparse(node: ast.AST) -> list[Node]:
++    def unparse(node: ast.AST, short_literal_types: bool = False) -> list[Node]:
+         if isinstance(node, ast.Attribute):
+-            return [nodes.Text(f"{unparse(node.value)[0]}.{node.attr}")]
++            return [nodes.Text(f"{unparse(node.value, short_literal_types)[0]}.{node.attr}")]
+         if isinstance(node, ast.BinOp):
+-            result: list[Node] = unparse(node.left)
+-            result.extend(unparse(node.op))
+-            result.extend(unparse(node.right))
++            result: list[Node] = unparse(node.left, short_literal_types)
++            result.extend(unparse(node.op, short_literal_types))
++            result.extend(unparse(node.right, short_literal_types))
+             return result
+         if isinstance(node, ast.BitOr):
+             return [addnodes.desc_sig_space(),
+@@ -156,9 +156,9 @@
+                 # and fallback for other types that should be converted
+                 return [nodes.Text(repr(node.value))]
+         if isinstance(node, ast.Expr):
+-            return unparse(node.value)
++            return unparse(node.value, short_literal_types)
+         if isinstance(node, ast.Index):
+-            return unparse(node.value)
++            return unparse(node.value, short_literal_types)
+         if isinstance(node, ast.Invert):
+             return [addnodes.desc_sig_punctuation('', '~')]
+         if isinstance(node, ast.List):
+@@ -168,7 +168,7 @@
+                 # last element of result if the for-loop was run at least
+                 # once
+                 for elem in node.elts:
+-                    result.extend(unparse(elem))
++                    result.extend(unparse(elem, short_literal_types))
+                     result.append(addnodes.desc_sig_punctuation('', ','))
+                     result.append(addnodes.desc_sig_space())
+                 result.pop()
+@@ -176,15 +176,31 @@
+             result.append(addnodes.desc_sig_punctuation('', ']'))
+             return result
+         if isinstance(node, ast.Module):
+-            return sum((unparse(e) for e in node.body), [])
++            return sum((unparse(e, short_literal_types) for e in node.body), [])
+         if isinstance(node, ast.Name):
+             return [nodes.Text(node.id)]
+         if isinstance(node, ast.Subscript):
+             if getattr(node.value, 'id', '') in {'Optional', 'Union'}:
+-                return _unparse_pep_604_annotation(node)
+-            result = unparse(node.value)
++                return _unparse_pep_604_annotation(node, short_literal_types)
++            # For Literal types with short_literal_types enabled, join elements with '|'
++            if short_literal_types and getattr(node.value, 'id', '') in {'Literal', 'typing.Literal'}:
++                if isinstance(node.slice, ast.Index):
++                    # py38 only
++                    subscript = node.slice.value  # type: ignore[assignment]
++                else:
++                    subscript = node.slice
++                if isinstance(subscript, ast.Tuple):
++                    # Join Literal elements with | (PEP 604 style)
++                    flattened: list[Node] = []
++                    for i, elt in enumerate(subscript.elts):
++                        if i > 0:
++                            flattened.extend(unparse(ast.BitOr(), short_literal_types))
++                        flattened.extend(unparse(elt, short_literal_types))
++                    return flattened
++                return unparse(subscript, short_literal_types)
++            result = unparse(node.value, short_literal_types)
+             result.append(addnodes.desc_sig_punctuation('', '['))
+-            result.extend(unparse(node.slice))
++            result.extend(unparse(node.slice, short_literal_types))
+             result.append(addnodes.desc_sig_punctuation('', ']'))
+ 
+             # Wrap the Text nodes inside brackets by literal node if the subscript is a Literal
+@@ -194,12 +210,12 @@
+                         result[i] = nodes.literal('', '', subnode)
+             return result
+         if isinstance(node, ast.UnaryOp):
+-            return unparse(node.op) + unparse(node.operand)
++            return unparse(node.op, short_literal_types) + unparse(node.operand, short_literal_types)
+         if isinstance(node, ast.Tuple):
+             if node.elts:
+                 result = []
+                 for elem in node.elts:
+-                    result.extend(unparse(elem))
++                    result.extend(unparse(elem, short_literal_types))
+                     result.append(addnodes.desc_sig_punctuation('', ','))
+                     result.append(addnodes.desc_sig_space())
+                 result.pop()
+@@ -211,7 +227,7 @@
+             return result
+         raise SyntaxError  # unsupported syntax
+ 
+-    def _unparse_pep_604_annotation(node: ast.Subscript) -> list[Node]:
++    def _unparse_pep_604_annotation(node: ast.Subscript, short_literal_types: bool = False) -> list[Node]:
+         subscript = node.slice
+         if isinstance(subscript, ast.Index):
+             # py38 only
+@@ -219,24 +235,26 @@
+ 
+         flattened: list[Node] = []
+         if isinstance(subscript, ast.Tuple):
+-            flattened.extend(unparse(subscript.elts[0]))
++            flattened.extend(unparse(subscript.elts[0], short_literal_types))
+             for elt in subscript.elts[1:]:
+-                flattened.extend(unparse(ast.BitOr()))
+-                flattened.extend(unparse(elt))
++                flattened.extend(unparse(ast.BitOr(), short_literal_types))
++                flattened.extend(unparse(elt, short_literal_types))
+         else:
+             # e.g. a Union[] inside an Optional[]
+-            flattened.extend(unparse(subscript))
++            flattened.extend(unparse(subscript, short_literal_types))
+ 
+         if getattr(node.value, 'id', '') == 'Optional':
+-            flattened.extend(unparse(ast.BitOr()))
++            flattened.extend(unparse(ast.BitOr(), short_literal_types))
+             flattened.append(nodes.Text('None'))
+ 
+         return flattened
+ 
++    short_literal_types = (env and env.config.python_display_short_literal_types)
++
+     try:
+         tree = ast.parse(annotation, type_comments=True)
+         result: list[Node] = []
+-        for node in unparse(tree):
++        for node in unparse(tree, short_literal_types):
+             if isinstance(node, nodes.literal):
+                 result.append(node[0])
+             elif isinstance(node, nodes.Text) and node.strip():
+@@ -1511,6 +1529,7 @@
+ 
+     app.add_domain(PythonDomain)
+     app.add_config_value('python_use_unqualified_type_names', False, 'env')
++    app.add_config_value('python_display_short_literal_types', False, 'env')
+     app.connect('object-description-transform', filter_meta_fields)
+     app.connect('missing-reference', builtin_resolver, priority=900)
+ 

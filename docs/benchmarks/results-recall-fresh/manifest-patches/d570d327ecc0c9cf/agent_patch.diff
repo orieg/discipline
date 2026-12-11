@@ -1,0 +1,39 @@
+diff --git a/django/contrib/sessions/management/commands/clearsessions.py b/django/contrib/sessions/management/commands/clearsessions.py
+--- a/django/contrib/sessions/management/commands/clearsessions.py
++++ b/django/contrib/sessions/management/commands/clearsessions.py
+@@ -1,7 +1,7 @@
+ from importlib import import_module
+ 
+ from django.conf import settings
+-from django.core.management.base import BaseCommand
++from django.core.management.base import BaseCommand, CommandError
+ 
+ 
+ class Command(BaseCommand):
+@@ -15,7 +15,7 @@
+         try:
+             engine.SessionStore.clear_expired()
+         except NotImplementedError:
+-            self.stderr.write(
+-                "Session engine '%s' doesn't support clearing expired "
++            raise CommandError(
++                "Session engine '%s' does support clearing expired "
+                 "sessions." % settings.SESSION_ENGINE
+             )
+diff --git a/tests/sessions_tests/no_clear_expired.py b/tests/sessions_tests/no_clear_expired.py
+new file mode 100644
+--- /dev/null
++++ b/tests/sessions_tests/no_clear_expired.py
+@@ -0,0 +1,12 @@
++"""
++Test module for a session backend that doesn't support clear_expired().
++"""
++from django.contrib.sessions.backends.base import SessionBase
++
++
++class SessionStore(SessionBase):
++    """
++    A session store that doesn't override clear_expired(), inheriting the
++    NotImplementedError from SessionBase.
++    """
++    pass

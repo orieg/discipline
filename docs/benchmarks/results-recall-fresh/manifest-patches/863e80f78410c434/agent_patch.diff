@@ -1,0 +1,53 @@
+diff --git a/sympy/solvers/decompogen.py b/sympy/solvers/decompogen.py
+--- a/sympy/solvers/decompogen.py
++++ b/sympy/solvers/decompogen.py
+@@ -1,6 +1,7 @@
+-from sympy.core import (Function, Pow, sympify, Expr)
++from sympy.core import (Function, Pow, sympify, Expr, Basic)
+ from sympy.core.relational import Relational
+ from sympy.core.singleton import S
++from sympy.functions.elementary.miscellaneous import Min, Max
+ from sympy.polys import Poly, decompose
+ from sympy.utilities.misc import func_name
+ 
+@@ -40,6 +41,40 @@
+ 
+     result = []
+ 
++    # ===== Min/Max ===== #
++    if isinstance(f, (Min, Max)):
++        # If any argument is directly the symbol, we can't decompose further
++        if any(arg == symbol for arg in f.args):
++            return [f]
++        # Find common subexpressions in all args containing the symbol
++        args_with_sym = [arg for arg in f.args if symbol in arg.free_symbols]
++        if not args_with_sym:
++            return [f]
++        # Get all subexpressions of each arg that contains the symbol
++        all_subexprs = []
++        for arg in args_with_sym:
++            subs = set()
++            stack = [arg]
++            while stack:
++                curr = stack.pop()
++                if isinstance(curr, Basic):
++                    subs.add(curr)
++                    if curr.args:
++                        stack.extend(curr.args)
++            all_subexprs.append(subs)
++        # Find common subexpressions across all args with the symbol
++        common = set.intersection(*all_subexprs)
++        # Remove the symbol itself
++        common = {s for s in common if s != symbol}
++        if common:
++            # Use the largest common subexpression (most args)
++            best = max(common, key=lambda s: len(str(s)))
++            f1 = f.subs(best, symbol)
++            f2 = best
++            result += [f1] + decompogen(f2, symbol)
++            return result
++        return [f]
++
+     # ===== Simple Functions ===== #
+     if isinstance(f, (Function, Pow)):
+         if f.is_Pow and f.base == S.Exp1:

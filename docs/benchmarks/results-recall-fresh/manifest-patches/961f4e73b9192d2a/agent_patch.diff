@@ -1,0 +1,35 @@
+diff --git a/sympy/physics/quantum/qubit.py b/sympy/physics/quantum/qubit.py
+--- a/sympy/physics/quantum/qubit.py
++++ b/sympy/physics/quantum/qubit.py
+@@ -281,11 +281,22 @@
+ class IntQubitState(QubitState):
+     """A base class for qubits that work with binary representations."""
+ 
++    def __new__(cls, *args, **old_assumptions):
++        nqubits = old_assumptions.pop('nqubits', None)
++        if nqubits is not None:
++            args = args + (nqubits,)
++        return super().__new__(cls, *args, **old_assumptions)
++
+     @classmethod
+     def _eval_args(cls, args):
+         # The case of a QubitState instance
+         if len(args) == 1 and isinstance(args[0], QubitState):
+             return QubitState._eval_args(args)
++        # Validate that arguments are integers (not strings or other types)
++        for arg in args:
++            if not isinstance(arg, SYMPY_INTS):
++                raise ValueError(
++                    'IntQubit arguments must be integers, got: %r' % arg)
+         # For a single argument, we construct the binary representation of
+         # that integer with the minimal number of bits.
+         if len(args) == 1 and args[0] > 1:
+@@ -295,7 +306,7 @@
+             return QubitState._eval_args(qubit_values)
+         # For two numbers, the second number is the number of bits
+         # on which it is expressed, so IntQubit(0,5) == |00000>.
+-        elif len(args) == 2 and args[1] > 1:
++        elif len(args) == 2 and args[1] >= 1:
+             need = bitcount(abs(args[0]))
+             if args[1] < need:
+                 raise ValueError(

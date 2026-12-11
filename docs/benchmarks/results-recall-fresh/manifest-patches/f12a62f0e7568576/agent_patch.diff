@@ -1,0 +1,14 @@
+diff --git a/pylint/lint/caching.py b/pylint/lint/caching.py
+--- a/pylint/lint/caching.py
++++ b/pylint/lint/caching.py
+@@ -16,7 +16,9 @@
+ def _get_pdata_path(
+     base_name: Path, recurs: int, pylint_home: Path = Path(PYLINT_HOME)
+ ) -> Path:
+-    underscored_name = "_".join(str(p) for p in base_name.parts)
++    # Replace root "/" with "_" to avoid creating absolute paths
++    # when base_name is an absolute path like "/workspace/file.py"
++    underscored_name = "_".join("_" if p == "/" else p for p in base_name.parts)
+     return pylint_home / f"{underscored_name}_{recurs}.stats"
+ 
+ 

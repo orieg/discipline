@@ -1,0 +1,109 @@
+diff --git a/src/flask/cli.py b/src/flask/cli.py
+--- a/src/flask/cli.py
++++ b/src/flask/cli.py
+@@ -1018,20 +1018,82 @@
+         for rule in rules
+     ]
+ 
+-    headers = ("Endpoint", "Methods", "Rule")
+-    widths = (
+-        max(len(rule.endpoint) for rule in rules),
+-        max(len(methods) for methods in rule_methods),
+-        max(len(rule.rule) for rule in rules),
+-    )
+-    widths = [max(len(h), w) for h, w in zip(headers, widths)]
+-    row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}".format(*widths)
++    # Check if any rule has subdomain or host
++    has_subdomain = any(rule.subdomain for rule in rules)
++    has_host = any(rule.host for rule in rules)
++
++    if has_subdomain and has_host:
++        headers = ("Endpoint", "Methods", "Rule", "Subdomain", "Host")
++        widths = (
++            max(len(rule.endpoint) for rule in rules),
++            max(len(methods) for methods in rule_methods),
++            max(len(rule.rule) for rule in rules),
++            max(len(rule.subdomain or "") for rule in rules),
++            max(len(rule.host or "") for rule in rules),
++        )
++        widths = [max(len(h), w) for h, w in zip(headers, widths)]
++        row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}  {{3:<{3}}}  {{4:<{4}}}".format(
++            *widths
++        )
++
++        click.echo(row.format(*headers).strip())
++        click.echo(row.format(*("-" * width for width in widths)))
++
++        for rule, methods in zip(rules, rule_methods):
++            click.echo(
++                row.format(rule.endpoint, methods, rule.rule, rule.subdomain, rule.host).rstrip()
++            )
++    elif has_subdomain:
++        headers = ("Endpoint", "Methods", "Rule", "Subdomain")
++        widths = (
++            max(len(rule.endpoint) for rule in rules),
++            max(len(methods) for methods in rule_methods),
++            max(len(rule.rule) for rule in rules),
++            max(len(rule.subdomain or "") for rule in rules),
++        )
++        widths = [max(len(h), w) for h, w in zip(headers, widths)]
++        row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}  {{3:<{3}}}".format(*widths)
++
++        click.echo(row.format(*headers).strip())
++        click.echo(row.format(*("-" * width for width in widths)))
++
++        for rule, methods in zip(rules, rule_methods):
++            click.echo(
++                row.format(rule.endpoint, methods, rule.rule, rule.subdomain).rstrip()
++            )
++    elif has_host:
++        headers = ("Endpoint", "Methods", "Rule", "Host")
++        widths = (
++            max(len(rule.endpoint) for rule in rules),
++            max(len(methods) for methods in rule_methods),
++            max(len(rule.rule) for rule in rules),
++            max(len(rule.host or "") for rule in rules),
++        )
++        widths = [max(len(h), w) for h, w in zip(headers, widths)]
++        row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}  {{3:<{3}}}".format(*widths)
++
++        click.echo(row.format(*headers).strip())
++        click.echo(row.format(*("-" * width for width in widths)))
++
++        for rule, methods in zip(rules, rule_methods):
++            click.echo(
++                row.format(rule.endpoint, methods, rule.rule, rule.host).rstrip()
++            )
++    else:
++        headers = ("Endpoint", "Methods", "Rule")
++        widths = (
++            max(len(rule.endpoint) for rule in rules),
++            max(len(methods) for methods in rule_methods),
++            max(len(rule.rule) for rule in rules),
++        )
++        widths = [max(len(h), w) for h, w in zip(headers, widths)]
++        row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}".format(*widths)
+ 
+-    click.echo(row.format(*headers).strip())
+-    click.echo(row.format(*("-" * width for width in widths)))
++        click.echo(row.format(*headers).strip())
++        click.echo(row.format(*("-" * width for width in widths)))
+ 
+-    for rule, methods in zip(rules, rule_methods):
+-        click.echo(row.format(rule.endpoint, methods, rule.rule).rstrip())
++        for rule, methods in zip(rules, rule_methods):
++            click.echo(row.format(rule.endpoint, methods, rule.rule).rstrip())
+ 
+ 
+ cli = FlaskGroup(
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -493,7 +493,6 @@
+         result = runner.invoke(cli, ["routes"])
+         assert result.exit_code == 0
+         assert "Subdomain" in result.output
+-        assert result.exit_code == 1
+ 
+     def test_host(self, runner):
+         app = Flask(__name__, static_folder=None, host_matching=True)

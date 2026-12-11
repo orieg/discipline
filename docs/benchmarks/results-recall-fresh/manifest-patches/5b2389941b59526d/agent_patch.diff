@@ -1,0 +1,52 @@
+diff --git a/sklearn/metrics/scorer.py b/sklearn/metrics/scorer.py
+--- a/sklearn/metrics/scorer.py
++++ b/sklearn/metrics/scorer.py
+@@ -18,6 +18,7 @@
+ #          Arnaud Joly <arnaud.v.joly@gmail.com>
+ # License: Simplified BSD
+ 
++import warnings
+ from collections.abc import Iterable
+ from functools import partial
+ from collections import Counter
+@@ -642,9 +643,16 @@
+ # Score function for probabilistic classification
+ neg_log_loss_scorer = make_scorer(log_loss, greater_is_better=False,
+                                   needs_proba=True)
+-brier_score_loss_scorer = make_scorer(brier_score_loss,
+-                                      greater_is_better=False,
+-                                      needs_proba=True)
++neg_brier_score_scorer = make_scorer(brier_score_loss, greater_is_better=False,
++                                     needs_proba=True)
++
++
++def _deprecate_brier_score_scorer(estimator, X, y_true, sample_weight=None):
++    """Wrapper for deprecated brier_score_loss scorer."""
++    warnings.warn("'brier_score_loss' is deprecated and will be removed "
++                  "in version 0.23. Use 'neg_brier_score' instead.",
++                  DeprecationWarning)
++    return neg_brier_score_scorer(estimator, X, y_true, sample_weight)
+ 
+ 
+ # Clustering scores
+@@ -676,7 +684,8 @@
+                balanced_accuracy=balanced_accuracy_scorer,
+                average_precision=average_precision_scorer,
+                neg_log_loss=neg_log_loss_scorer,
+-               brier_score_loss=brier_score_loss_scorer,
++               neg_brier_score=neg_brier_score_scorer,
++               brier_score_loss=_deprecate_brier_score_scorer,
+                # Cluster metrics that use supervised evaluation
+                adjusted_rand_score=adjusted_rand_scorer,
+                homogeneity_score=homogeneity_scorer,
+diff --git a/sklearn/metrics/tests/test_score_objects.py b/sklearn/metrics/tests/test_score_objects.py
+--- a/sklearn/metrics/tests/test_score_objects.py
++++ b/sklearn/metrics/tests/test_score_objects.py
+@@ -55,6 +55,7 @@
+                'precision_weighted', 'precision_macro', 'precision_micro',
+                'recall', 'recall_weighted', 'recall_macro', 'recall_micro',
+                'neg_log_loss', 'log_loss', 'neg_brier_score',
++               'brier_score_loss',
+                'jaccard', 'jaccard_weighted', 'jaccard_macro',
+                'jaccard_micro', 'roc_auc_ovr', 'roc_auc_ovo',
+                'roc_auc_ovr_weighted', 'roc_auc_ovo_weighted']

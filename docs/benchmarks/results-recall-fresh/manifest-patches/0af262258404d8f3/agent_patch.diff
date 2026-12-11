@@ -1,0 +1,45 @@
+diff --git a/src/_pytest/assertion/rewrite.py b/src/_pytest/assertion/rewrite.py
+--- a/src/_pytest/assertion/rewrite.py
++++ b/src/_pytest/assertion/rewrite.py
+@@ -1076,6 +1076,41 @@
+         # We first check if we have overwritten a variable in the previous assert
+         if isinstance(comp.left, ast.Name) and comp.left.id in self.variables_overwrite:
+             comp.left.id = self.variables_overwrite[comp.left.id]
++        # Handle walrus operator on the left side of a comparison.
++        # If the left side is a NamedExpr (walrus operator) and any comparator
++        # references the target variable, we need to ensure the assignment happens
++        # before the comparators are evaluated.
++        if isinstance(comp.left, namedExpr):
++            walrus_target_id = comp.left.target.id  # type: ignore[attr-defined]
++            # Find all Name nodes in comparators that reference the walrus target
++            walrus_refs = set()
++            for comparator in comp.comparators:
++                for node in ast.walk(comparator):
++                    if (
++                        isinstance(node, ast.Name)
++                        and node.id == walrus_target_id
++                    ):
++                        walrus_refs.add(id(node))
++            if walrus_refs:
++                # Create a temporary variable for the walrus value
++                temp_var = self.variable()
++                # Add an assignment statement that executes the walrus assignment
++                # before the comparators are evaluated
++                self.statements.append(
++                    ast.Assign(
++                        [ast.Name(temp_var, ast.Store())],
++                        comp.left.value,
++                    )
++                )
++                # Replace references to walrus_target in comparators with temp_var
++                for comparator in comp.comparators:
++                    for node in ast.walk(comparator):
++                        if (
++                            isinstance(node, ast.Name)
++                            and node.id == walrus_target_id
++                            and id(node) in walrus_refs
++                        ):
++                            node.id = temp_var
+         left_res, left_expl = self.visit(comp.left)
+         if isinstance(comp.left, (ast.Compare, ast.BoolOp)):
+             left_expl = f"({left_expl})"

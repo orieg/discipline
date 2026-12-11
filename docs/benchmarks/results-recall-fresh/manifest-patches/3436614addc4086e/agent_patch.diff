@@ -1,0 +1,12 @@
+diff --git a/django/utils/http.py b/django/utils/http.py
+--- a/django/utils/http.py
++++ b/django/utils/http.py
+@@ -118,6 +118,8 @@
+             )
+         elif isinstance(value, (str, bytes)):
+             query_val = value
++        elif not doseq:
++            query_val = value
+         else:
+             try:
+                 itr = iter(value)

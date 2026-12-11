@@ -1,0 +1,17 @@
+diff --git a/src/_pytest/nodes.py b/src/_pytest/nodes.py
+--- a/src/_pytest/nodes.py
++++ b/src/_pytest/nodes.py
+@@ -362,8 +362,11 @@
+             truncate_locals = True
+ 
+         try:
+-            os.getcwd()
+-            abspath = False
++            cwd = os.getcwd()
++            if py.path.local(cwd) == self.config.invocation_dir:
++                abspath = False
++            else:
++                abspath = True
+         except OSError:
+             abspath = True
+ 

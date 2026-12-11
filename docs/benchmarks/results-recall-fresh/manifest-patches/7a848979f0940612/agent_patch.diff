@@ -1,0 +1,43 @@
+diff --git a/pylint/checkers/base_checker.py b/pylint/checkers/base_checker.py
+--- a/pylint/checkers/base_checker.py
++++ b/pylint/checkers/base_checker.py
+@@ -11,7 +11,7 @@
+ 
+ from pylint.config import OptionsProviderMixIn
+ from pylint.config.exceptions import MissingArgumentManager
+-from pylint.constants import _MSG_ORDER, WarningScope
++from pylint.constants import MAIN_CHECKER_NAME, _MSG_ORDER, WarningScope
+ from pylint.exceptions import InvalidMessageError
+ from pylint.interfaces import Confidence, IRawChecker, ITokenChecker, implements
+ from pylint.message.message_definition import MessageDefinition
+@@ -59,9 +59,28 @@
+ 
+             self.linter._register_options_provider(self)
+ 
+-    def __gt__(self, other):
++    def __gt__(self, other: Any) -> bool:
+         """Permit to sort a list of Checker by name."""
+-        return f"{self.name}{self.msgs}" > (f"{other.name}{other.msgs}")
++        if not isinstance(other, BaseChecker):
++            return False
++        if self.name == MAIN_CHECKER_NAME:
++            return False
++        if other.name == MAIN_CHECKER_NAME:
++            return True
++        self_is_builtin = type(self).__module__.startswith("pylint.checkers")
++        if self_is_builtin ^ type(other).__module__.startswith("pylint.checkers"):
++            return not self_is_builtin
++        return self.name > other.name
++
++    def __eq__(self, other: Any) -> bool:
++        """Permit to assert Checkers are equal."""
++        if not isinstance(other, BaseChecker):
++            return False
++        return self.name == other.name
++
++    def __hash__(self) -> int:
++        """Make Checker hashable."""
++        return hash(self.name)
+ 
+     def __repr__(self):
+         status = "Checker" if self.enabled else "Disabled checker"

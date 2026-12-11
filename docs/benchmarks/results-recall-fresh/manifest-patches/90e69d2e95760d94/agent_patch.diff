@@ -1,0 +1,30 @@
+diff --git a/sklearn/base.py b/sklearn/base.py
+--- a/sklearn/base.py
++++ b/sklearn/base.py
+@@ -50,8 +50,9 @@
+ 
+     """
+     estimator_type = type(estimator)
+-    # XXX: not handling dictionaries
+-    if estimator_type in (list, tuple, set, frozenset):
++    if estimator_type is dict:
++        return {k: clone(v, safe=safe) for k, v in estimator.items()}
++    elif estimator_type in (list, tuple, set, frozenset):
+         return estimator_type([clone(e, safe=safe) for e in estimator])
+     elif not hasattr(estimator, 'get_params') or isinstance(estimator, type):
+         if not safe:
+diff --git a/sklearn/model_selection/_validation.py b/sklearn/model_selection/_validation.py
+--- a/sklearn/model_selection/_validation.py
++++ b/sklearn/model_selection/_validation.py
+@@ -488,7 +488,10 @@
+ 
+     train_scores = {}
+     if parameters is not None:
+-        estimator.set_params(**parameters)
++        # here we clone the parameters, since sometimes the parameters
++        # themselves might be estimators, e.g. when we search over different
++        # estimators in a pipeline.
++        estimator = estimator.set_params(**clone(parameters, safe=False))
+ 
+     start_time = time.time()
+ 

@@ -1,0 +1,17 @@
+diff --git a/sympy/functions/elementary/hyperbolic.py b/sympy/functions/elementary/hyperbolic.py
+--- a/sympy/functions/elementary/hyperbolic.py
++++ b/sympy/functions/elementary/hyperbolic.py
+@@ -407,6 +407,13 @@
+         if arg.is_imaginary:
+             return True
+ 
++    def _eval_is_real(self):
++        arg = self.args[0]
++        if arg.is_extended_real or arg.is_imaginary:
++            return True
++        if arg.is_extended_real is False and arg.is_imaginary is False:
++            return False
++
+ 
+ class tanh(HyperbolicFunction):
+     r"""

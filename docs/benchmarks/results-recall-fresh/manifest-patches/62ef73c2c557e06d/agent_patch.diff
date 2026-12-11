@@ -1,0 +1,27 @@
+diff --git a/sympy/sets/contains.py b/sympy/sets/contains.py
+--- a/sympy/sets/contains.py
++++ b/sympy/sets/contains.py
+@@ -48,4 +48,7 @@
+             isinstance(i, (Eq, Ne))])
+ 
+     def as_set(self):
+-        return self
++        from sympy.sets.sets import Set
++        if isinstance(self.args[1], Set):
++            return self.args[1]
++        raise NotImplementedError
+diff --git a/sympy/sets/fancysets.py b/sympy/sets/fancysets.py
+--- a/sympy/sets/fancysets.py
++++ b/sympy/sets/fancysets.py
+@@ -766,6 +766,11 @@
+     def _boundary(self):
+         return self
+ 
++    def as_relational(self, x):
++        from sympy.functions.elementary.integers import floor
++        return And(Eq(floor(x), x), self.inf <= x, x < self.stop,
++            Eq((x - self.start) % self.step, 0))
++
+ 
+ if PY3:
+     converter[range] = Range

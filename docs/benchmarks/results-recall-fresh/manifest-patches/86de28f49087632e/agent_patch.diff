@@ -1,0 +1,18 @@
+diff --git a/tests/roots/test-domain-py-xref-warning/conf.py b/tests/roots/test-domain-py-xref-warning/conf.py
+new file mode 100644
+--- /dev/null
++++ b/tests/roots/test-domain-py-xref-warning/conf.py
+@@ -0,0 +1,1 @@
++# Configuration file for the Sphinx documentation builder.
+diff --git a/tests/roots/test-domain-py-xref-warning/index.rst b/tests/roots/test-domain-py-xref-warning/index.rst
+new file mode 100644
+--- /dev/null
++++ b/tests/roots/test-domain-py-xref-warning/index.rst
+@@ -0,0 +1,7 @@
++Test Document
++=============
++
++:ref:`non-existent-label <fig>` :ref:`existing-label <fig>`
++
++.. _existing-label:
++.. figure:: /testbed/tests/roots/test-root/_static/python.png

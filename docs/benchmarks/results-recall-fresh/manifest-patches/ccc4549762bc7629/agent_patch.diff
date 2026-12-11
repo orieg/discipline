@@ -1,0 +1,17 @@
+diff --git a/sympy/simplify/fu.py b/sympy/simplify/fu.py
+--- a/sympy/simplify/fu.py
++++ b/sympy/simplify/fu.py
+@@ -1210,8 +1210,11 @@
+             c[:] = no
+ 
+         if new:
+-            rv = Mul(*(new + other + [
+-                cos(k*a, evaluate=False) for a in args for k in args[a]]))
++            remaining_cosines = []
++            for base, exp in coss.items():
++                if exp > 0:
++                    remaining_cosines.extend([base]*exp)
++            rv = Mul(*(new + other + remaining_cosines))
+ 
+         return rv
+ 

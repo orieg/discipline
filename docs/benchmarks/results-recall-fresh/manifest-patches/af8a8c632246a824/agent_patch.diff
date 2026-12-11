@@ -1,0 +1,54 @@
+diff --git a/sklearn/metrics/classification.py b/sklearn/metrics/classification.py
+--- a/sklearn/metrics/classification.py
++++ b/sklearn/metrics/classification.py
+@@ -1736,19 +1736,38 @@
+ 
+     # compute all applicable averages
+     for average in average_options:
+-        line_heading = average + ' avg'
+-        # compute averages with specified averaging method
+-        avg_p, avg_r, avg_f1, _ = precision_recall_fscore_support(
+-            y_true, y_pred, labels=labels,
+-            average=average, sample_weight=sample_weight)
+-        avg = [avg_p, avg_r, avg_f1, np.sum(s)]
+-
+-        if output_dict:
+-            report_dict[line_heading] = dict(
+-                zip(headers, [i.item() for i in avg]))
++        if y_type == 'multiclass' and average == 'micro':
++            # For multiclass, the micro-average is equal to accuracy
++            # and doesn't make sense to show as precision, recall, f1
++            line_heading = 'accuracy'
++            avg = [accuracy_score(y_true, y_pred,
++                                  sample_weight=sample_weight),
++                   np.sum(s)]
++            if output_dict:
++                report_dict[line_heading] = avg[0]
++            else:
++                # For accuracy, we only show accuracy value and support
++                # The accuracy value is aligned under recall column
++                # Format: [class_name_column] [precision_column_empty] [accuracy_value] [support]
++                # width=13 means first column is 13 chars, then we have 3 numeric columns
++                acc_fmt = u'{:>{width}s}  {:>9.{digits}f} {:>9}\n'
++                report += acc_fmt.format(line_heading,
++                                         avg[0], avg[1],
++                                         width=width, digits=digits)
+         else:
+-            report += row_fmt.format(line_heading, *avg,
+-                                     width=width, digits=digits)
++            line_heading = average + ' avg'
++            # compute averages with specified averaging method
++            avg_p, avg_r, avg_f1, _ = precision_recall_fscore_support(
++                y_true, y_pred, labels=labels,
++                average=average, sample_weight=sample_weight)
++            avg = [avg_p, avg_r, avg_f1, np.sum(s)]
++
++            if output_dict:
++                report_dict[line_heading] = dict(
++                    zip(headers, [i.item() for i in avg]))
++            else:
++                report += row_fmt.format(line_heading, *avg,
++                                         width=width, digits=digits)
+ 
+     if output_dict:
+         return report_dict

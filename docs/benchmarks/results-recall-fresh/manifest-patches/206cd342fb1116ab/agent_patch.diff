@@ -1,0 +1,16 @@
+diff --git a/django/core/management/commands/squashmigrations.py b/django/core/management/commands/squashmigrations.py
+--- a/django/core/management/commands/squashmigrations.py
++++ b/django/core/management/commands/squashmigrations.py
+@@ -182,6 +182,12 @@
+             new_migration = subclass(name, app_label)
+             new_migration.initial = True
+ 
++        # Check if the migration already exists
++        if (app_label, name) in loader.graph.nodes:
++            raise CommandError(
++                "Migration %s already exists. Use a completely different name." % name
++            )
++
+         # Write out the new migration file
+         writer = MigrationWriter(new_migration, include_header)
+         with open(writer.path, "w", encoding='utf-8') as fh:

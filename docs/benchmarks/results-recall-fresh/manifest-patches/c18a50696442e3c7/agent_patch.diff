@@ -1,0 +1,63 @@
+diff --git a/sklearn/cluster/mean_shift_.py b/sklearn/cluster/mean_shift_.py
+--- a/sklearn/cluster/mean_shift_.py
++++ b/sklearn/cluster/mean_shift_.py
+@@ -101,7 +101,7 @@
+         # If converged or at max_iter, adds the cluster
+         if (np.linalg.norm(my_mean - my_old_mean) < stop_thresh or
+                 completed_iterations == max_iter):
+-            return tuple(my_mean), len(points_within)
++            return tuple(my_mean), len(points_within), completed_iterations
+         completed_iterations += 1
+ 
+ 
+@@ -202,9 +202,11 @@
+         delayed(_mean_shift_single_seed)
+         (seed, X, nbrs, max_iter) for seed in seeds)
+     # copy results in a dictionary
++    n_iter = 0
+     for i in range(len(seeds)):
+         if all_res[i] is not None:
+             center_intensity_dict[all_res[i][0]] = all_res[i][1]
++            n_iter = max(n_iter, all_res[i][2])
+ 
+     if not center_intensity_dict:
+         # nothing near seeds
+@@ -243,7 +245,7 @@
+         labels.fill(-1)
+         bool_selector = distances.flatten() <= bandwidth
+         labels[bool_selector] = idxs.flatten()[bool_selector]
+-    return cluster_centers, labels
++    return cluster_centers, labels, n_iter
+ 
+ 
+ def get_bin_seeds(X, bin_size, min_bin_freq=1):
+@@ -395,12 +397,13 @@
+ 
+     """
+     def __init__(self, bandwidth=None, seeds=None, bin_seeding=False,
+-                 min_bin_freq=1, cluster_all=True, n_jobs=None):
++                 min_bin_freq=1, cluster_all=True, max_iter=300, n_jobs=None):
+         self.bandwidth = bandwidth
+         self.seeds = seeds
+         self.bin_seeding = bin_seeding
+         self.cluster_all = cluster_all
+         self.min_bin_freq = min_bin_freq
++        self.max_iter = max_iter
+         self.n_jobs = n_jobs
+ 
+     def fit(self, X, y=None):
+@@ -415,11 +418,12 @@
+ 
+         """
+         X = check_array(X)
+-        self.cluster_centers_, self.labels_ = \
++        self.cluster_centers_, self.labels_, self.n_iter_ = \
+             mean_shift(X, bandwidth=self.bandwidth, seeds=self.seeds,
+                        min_bin_freq=self.min_bin_freq,
+                        bin_seeding=self.bin_seeding,
+-                       cluster_all=self.cluster_all, n_jobs=self.n_jobs)
++                       cluster_all=self.cluster_all,
++                       max_iter=self.max_iter, n_jobs=self.n_jobs)
+         return self
+ 
+     def predict(self, X):

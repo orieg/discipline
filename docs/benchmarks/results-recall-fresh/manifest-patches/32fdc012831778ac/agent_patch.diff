@@ -1,0 +1,141 @@
+diff --git a/src/_pytest/tmpdir.py b/src/_pytest/tmpdir.py
+--- a/src/_pytest/tmpdir.py
++++ b/src/_pytest/tmpdir.py
+@@ -4,7 +4,10 @@
+ import sys
+ import tempfile
+ from pathlib import Path
++from typing import Dict
++from typing import List
+ from typing import Optional
++from typing import Set
+ 
+ import attr
+ 
+@@ -18,6 +21,14 @@
+ from _pytest.fixtures import fixture
+ from _pytest.fixtures import FixtureRequest
+ from _pytest.monkeypatch import MonkeyPatch
++from _pytest.reports import TestReport
++from _pytest.runner import hookimpl
++
++
++# Default retention policy: keep all test directories.
++_RETENTION_POLICY_ALL = "all"
++# Keep only test directories for failed tests.
++_RETENTION_POLICY_FAILED = "failed"
+ 
+ 
+ @final
+@@ -31,12 +42,18 @@
+     _given_basetemp = attr.ib(type=Optional[Path])
+     _trace = attr.ib()
+     _basetemp = attr.ib(type=Optional[Path])
++    _count = attr.ib(type=int)
++    _policy = attr.ib(type=str)
++    _test_ids: Dict[str, Path] = attr.ib(factory=dict, init=False)
++    _test_dids: Set[str] = attr.ib(factory=set, init=False)
+ 
+     def __init__(
+         self,
+         given_basetemp: Optional[Path],
+         trace,
+         basetemp: Optional[Path] = None,
++        count: int = 3,
++        policy: str = _RETENTION_POLICY_ALL,
+         *,
+         _ispytest: bool = False,
+     ) -> None:
+@@ -50,6 +67,8 @@
+             self._given_basetemp = Path(os.path.abspath(str(given_basetemp)))
+         self._trace = trace
+         self._basetemp = basetemp
++        self._count = count
++        self._policy = policy
+ 
+     @classmethod
+     def from_config(
+@@ -66,6 +85,8 @@
+         return cls(
+             given_basetemp=config.option.basetemp,
+             trace=config.trace.get("tmpdir"),
++            count=config.getini("tmp_path_retention_count"),
++            policy=config.getini("tmp_path_retention_policy"),
+             _ispytest=True,
+         )
+ 
+@@ -75,7 +96,9 @@
+             raise ValueError(f"{basename} is not a normalized and relative path")
+         return basename
+ 
+-    def mktemp(self, basename: str, numbered: bool = True) -> Path:
++    def mktemp(
++        self, basename: str, numbered: bool = True, test_id: Optional[str] = None
++    ) -> Path:
+         """Create a new temporary directory managed by the factory.
+ 
+         :param basename:
+@@ -87,6 +110,9 @@
+             means that this function will create directories named ``"foo-0"``,
+             ``"foo-1"``, ``"foo-2"`` and so on.
+ 
++        :param test_id:
++            Optional test identifier for tracking test directories.
++
+         :returns:
+             The path to the new directory.
+         """
+@@ -97,8 +123,53 @@
+         else:
+             p = make_numbered_dir(root=self.getbasetemp(), prefix=basename, mode=0o700)
+             self._trace("mktemp", p)
++        # Track test directories for cleanup if needed.
++        if test_id is not None:
++            self._test_ids[test_id] = p
+         return p
+ 
++    def finalize_test(self, test_id: str) -> None:
++        """Remove the test's temporary directory if needed.
++
++        Called after a test completes to clean up the test's temporary directory
++        if the retention policy is "failed" and the test passed.
++        """
++        path = self._test_ids.pop(test_id, None)
++        if path is None:
++            return
++
++        if self._policy == _RETENTION_POLICY_FAILED and test_id not in self._test_dids:
++            # Test passed (not in failed set), remove the directory.
++            rm_rf(path)
++            self._trace("rm_rf", path)
++
++    def _finalize_basetemp(self) -> None:
++        """Clean up the base temporary directory if needed.
++
++        Called at the end of the test session to clean up the base directory
++        if the retention policy is "failed" and all tests passed.
++        """
++        if self._basetemp is None:
++            return
++
++        # If any test failed, keep the base directory.
++        if self._test_dids:
++            return
++
++        if self._policy == _RETENTION_POLICY_FAILED:
++            rm_rf(self._basetemp)
++            self._trace("rm_rf", self._basetemp)
++            self._basetemp = None
++
++    def register_test(self, test_id: str, failed: bool = False) -> None:
++        """Register a test as failed or passed.
++
++        :param test_id: The test identifier.
++        :param failed: Whether the test failed.
++        """
++        if failed:
++            self._test_dids.add(test_id)
++
+     def getbasetemp(self) -> Path:
+         """Return the base temporary directory, creating it if needed.
+ 

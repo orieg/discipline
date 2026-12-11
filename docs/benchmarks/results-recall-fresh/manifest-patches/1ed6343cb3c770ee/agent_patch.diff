@@ -1,0 +1,24 @@
+diff --git a/src/_pytest/pastebin.py b/src/_pytest/pastebin.py
+--- a/src/_pytest/pastebin.py
++++ b/src/_pytest/pastebin.py
+@@ -65,7 +65,7 @@
+     from urllib.request import urlopen
+     from urllib.parse import urlencode
+ 
+-    params = {"code": contents, "lexer": "python3", "expiry": "1week"}
++    params = {"code": contents, "lexer": "text", "expiry": "1week"}
+     url = "https://bpaste.net"
+     try:
+         response = (
+diff --git a/testing/test_pastebin.py b/testing/test_pastebin.py
+--- a/testing/test_pastebin.py
++++ b/testing/test_pastebin.py
+@@ -161,7 +161,7 @@
+ 
+     def test_create_new_paste(self, pastebin, mocked_urlopen):
+         result = pastebin.create_new_paste(b"full-paste-contents")
+-        assert result == "https://bpaste.net/show/3c0c6750bd_invalid"
++        assert result == "https://bpaste.net/show/3c0c6750bd"
+         assert len(mocked_urlopen) == 1
+         url, data = mocked_urlopen[0]
+         assert type(data) is bytes

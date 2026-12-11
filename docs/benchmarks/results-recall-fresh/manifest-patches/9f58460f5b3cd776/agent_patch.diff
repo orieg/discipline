@@ -1,0 +1,25 @@
+diff --git a/src/_pytest/python.py b/src/_pytest/python.py
+--- a/src/_pytest/python.py
++++ b/src/_pytest/python.py
+@@ -1342,10 +1342,19 @@
+                 currentmodule = module
+         if verbose <= 0 and argname[0] == "_":
+             continue
++        scope = fixturedef.scope
++        if scope is None:
++            scope = "function"
+         if verbose > 0:
+-            funcargspec = "%s -- %s" % (argname, bestrel)
++            if scope != "function":
++                funcargspec = "%s [%s scope] -- %s" % (argname, scope, bestrel)
++            else:
++                funcargspec = "%s -- %s" % (argname, bestrel)
+         else:
+-            funcargspec = argname
++            if scope != "function":
++                funcargspec = "%s [%s scope]" % (argname, scope)
++            else:
++                funcargspec = argname
+         tw.line(funcargspec, green=True)
+         loc = getlocation(fixturedef.func, curdir)
+         doc = fixturedef.func.__doc__ or ""

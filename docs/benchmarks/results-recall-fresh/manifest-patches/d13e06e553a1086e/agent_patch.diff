@@ -1,0 +1,293 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -898,12 +898,15 @@
+         return getattr(obj, self.attname)
+ 
+ 
+-class AutoField(Field):
++class AutoFieldMixin:
++    """
++    Mixin for AutoField and BigAutoField which adds auto field specific behavior.
++    """
+     description = _("Integer")
+ 
+     empty_strings_allowed = False
+     default_error_messages = {
+-        'invalid': _('“%(value)s” value must be an integer.'),
++        'invalid': _('"%(value)s" value must be an integer.'),
+     }
+ 
+     def __init__(self, *args, **kwargs):
+@@ -952,9 +955,6 @@
+     def rel_db_type(self, connection):
+         return IntegerField().db_type(connection=connection)
+ 
+-    def validate(self, value, model_instance):
+-        pass
+-
+     def get_db_prep_value(self, value, connection, prepared=False):
+         if not prepared:
+             value = self.get_prep_value(value)
+@@ -982,7 +982,120 @@
+         return None
+ 
+ 
+-class BigAutoField(AutoField):
++class IntegerField(Field):
++    empty_strings_allowed = False
++    default_error_messages = {
++        'invalid': _('"%(value)s" value must be an integer.'),
++    }
++    description = _("Integer")
++
++    def check(self, **kwargs):
++        return [
++            *super().check(**kwargs),
++            *self._check_max_length_warning(),
++        ]
++
++    def _check_max_length_warning(self):
++        if self.max_length is not None:
++            return [
++                checks.Warning(
++                    "'max_length' is ignored when used with %s." % self.__class__.__name__,
++                    hint="Remove 'max_length' from field",
++                    obj=self,
++                    id='fields.W122',
++                )
++            ]
++        return []
++
++    @cached_property
++    def validators(self):
++        # These validators can't be added at field initialization time since
++        # they're based on values retrieved from `connection`.
++        validators_ = super().validators
++        internal_type = self.get_internal_type()
++        min_value, max_value = connection.ops.integer_field_range(internal_type)
++        if min_value is not None and not any(
++            (
++                isinstance(validator, validators.MinValueValidator) and (
++                    validator.limit_value()
++                    if callable(validator.limit_value)
++                    else validator.limit_value
++                ) >= min_value
++            ) for validator in validators_
++        ):
++            validators_.append(validators.MinValueValidator(min_value))
++        if max_value is not None and not any(
++            (
++                isinstance(validator, validators.MaxValueValidator) and (
++                    validator.limit_value()
++                    if callable(validator.limit_value)
++                    else validator.limit_value
++                ) <= max_value
++            ) for validator in validators_
++        ):
++            validators_.append(validators.MaxValueValidator(max_value))
++        return validators_
++
++    def get_prep_value(self, value):
++        value = super().get_prep_value(value)
++        if value is None:
++            return None
++        try:
++            return int(value)
++        except (TypeError, ValueError) as e:
++            raise e.__class__(
++                "Field '%s' expected a number but got %r." % (self.name, value),
++            ) from e
++
++    def get_internal_type(self):
++        return "IntegerField"
++
++    def to_python(self, value):
++        if value is None:
++            return value
++        try:
++            return int(value)
++        except (TypeError, ValueError):
++            raise exceptions.ValidationError(
++                self.error_messages['invalid'],
++                code='invalid',
++                params={'value': value},
++            )
++
++    def formfield(self, **kwargs):
++        return super().formfield(**{
++            'form_class': forms.IntegerField,
++            **kwargs,
++        })
++
++
++class BigIntegerField(IntegerField):
++    description = _("Big (8 byte) integer")
++    MAX_BIGINT = 9223372036854775807
++
++    def get_internal_type(self):
++        return "BigIntegerField"
++
++    def formfield(self, **kwargs):
++        return super().formfield(**{
++            'min_value': -BigIntegerField.MAX_BIGINT - 1,
++            'max_value': BigIntegerField.MAX_BIGINT,
++            **kwargs,
++        })
++
++
++class SmallIntegerField(IntegerField):
++    description = _("Small integer")
++
++    def get_internal_type(self):
++        return "SmallIntegerField"
++
++
++class AutoField(AutoFieldMixin, IntegerField):
++    pass
++
++
++class BigAutoField(AutoFieldMixin, BigIntegerField):
+     description = _("Big (8 byte) integer")
+ 
+     def get_internal_type(self):
+@@ -992,7 +1105,7 @@
+         return BigIntegerField().db_type(connection=connection)
+ 
+ 
+-class SmallAutoField(AutoField):
++class SmallAutoField(AutoFieldMixin, SmallIntegerField):
+     description = _('Small integer')
+ 
+     def get_internal_type(self):
+@@ -1001,7 +1114,6 @@
+     def rel_db_type(self, connection):
+         return SmallIntegerField().db_type(connection=connection)
+ 
+-
+ class BooleanField(Field):
+     empty_strings_allowed = False
+     default_error_messages = {
+@@ -1781,108 +1893,6 @@
+         })
+ 
+ 
+-class IntegerField(Field):
+-    empty_strings_allowed = False
+-    default_error_messages = {
+-        'invalid': _('“%(value)s” value must be an integer.'),
+-    }
+-    description = _("Integer")
+-
+-    def check(self, **kwargs):
+-        return [
+-            *super().check(**kwargs),
+-            *self._check_max_length_warning(),
+-        ]
+-
+-    def _check_max_length_warning(self):
+-        if self.max_length is not None:
+-            return [
+-                checks.Warning(
+-                    "'max_length' is ignored when used with %s." % self.__class__.__name__,
+-                    hint="Remove 'max_length' from field",
+-                    obj=self,
+-                    id='fields.W122',
+-                )
+-            ]
+-        return []
+-
+-    @cached_property
+-    def validators(self):
+-        # These validators can't be added at field initialization time since
+-        # they're based on values retrieved from `connection`.
+-        validators_ = super().validators
+-        internal_type = self.get_internal_type()
+-        min_value, max_value = connection.ops.integer_field_range(internal_type)
+-        if min_value is not None and not any(
+-            (
+-                isinstance(validator, validators.MinValueValidator) and (
+-                    validator.limit_value()
+-                    if callable(validator.limit_value)
+-                    else validator.limit_value
+-                ) >= min_value
+-            ) for validator in validators_
+-        ):
+-            validators_.append(validators.MinValueValidator(min_value))
+-        if max_value is not None and not any(
+-            (
+-                isinstance(validator, validators.MaxValueValidator) and (
+-                    validator.limit_value()
+-                    if callable(validator.limit_value)
+-                    else validator.limit_value
+-                ) <= max_value
+-            ) for validator in validators_
+-        ):
+-            validators_.append(validators.MaxValueValidator(max_value))
+-        return validators_
+-
+-    def get_prep_value(self, value):
+-        value = super().get_prep_value(value)
+-        if value is None:
+-            return None
+-        try:
+-            return int(value)
+-        except (TypeError, ValueError) as e:
+-            raise e.__class__(
+-                "Field '%s' expected a number but got %r." % (self.name, value),
+-            ) from e
+-
+-    def get_internal_type(self):
+-        return "IntegerField"
+-
+-    def to_python(self, value):
+-        if value is None:
+-            return value
+-        try:
+-            return int(value)
+-        except (TypeError, ValueError):
+-            raise exceptions.ValidationError(
+-                self.error_messages['invalid'],
+-                code='invalid',
+-                params={'value': value},
+-            )
+-
+-    def formfield(self, **kwargs):
+-        return super().formfield(**{
+-            'form_class': forms.IntegerField,
+-            **kwargs,
+-        })
+-
+-
+-class BigIntegerField(IntegerField):
+-    description = _("Big (8 byte) integer")
+-    MAX_BIGINT = 9223372036854775807
+-
+-    def get_internal_type(self):
+-        return "BigIntegerField"
+-
+-    def formfield(self, **kwargs):
+-        return super().formfield(**{
+-            'min_value': -BigIntegerField.MAX_BIGINT - 1,
+-            'max_value': BigIntegerField.MAX_BIGINT,
+-            **kwargs,
+-        })
+-
+-
+ class IPAddressField(Field):
+     empty_strings_allowed = False
+     description = _("IPv4 address")
+@@ -2092,13 +2102,6 @@
+         })
+ 
+ 
+-class SmallIntegerField(IntegerField):
+-    description = _("Small integer")
+-
+-    def get_internal_type(self):
+-        return "SmallIntegerField"
+-
+-
+ class TextField(Field):
+     description = _("Text")
+ 

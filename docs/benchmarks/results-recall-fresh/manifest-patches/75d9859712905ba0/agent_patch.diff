@@ -1,0 +1,13 @@
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -108,6 +108,9 @@
+     """Convert python class to a reST reference."""
+     from sphinx.util import inspect  # lazy loading
+ 
++    if isinstance(cls, str):
++        return cls
++
+     try:
+         if cls is None or cls is NoneType:
+             return ':py:obj:`None`'

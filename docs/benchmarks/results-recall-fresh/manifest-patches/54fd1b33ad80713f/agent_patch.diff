@@ -1,0 +1,21 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -326,6 +326,8 @@
+ 
+     def __and__(self, other):
+         self._merge_sanity_check(other)
++        if self.query.combinator or other.query.combinator:
++            raise TypeError('Cannot use & operator with combined queryset.')
+         if isinstance(other, EmptyQuerySet):
+             return other
+         if isinstance(self, EmptyQuerySet):
+@@ -337,6 +339,8 @@
+ 
+     def __or__(self, other):
+         self._merge_sanity_check(other)
++        if self.query.combinator or other.query.combinator:
++            raise TypeError('Cannot use | operator with combined queryset.')
+         if isinstance(self, EmptyQuerySet):
+             return other
+         if isinstance(other, EmptyQuerySet):

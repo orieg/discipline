@@ -1,0 +1,41 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -695,6 +695,37 @@
+     def __repr__(self):
+         return "{}({})".format(self.__class__.__name__, self.value)
+ 
++    def _resolve_output_field(self):
++        """
++        Return the output_field based on the value type.
++        """
++        if isinstance(self.value, bool):
++            return fields.BooleanField()
++        if isinstance(self.value, int):
++            return fields.IntegerField()
++        if isinstance(self.value, float):
++            return fields.FloatField()
++        if isinstance(self.value, str):
++            return fields.CharField()
++        if isinstance(self.value, bytes):
++            return fields.BinaryField()
++        if isinstance(self.value, datetime.datetime):
++            return fields.DateTimeField()
++        if isinstance(self.value, datetime.date):
++            return fields.DateField()
++        if isinstance(self.value, datetime.time):
++            return fields.TimeField()
++        if isinstance(self.value, datetime.timedelta):
++            return fields.DurationField()
++        if isinstance(self.value, Decimal):
++            return fields.DecimalField()
++        if hasattr(self.value, 'hex'):
++            # UUID
++            import uuid
++            if isinstance(self.value, uuid.UUID):
++                return fields.UUIDField()
++        return None
++
+     def as_sql(self, compiler, connection):
+         connection.ops.check_expression_support(self)
+         val = self.value

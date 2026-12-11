@@ -1,0 +1,45 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -721,6 +721,41 @@
+     def get_group_by_cols(self, alias=None):
+         return []
+ 
++    def _resolve_output_field(self):
++        if isinstance(self.value, str):
++            return fields.CharField()
++        elif isinstance(self.value, bool):
++            return fields.BooleanField()
++        elif isinstance(self.value, int):
++            return fields.IntegerField()
++        elif isinstance(self.value, float):
++            return fields.FloatField()
++        elif isinstance(self.value, bytes):
++            return fields.BinaryField()
++        elif isinstance(self.value, datetime.datetime):
++            return fields.DateTimeField()
++        elif isinstance(self.value, datetime.date):
++            return fields.DateField()
++        elif isinstance(self.value, datetime.time):
++            return fields.TimeField()
++        elif isinstance(self.value, datetime.timedelta):
++            return fields.DurationField()
++        elif isinstance(self.value, Decimal):
++            return fields.DecimalField()
++        elif isinstance(self.value, list):
++            return fields.JSONField()
++        elif isinstance(self.value, dict):
++            return fields.JSONField()
++        elif self.value is None:
++            return fields.TextField()
++        try:
++            import uuid
++            if isinstance(self.value, uuid.UUID):
++                return fields.UUIDField()
++        except ImportError:
++            pass
++        raise FieldError('Cannot resolve expression type, unknown output_field')
++
+ 
+ class RawSQL(Expression):
+     def __init__(self, sql, params, output_field=None):

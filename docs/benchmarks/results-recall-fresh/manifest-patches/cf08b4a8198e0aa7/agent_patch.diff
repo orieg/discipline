@@ -1,0 +1,44 @@
+diff --git a/lib/matplotlib/contour.py b/lib/matplotlib/contour.py
+--- a/lib/matplotlib/contour.py
++++ b/lib/matplotlib/contour.py
+@@ -674,7 +674,7 @@
+                  hatches=(None,), alpha=None, origin=None, extent=None,
+                  cmap=None, colors=None, norm=None, vmin=None, vmax=None,
+                  extend='neither', antialiased=None, nchunk=0, locator=None,
+-                 transform=None, negative_linestyles=None,
++                 transform=None, negative_linestyles=None, autolevels=True,
+                  **kwargs):
+         """
+         Draw contour lines or filled regions, depending on
+@@ -766,6 +766,8 @@
+             self.negative_linestyles = \
+                 mpl.rcParams['contour.negative_linestyle']
+ 
++        self.autolevels = autolevels
++
+         kwargs = self._process_args(*args, **kwargs)
+         self._process_levels()
+ 
+@@ -1138,7 +1140,7 @@
+         else:
+             self.levels = np.asarray(levels_arg, np.float64)
+ 
+-        if not self.filled:
++        if not self.filled and self.autolevels:
+             inside = (self.levels > self.zmin) & (self.levels < self.zmax)
+             levels_in = self.levels[inside]
+             if len(levels_in) == 0:
+@@ -1589,6 +1591,13 @@
+     If array-like, draw contour lines at the specified levels.
+     The values must be in increasing order.
+ 
++autolevels : bool, default: True
++    If True and *levels* is specified as an array-like, contour levels
++    are adjusted to fit within the data range. Specifically, if no
++    requested levels fall within the data range, the levels are replaced
++    with the data minimum and a warning is raised. If False, the
++    specified levels are kept as-is.
++
+ Returns
+ -------
+ `~.contour.QuadContourSet`

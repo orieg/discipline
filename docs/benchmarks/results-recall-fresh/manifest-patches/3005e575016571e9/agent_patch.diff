@@ -1,0 +1,134 @@
+diff --git a/sklearn/metrics/_plot/base.py b/sklearn/metrics/_plot/base.py
+new file mode 100644
+--- /dev/null
++++ b/sklearn/metrics/_plot/base.py
+@@ -0,0 +1,40 @@
++"""Base classes for all curve displays."""
++
++from ...utils.multiclass import type_of_target
++
++
++class CurveDisplayMixin:
++    """Mixin class for curve displays (ROC, Precision-Recall, DET, Calibration).
++
++    This mixin provides common functionality for all curve displays, including
++    validation that the target variable is binary.
++    """
++
++    @classmethod
++    def _validate_pos_label_and_target(cls, pos_label, y_true):
++        """Validate pos_label and check that y_true is binary.
++
++        Parameters
++        ----------
++        pos_label : str, int, or None
++            The class considered as the positive class.
++
++        y_true : array-like of shape (n_samples,)
++            True binary labels.
++
++        Returns
++        -------
++        pos_label : str or int
++            The validated pos_label.
++
++        Raises
++        ------
++        ValueError
++            If y_true is not binary.
++        """
++        y_type = type_of_target(y_true)
++        if y_type != "binary":
++            raise ValueError(
++                f"The target y is not binary. Got {y_type} type of target."
++            )
++        return pos_label
+diff --git a/sklearn/metrics/_plot/det_curve.py b/sklearn/metrics/_plot/det_curve.py
+--- a/sklearn/metrics/_plot/det_curve.py
++++ b/sklearn/metrics/_plot/det_curve.py
+@@ -5,9 +5,10 @@
+ 
+ from ...utils import check_matplotlib_support
+ from ...utils._response import _get_response_values_binary
++from .base import CurveDisplayMixin
+ 
+ 
+-class DetCurveDisplay:
++class DetCurveDisplay(CurveDisplayMixin):
+     """DET curve visualization.
+ 
+     It is recommend to use :func:`~sklearn.metrics.DetCurveDisplay.from_estimator`
+@@ -260,6 +261,9 @@
+         >>> plt.show()
+         """
+         check_matplotlib_support(f"{cls.__name__}.from_predictions")
++
++        pos_label = cls._validate_pos_label_and_target(pos_label, y_true)
++
+         fpr, fnr, _ = det_curve(
+             y_true,
+             y_pred,
+@@ -267,7 +271,6 @@
+             sample_weight=sample_weight,
+         )
+ 
+-        pos_label = _check_pos_label_consistency(pos_label, y_true)
+         name = "Classifier" if name is None else name
+ 
+         viz = DetCurveDisplay(
+diff --git a/sklearn/metrics/_plot/precision_recall_curve.py b/sklearn/metrics/_plot/precision_recall_curve.py
+--- a/sklearn/metrics/_plot/precision_recall_curve.py
++++ b/sklearn/metrics/_plot/precision_recall_curve.py
+@@ -5,9 +5,10 @@
+ 
+ from ...utils import check_matplotlib_support
+ from ...utils._response import _get_response_values_binary
++from .base import CurveDisplayMixin
+ 
+ 
+-class PrecisionRecallDisplay:
++class PrecisionRecallDisplay(CurveDisplayMixin):
+     """Precision Recall visualization.
+ 
+     It is recommend to use
+@@ -385,7 +386,7 @@
+         check_matplotlib_support(f"{cls.__name__}.from_predictions")
+ 
+         check_consistent_length(y_true, y_pred, sample_weight)
+-        pos_label = _check_pos_label_consistency(pos_label, y_true)
++        pos_label = cls._validate_pos_label_and_target(pos_label, y_true)
+ 
+         precision, recall, _ = precision_recall_curve(
+             y_true,
+diff --git a/sklearn/metrics/_plot/roc_curve.py b/sklearn/metrics/_plot/roc_curve.py
+--- a/sklearn/metrics/_plot/roc_curve.py
++++ b/sklearn/metrics/_plot/roc_curve.py
+@@ -4,9 +4,10 @@
+ 
+ from ...utils import check_matplotlib_support
+ from ...utils._response import _get_response_values_binary
++from .base import CurveDisplayMixin
+ 
+ 
+-class RocCurveDisplay:
++class RocCurveDisplay(CurveDisplayMixin):
+     """ROC Curve visualization.
+ 
+     It is recommend to use
+@@ -398,6 +399,8 @@
+         """
+         check_matplotlib_support(f"{cls.__name__}.from_predictions")
+ 
++        pos_label = cls._validate_pos_label_and_target(pos_label, y_true)
++
+         fpr, tpr, _ = roc_curve(
+             y_true,
+             y_pred,
+@@ -408,7 +411,6 @@
+         roc_auc = auc(fpr, tpr)
+ 
+         name = "Classifier" if name is None else name
+-        pos_label = _check_pos_label_consistency(pos_label, y_true)
+ 
+         viz = RocCurveDisplay(
+             fpr=fpr, tpr=tpr, roc_auc=roc_auc, estimator_name=name, pos_label=pos_label

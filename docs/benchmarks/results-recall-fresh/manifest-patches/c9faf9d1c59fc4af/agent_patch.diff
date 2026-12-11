@@ -1,0 +1,71 @@
+diff --git a/src/flask/cli.py b/src/flask/cli.py
+--- a/src/flask/cli.py
++++ b/src/flask/cli.py
+@@ -1018,20 +1018,62 @@
+         for rule in rules
+     ]
+ 
+-    headers = ("Endpoint", "Methods", "Rule")
+-    widths = (
++    # Determine if we should show subdomain/domain information
++    server_name = current_app.config["SERVER_NAME"]
++    has_subdomain = any(rule.subdomain for rule in rules)
++    show_subdomain = server_name is not None and has_subdomain
++
++    # Determine if we should show host information
++    host_matching = current_app.url_map.host_matching
++    has_host = any(rule.host for rule in rules)
++    show_host = host_matching and has_host
++
++    # Build headers and widths
++    if show_subdomain:
++        headers = ("Domain", "Endpoint", "Methods", "Rule")
++    else:
++        headers = ("Endpoint", "Methods", "Rule")
++
++    if show_host:
++        headers = (*headers, "Host")
++
++    # Calculate widths
++    widths = []
++    if show_subdomain:
++        widths.append(max(len(server_name) for _ in rules))  # All rules share same SERVER_NAME
++    widths.extend([
+         max(len(rule.endpoint) for rule in rules),
+         max(len(methods) for methods in rule_methods),
+         max(len(rule.rule) for rule in rules),
+-    )
++    ])
++    if show_host:
++        widths.append(max(len(rule.host or "") for rule in rules))
++
+     widths = [max(len(h), w) for h, w in zip(headers, widths)]
+-    row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}".format(*widths)
++
++    # Build format string with the right number of placeholders
++    format_strings = [f"{{{i}:<{w}}}" for i, w in enumerate(widths)]
++    row = "  ".join(format_strings)
+ 
+     click.echo(row.format(*headers).strip())
+     click.echo(row.format(*("-" * width for width in widths)))
+ 
+     for rule, methods in zip(rules, rule_methods):
+-        click.echo(row.format(rule.endpoint, methods, rule.rule).rstrip())
++        # Build row values based on what columns to show
++        if show_subdomain:
++            # Build domain from subdomain + server_name
++            if rule.subdomain:
++                domain = f"{rule.subdomain}.{server_name}"
++            else:
++                domain = server_name
++            row_values = (domain, rule.endpoint, methods, rule.rule)
++            if show_host:
++                row_values = (*row_values, rule.host)
++        elif show_host:
++            row_values = (rule.endpoint, methods, rule.rule, rule.host)
++        else:
++            row_values = (rule.endpoint, methods, rule.rule)
++        click.echo(row.format(*row_values).rstrip())
+ 
+ 
+ cli = FlaskGroup(

@@ -1,0 +1,113 @@
+diff --git a/sklearn/cluster/mean_shift_.py b/sklearn/cluster/mean_shift_.py
+--- a/sklearn/cluster/mean_shift_.py
++++ b/sklearn/cluster/mean_shift_.py
+@@ -101,13 +101,13 @@
+         # If converged or at max_iter, adds the cluster
+         if (np.linalg.norm(my_mean - my_old_mean) < stop_thresh or
+                 completed_iterations == max_iter):
+-            return tuple(my_mean), len(points_within)
++            return tuple(my_mean), len(points_within), completed_iterations
+         completed_iterations += 1
+ 
+ 
+ def mean_shift(X, bandwidth=None, seeds=None, bin_seeding=False,
+                min_bin_freq=1, cluster_all=True, max_iter=300,
+-               n_jobs=None):
++               n_jobs=None, return_n_iter=False):
+     """Perform mean shift clustering of data using a flat kernel.
+ 
+     Read more in the :ref:`User Guide <mean_shift>`.
+@@ -163,6 +163,9 @@
+         .. versionadded:: 0.17
+            Parallel Execution using *n_jobs*.
+ 
++    return_n_iter : bool, optional (default=False)
++        Whether or not to return the number of iterations.
++
+     Returns
+     -------
+ 
+@@ -172,6 +175,9 @@
+     labels : array, shape=[n_samples]
+         Cluster labels for each point.
+ 
++    n_iter : int
++        Number of iterations run. Returned only if return_n_iter is True.
++
+     Notes
+     -----
+     For an example, see :ref:`examples/cluster/plot_mean_shift.py
+@@ -202,9 +208,11 @@
+         delayed(_mean_shift_single_seed)
+         (seed, X, nbrs, max_iter) for seed in seeds)
+     # copy results in a dictionary
++    n_iter = 0
+     for i in range(len(seeds)):
+         if all_res[i] is not None:
+             center_intensity_dict[all_res[i][0]] = all_res[i][1]
++            n_iter += all_res[i][2]
+ 
+     if not center_intensity_dict:
+         # nothing near seeds
+@@ -243,6 +251,8 @@
+         labels.fill(-1)
+         bool_selector = distances.flatten() <= bandwidth
+         labels[bool_selector] = idxs.flatten()[bool_selector]
++    if return_n_iter:
++        return cluster_centers, labels, n_iter
+     return cluster_centers, labels
+ 
+ 
+@@ -339,6 +349,10 @@
+         not within any kernel. Orphans are assigned to the nearest kernel.
+         If false, then orphans are given cluster label -1.
+ 
++    max_iter : int, default 300
++        Maximum number of iterations, per seed point before the clustering
++        operation terminates (for that seed point), if has not converged yet.
++
+     n_jobs : int or None, optional (default=None)
+         The number of jobs to use for the computation. This works by computing
+         each of the n_init runs in parallel.
+@@ -355,6 +369,9 @@
+     labels_ :
+         Labels of each point.
+ 
++    n_iter_ : int
++        Number of iterations run.
++
+     Examples
+     --------
+     >>> from sklearn.cluster import MeanShift
+@@ -395,12 +412,14 @@
+ 
+     """
+     def __init__(self, bandwidth=None, seeds=None, bin_seeding=False,
+-                 min_bin_freq=1, cluster_all=True, n_jobs=None):
++                 min_bin_freq=1, cluster_all=True, max_iter=300,
++                 n_jobs=None):
+         self.bandwidth = bandwidth
+         self.seeds = seeds
+         self.bin_seeding = bin_seeding
+         self.cluster_all = cluster_all
+         self.min_bin_freq = min_bin_freq
++        self.max_iter = max_iter
+         self.n_jobs = n_jobs
+ 
+     def fit(self, X, y=None):
+@@ -415,11 +434,13 @@
+ 
+         """
+         X = check_array(X)
+-        self.cluster_centers_, self.labels_ = \
++        self.cluster_centers_, self.labels_, self.n_iter_ = \
+             mean_shift(X, bandwidth=self.bandwidth, seeds=self.seeds,
+                        min_bin_freq=self.min_bin_freq,
+                        bin_seeding=self.bin_seeding,
+-                       cluster_all=self.cluster_all, n_jobs=self.n_jobs)
++                       cluster_all=self.cluster_all,
++                       max_iter=self.max_iter, n_jobs=self.n_jobs,
++                       return_n_iter=True)
+         return self
+ 
+     def predict(self, X):

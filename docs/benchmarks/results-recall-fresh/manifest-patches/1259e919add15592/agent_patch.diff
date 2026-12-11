@@ -1,0 +1,12 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -257,6 +257,8 @@
+             return
+         if exit_dry:
+             sys.exit(1)
++        if options["check_unapplied"] and not plan:
++            return
+         if options["prune"]:
+             return
+ 

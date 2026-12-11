@@ -1,0 +1,89 @@
+diff --git a/django/core/checks/model_checks.py b/django/core/checks/model_checks.py
+--- a/django/core/checks/model_checks.py
++++ b/django/core/checks/model_checks.py
+@@ -10,25 +10,78 @@
+ @register(Tags.models)
+ def check_all_models(app_configs=None, **kwargs):
+     db_table_models = defaultdict(list)
++    # {index_name: set(model_labels)} - only non-abstract models are included
++    index_names = defaultdict(set)
++    # {constraint_name: set(model_labels)} - only non-abstract models are included
++    constraint_names = defaultdict(set)
+     errors = []
+     if app_configs is None:
+         models = apps.get_models()
+     else:
+         models = chain.from_iterable(app_config.get_models() for app_config in app_configs)
+     for model in models:
++        # Check for duplicate db_table values.
+         if model._meta.managed and not model._meta.proxy:
+             db_table_models[model._meta.db_table].append(model._meta.label)
+-        if not inspect.ismethod(model.check):
++        # Check for duplicate index names within the same model.
++        index_name_count = defaultdict(int)
++        for index in model._meta.indexes:
++            if index.name:
++                index_name_count[index.name] += 1
++        for index_name, count in index_name_count.items():
++            if count > 1:
++                errors.append(
++                    Error(
++                        "index name '%s' is not unique for model %s."
++                        % (index_name, model._meta.label),
++                        id='models.E029',
++                    )
++                )
++                break
++        # Check for duplicate constraint names within the same model.
++        constraint_name_count = defaultdict(int)
++        for constraint in model._meta.constraints:
++            if constraint.name:
++                constraint_name_count[constraint.name] += 1
++        for constraint_name, count in constraint_name_count.items():
++            if count > 1:
++                errors.append(
++                    Error(
++                        "constraint name '%s' is not unique for model %s."
++                        % (constraint_name, model._meta.label),
++                        id='models.E031',
++                    )
++                )
++                break
++        # Collect index and constraint names for cross-model checks.
++        # Only include non-abstract models in cross-model checks.
++        if not model._meta.abstract:
++            for index in model._meta.indexes:
++                if index.name:
++                    index_names[index.name].add(model._meta.label)
++            for constraint in model._meta.constraints:
++                if constraint.name:
++                    constraint_names[constraint.name].add(model._meta.label)
++    # Check for duplicate index names across models.
++    for index_name, model_labels in index_names.items():
++        if len(model_labels) > 1:
+             errors.append(
+                 Error(
+-                    "The '%s.check()' class method is currently overridden by %r."
+-                    % (model.__name__, model.check),
+-                    obj=model,
+-                    id='models.E020'
++                    "index name '%s' is not unique amongst models: %s."
++                    % (index_name, ', '.join(sorted(model_labels))),
++                    id='models.E030',
++                )
++            )
++    # Check for duplicate constraint names across models.
++    for constraint_name, model_labels in constraint_names.items():
++        if len(model_labels) > 1:
++            errors.append(
++                Error(
++                    "constraint name '%s' is not unique amongst models: %s."
++                    % (constraint_name, ', '.join(sorted(model_labels))),
++                    id='models.E032',
+                 )
+             )
+-        else:
+-            errors.extend(model.check(**kwargs))
+     for db_table, model_labels in db_table_models.items():
+         if len(model_labels) != 1:
+             errors.append(

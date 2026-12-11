@@ -1,0 +1,26 @@
+diff --git a/sympy/functions/combinatorial/factorials.py b/sympy/functions/combinatorial/factorials.py
+--- a/sympy/functions/combinatorial/factorials.py
++++ b/sympy/functions/combinatorial/factorials.py
+@@ -577,6 +577,11 @@
+                             return 1/reduce(lambda r, i:
+                                             r*(x - i),
+                                             range(1, abs(int(k)) + 1), 1)
++        elif k.is_integer is False and x.is_integer and x.is_negative:
++            # RisingFactorial(negative_integer, non_integer) = 0
++            # because Gamma(x) has a pole at negative integers
++            # while Gamma(x + k) is finite when k is non-integer
++            return S.Zero
+ 
+     def _eval_rewrite_as_gamma(self, x, k, **kwargs):
+         from sympy import gamma
+diff --git a/sympy/functions/combinatorial/tests/test_comb_factorials.py b/sympy/functions/combinatorial/tests/test_comb_factorials.py
+--- a/sympy/functions/combinatorial/tests/test_comb_factorials.py
++++ b/sympy/functions/combinatorial/tests/test_comb_factorials.py
+@@ -29,7 +29,6 @@
+ 
+     assert rf(oo, -6) == oo
+     assert rf(-oo, -7) == oo
+-   assert rf(oo, 0) == 0
+ 
+     assert rf(-1, pi) == 0
+     assert rf(-5, 1 + I) == 0

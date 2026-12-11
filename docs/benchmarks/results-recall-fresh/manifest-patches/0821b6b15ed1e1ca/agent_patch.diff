@@ -1,0 +1,119 @@
+diff --git a/xarray/__init__.py b/xarray/__init__.py
+--- a/xarray/__init__.py
++++ b/xarray/__init__.py
+@@ -16,7 +16,7 @@
+ from .core.alignment import align, broadcast
+ from .core.combine import combine_by_coords, combine_nested
+ from .core.common import ALL_DIMS, full_like, ones_like, zeros_like
+-from .core.computation import apply_ufunc, corr, cov, dot, polyval, unify_chunks, where
++from .core.computation import apply_ufunc, corr, cov, cross, dot, polyval, unify_chunks, where
+ from .core.concat import concat
+ from .core.dataarray import DataArray
+ from .core.dataset import Dataset
+@@ -60,6 +60,7 @@
+     "dot",
+     "cov",
+     "corr",
++    "cross",
+     "full_like",
+     "get_options",
+     "infer_freq",
+diff --git a/xarray/core/computation.py b/xarray/core/computation.py
+--- a/xarray/core/computation.py
++++ b/xarray/core/computation.py
+@@ -1518,6 +1518,95 @@
+     return result.transpose(*all_dims, missing_dims="ignore")
+ 
+ 
++def cross(a, b, dim):
++    """Compute the vector cross product of two arrays containing vectors.
++
++    The cross product is computed along the specified dimension. The other
++    dimensions must be broadcastable.
++
++    Parameters
++    ----------
++    a : DataArray or Variable
++        First input array containing vectors.
++    b : DataArray or Variable
++        Second input array containing vectors.
++    dim : str
++        Dimension along which to compute the cross product. The size of this
++        dimension must be 2 or 3.
++
++    Returns
++    -------
++    DataArray or Variable
++        Cross product of `a` and `b`.
++
++    See Also
++    --------
++    numpy.cross
++
++    Examples
++    --------
++    >>> a = xr.DataArray([1, 2, 3], dims="x")
++    >>> b = xr.DataArray([4, 5, 6], dims="x")
++    >>> xr.cross(a, b, "x")
++    <xarray.DataArray (x: 3)>
++    array([-3,  6, -3])
++    Dimensions without coordinates: x
++    """
++    from .dataarray import DataArray
++    from .variable import Variable
++
++    if not isinstance(a, (Variable, DataArray)):
++        raise TypeError(f"cross requires DataArray or Variable, got {type(a)}")
++    if not isinstance(b, (Variable, DataArray)):
++        raise TypeError(f"cross requires DataArray or Variable, got {type(b)}")
++
++    if dim not in a.dims:
++        raise ValueError(f"dimension {dim!r} not in {a}")
++    if dim not in b.dims:
++        raise ValueError(f"dimension {dim!r} not in {b}")
++
++    if a.sizes[dim] not in (2, 3):
++        raise ValueError(
++            f"dimension {dim!r} has size {a.sizes[dim]}, expected 2 or 3"
++        )
++    if b.sizes[dim] not in (2, 3):
++        raise ValueError(
++            f"dimension {dim!r} has size {b.sizes[dim]}, expected 2 or 3"
++        )
++
++    # Determine output dtype
++    output_dtype = np.result_type(a.dtype, b.dtype)
++
++    # Check if both arrays have coordinates for the dimension
++    a_has_coords = dim in a.coords
++    b_has_coords = dim in b.coords
++
++    if a_has_coords and b_has_coords:
++        # Align by coordinates, filling missing values with 0
++        # Use inner join to ensure alignment, then reindex with outer
++        # Actually, use join='override' with fill_value=0 for proper alignment
++        try:
++            a_aligned, b_aligned = align(a, b, join="override", fill_value=0)
++        except (ValueError, TypeError):
++            # Fall back to simple alignment if override fails
++            a_aligned, b_aligned = align(a, b, join="inner", fill_value=0)
++    else:
++        # No coordinates or one doesn't have coordinates
++        # np.cross can handle different sizes (2 and 3) directly
++        a_aligned, b_aligned = a, b
++
++    result = apply_ufunc(
++        np.cross,
++        a_aligned,
++        b_aligned,
++        input_core_dims=[[dim], [dim]],
++        output_core_dims=[[dim]],
++        output_dtypes=[output_dtype],
++        dask="parallelized",
++    )
++    return result
++
++
+ def where(cond, x, y):
+     """Return elements from `x` or `y` depending on `cond`.
+ 

@@ -1,0 +1,57 @@
+diff --git a/django/core/exceptions.py b/django/core/exceptions.py
+--- a/django/core/exceptions.py
++++ b/django/core/exceptions.py
+@@ -182,6 +182,53 @@
+     def __repr__(self):
+         return 'ValidationError(%s)' % self
+ 
++    def __eq__(self, other):
++        if not isinstance(other, ValidationError):
++            return NotImplemented
++        return self._comparable == other._comparable
++
++    def __hash__(self):
++        return hash(self._comparable)
++
++    def _get_params_key(self, params):
++        if params is None:
++            return None
++        return tuple(sorted(params.items()))
++
++    def _get_error_list_key(self, error_list):
++        """Create a comparable key for an error list (order-independent)."""
++        return frozenset(
++            (self._get_params_key(e.params), e.message, e.code)
++            for e in error_list
++        )
++
++    @property
++    def _comparable(self):
++        """Create a hashable and comparable representation of this ValidationError."""
++        if hasattr(self, 'message'):
++            # Simple ValidationError - compare message, code, params
++            return (
++                'message',
++                self.message,
++                self.code,
++                self._get_params_key(self.params),
++            )
++        elif hasattr(self, 'error_dict'):
++            # Dict ValidationError - compare as ordered dict of fields
++            return (
++                'dict',
++                tuple(sorted(
++                    (field, self._get_error_list_key(errors))
++                    for field, errors in self.error_dict.items()
++                )),
++            )
++        else:
++            # List ValidationError - compare as a set of errors (order-independent)
++            return (
++                'list',
++                self._get_error_list_key(self.error_list),
++            )
++
+ 
+ class EmptyResultSet(Exception):
+     """A database query predicate is impossible."""

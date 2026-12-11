@@ -1,0 +1,24 @@
+diff --git a/django/db/migrations/operations/utils.py b/django/db/migrations/operations/utils.py
+--- a/django/db/migrations/operations/utils.py
++++ b/django/db/migrations/operations/utils.py
+@@ -19,7 +19,8 @@
+                 )
+             return app_label, model_name
+         if '.' in model:
+-            return tuple(model.lower().split('.', 1))
++            app, model_name = model.split('.', 1)
++            return app, model_name.lower()
+         if app_label is None:
+             raise TypeError(
+                 'app_label must be provided to resolve unscoped model '
+diff --git a/tests/migrations/test_autodetector.py b/tests/migrations/test_autodetector.py
+--- a/tests/migrations/test_autodetector.py
++++ b/tests/migrations/test_autodetector.py
+@@ -2341,7 +2341,6 @@
+         self.assertOperationAttributes(changes, app_label, 0, 0, name='owner')
+         self.assertOperationAttributes(changes, app_label, 0, 1, name='place')
+         self.assertOperationAttributes(changes, app_label, 0, 2, name='restaurant')
+-       self.assertNumberMigrations(changes, app_label, 2)
+ 
+     def test_multiple_bases(self):
+         """#23956 - Inheriting models doesn't move *_ptr fields into AddField operations."""

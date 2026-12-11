@@ -1,0 +1,15 @@
+diff --git a/astropy/coordinates/angles.py b/astropy/coordinates/angles.py
+--- a/astropy/coordinates/angles.py
++++ b/astropy/coordinates/angles.py
+@@ -575,6 +575,11 @@
+             angles = self
+         lower = u.degree.to(angles.unit, -90.0)
+         upper = u.degree.to(angles.unit, 90.0)
++        # Convert bounds to the same dtype as the angle values to handle
++        # cases like float32(pi/2) which might be slightly larger than
++        # the float64 value of pi/2 due to rounding (issue #13708)
++        lower = np.float64(lower).astype(angles.value.dtype)
++        upper = np.float64(upper).astype(angles.value.dtype)
+         # This invalid catch block can be removed when the minimum numpy
+         # version is >= 1.19 (NUMPY_LT_1_19)
+         with np.errstate(invalid='ignore'):

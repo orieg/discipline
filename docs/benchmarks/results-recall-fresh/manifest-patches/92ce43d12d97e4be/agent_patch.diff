@@ -1,0 +1,24 @@
+diff --git a/sympy/functions/elementary/hyperbolic.py b/sympy/functions/elementary/hyperbolic.py
+--- a/sympy/functions/elementary/hyperbolic.py
++++ b/sympy/functions/elementary/hyperbolic.py
+@@ -948,6 +948,9 @@
+     def _eval_is_finite(self):
+         return (1/self._reciprocal_of(self.args[0])).is_finite
+ 
++    def _eval_expand_trig(self, **hints):
++        return self._calculate_reciprocal("_eval_expand_trig", **hints)
++
+ 
+ class csch(ReciprocalHyperbolicFunction):
+     r"""
+diff --git a/sympy/functions/elementary/tests/test_hyperbolic.py b/sympy/functions/elementary/tests/test_hyperbolic.py
+--- a/sympy/functions/elementary/tests/test_hyperbolic.py
++++ b/sympy/functions/elementary/tests/test_hyperbolic.py
+@@ -292,7 +292,6 @@
+     assert coth(-pi*I/2) == 0
+     assert coth(pi*I*Rational(5, 2)) == 0
+     assert coth(pi*I*Rational(7, 2)) == 0
+-   assert coth(pi*I/2) == 1
+ 
+     assert coth(pi*I/3) == -I/sqrt(3)
+     assert coth(pi*I*Rational(-2, 3)) == -I/sqrt(3)

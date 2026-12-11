@@ -1,0 +1,118 @@
+diff --git a/lib/matplotlib/figure.py b/lib/matplotlib/figure.py
+--- a/lib/matplotlib/figure.py
++++ b/lib/matplotlib/figure.py
+@@ -1769,9 +1769,56 @@
+             layout = inspect.cleandoc(layout)
+             return [list(ln) for ln in layout.strip('\n').split('\n')]
+ 
++    @staticmethod
++    def _norm_per_subplot_kw(per_subplot_kw):
++        """
++        Normalize `per_subplot_kw` by expanding tuple keys.
++
++        Parameters
++        ----------
++        per_subplot_kw : dict
++            A dictionary mapping subplot labels to kwargs.
++            Keys can be single labels or tuples of labels.
++
++        Returns
++        -------
++        dict
++            A dictionary with expanded keys.
++
++        Raises
++        ------
++        ValueError
++            If a key appears multiple times (once as a single key and once
++            as part of a tuple key).
++        """
++        if per_subplot_kw is None:
++            return {}
++        result = {}
++        for key, value in per_subplot_kw.items():
++            # Strings are treated as tuples of characters for convenience
++            if isinstance(key, str):
++                key = tuple(key)
++            if isinstance(key, tuple):
++                for k in key:
++                    if k in result:
++                        raise ValueError(
++                            f"The key {k!r} appears multiple times in "
++                            f"per_subplot_kw (once directly and once in "
++                            f"the tuple {key!r}).")
++                    result[k] = value
++            else:
++                if key in result:
++                    raise ValueError(
++                        f"The key {key!r} appears multiple times in "
++                        f"per_subplot_kw (once in the tuple {key!r} and "
++                        f"once directly).")
++                result[key] = value
++        return result
++
+     def subplot_mosaic(self, mosaic, *, sharex=False, sharey=False,
+                        width_ratios=None, height_ratios=None,
+-                       empty_sentinel='.', subplot_kw=None, gridspec_kw=None):
++                       empty_sentinel='.', subplot_kw=None,
++                       gridspec_kw=None, per_subplot_kw=None):
+         """
+         Build a layout of Axes based on ASCII art or nested lists.
+ 
+@@ -1852,6 +1899,12 @@
+             For more complex layouts, users should use `.Figure.subfigures`
+             to create the nesting.
+ 
++        per_subplot_kw : dict, optional
++            Dictionary with keys being subplot labels and values being keyword
++            arguments to the `.Figure.add_subplot` call. These override
++            corresponding keys in *subplot_kw*. Keys can also be tuples of
++            subplot labels to apply the same keywords to multiple subplots.
++
+         empty_sentinel : object, optional
+             Entry in the layout to mean "leave this space empty".  Defaults
+             to ``'.'``. Note, if *layout* is a string, it is processed via
+@@ -1868,6 +1921,7 @@
+         """
+         subplot_kw = subplot_kw or {}
+         gridspec_kw = dict(gridspec_kw or {})
++        per_subplot_kw = self._norm_per_subplot_kw(per_subplot_kw)
+         if height_ratios is not None:
+             if 'height_ratios' in gridspec_kw:
+                 raise ValueError("'height_ratios' must not be defined both as "
+@@ -2010,9 +2064,13 @@
+                     if name in output:
+                         raise ValueError(f"There are duplicate keys {name} "
+                                          f"in the layout\n{mosaic!r}")
+-                    ax = self.add_subplot(
+-                        gs[slc], **{'label': str(name), **subplot_kw}
+-                    )
++                    # Merge subplot_kw with per_subplot_kw[name] if present
++                    if name in per_subplot_kw:
++                        add_kw = {'label': str(name), **subplot_kw,
++                                  **per_subplot_kw[name]}
++                    else:
++                        add_kw = {'label': str(name), **subplot_kw}
++                    ax = self.add_subplot(gs[slc], **add_kw)
+                     output[name] = ax
+                 elif method == 'nested':
+                     nested_mosaic = arg
+@@ -2038,6 +2096,18 @@
+ 
+         mosaic = _make_array(mosaic)
+         rows, cols = mosaic.shape
++        # Validate that all keys in per_subplot_kw exist in the mosaic
++        if per_subplot_kw:
++            # Get all unique labels from the mosaic
++            mosaic_labels = {
++                item for row in mosaic for item in row
++                if cbook.is_scalar_or_string(item) and item != empty_sentinel
++            }
++            extra_keys = set(per_subplot_kw) - mosaic_labels
++            if extra_keys:
++                raise ValueError(
++                    f"The keys {extra_keys} are in `per_subplot_kw` but "
++                    "not in the mosaic layout.")
+         gs = self.add_gridspec(rows, cols, **gridspec_kw)
+         ret = _do_layout(gs, mosaic, *_identify_keys_and_nested(mosaic))
+         ax0 = next(iter(ret.values()))

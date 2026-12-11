@@ -1,0 +1,18 @@
+diff --git a/sympy/functions/elementary/complexes.py b/sympy/functions/elementary/complexes.py
+--- a/sympy/functions/elementary/complexes.py
++++ b/sympy/functions/elementary/complexes.py
+@@ -734,6 +734,14 @@
+     def eval(cls, arg):
+         if isinstance(arg, exp_polar):
+             return periodic_argument(arg, oo)
++        # arg is always real, so check for real arguments first
++        if arg.is_extended_real is True:
++            if arg.is_zero:
++                return S.NaN
++            elif arg.is_extended_positive:
++                return arg
++            elif arg.is_extended_negative:
++                return pi
+         if not arg.is_Atom:
+             c, arg_ = factor_terms(arg).as_coeff_Mul()
+             if arg_.is_Mul:

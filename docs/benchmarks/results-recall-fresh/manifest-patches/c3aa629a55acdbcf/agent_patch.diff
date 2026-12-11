@@ -1,0 +1,27 @@
+diff --git a/sklearn/linear_model/omp.py b/sklearn/linear_model/omp.py
+--- a/sklearn/linear_model/omp.py
++++ b/sklearn/linear_model/omp.py
+@@ -189,10 +189,22 @@
+     n_active : int
+         Number of active features at convergence.
+     """
+-    Gram = Gram.copy('F') if copy_Gram else np.asfortranarray(Gram)
++    if copy_Gram:
++        Gram = Gram.copy('F')
++    else:
++        Gram = np.asfortranarray(Gram)
++        # Even if copy is not requested, we need to copy if the array is
++        # read-only (e.g., when passed from a memory-mapped array)
++        if not Gram.flags.writeable:
++            Gram = Gram.copy()
+ 
+     if copy_Xy:
+         Xy = Xy.copy()
++    else:
++        # Even if copy is not requested, we need to copy if the array is
++        # read-only (e.g., when passed from a memory-mapped array)
++        if not np.asarray(Xy).flags.writeable:
++            Xy = np.asarray(Xy).copy()
+ 
+     min_float = np.finfo(Gram.dtype).eps
+     nrm2, swap = linalg.get_blas_funcs(('nrm2', 'swap'), (Gram,))

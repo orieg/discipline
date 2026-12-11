@@ -1,0 +1,68 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -6,6 +6,7 @@
+ import os
+ import shutil
+ import sys
++import types
+ import uuid
+ import warnings
+ from enum import Enum
+@@ -28,6 +29,8 @@
+ from typing import Iterator
+ from typing import Optional
+ from typing import Set
++from typing import Tuple
++from typing import Type
+ from typing import TypeVar
+ from typing import Union
+ 
+@@ -63,21 +66,33 @@
+     return path.joinpath(".lock")
+ 
+ 
+-def on_rm_rf_error(func, path: str, exc, *, start_path: Path) -> bool:
++def on_rm_rf_error(
++    func,
++    path: str,
++    excinfo: Union[
++        BaseException,
++        Tuple[Type[BaseException], BaseException, Optional["types.TracebackType"]],
++    ],
++    *,
++    start_path: Path,
++) -> bool:
+     """Handle known read-only errors during rmtree.
+ 
+     The returned value is used only by our own tests.
+     """
+-    exctype, excvalue = exc[:2]
++    if isinstance(excinfo, BaseException):
++        exc = excinfo
++    else:
++        exc = excinfo[1]
+ 
+     # Another process removed the file in the middle of the "rm_rf" (xdist for example).
+     # More context: https://github.com/pytest-dev/pytest/issues/5974#issuecomment-543799018
+-    if isinstance(excvalue, FileNotFoundError):
++    if isinstance(exc, FileNotFoundError):
+         return False
+ 
+-    if not isinstance(excvalue, PermissionError):
++    if not isinstance(exc, PermissionError):
+         warnings.warn(
+-            PytestWarning(f"(rm_rf) error removing {path}\n{exctype}: {excvalue}")
++            PytestWarning(f"(rm_rf) error removing {path}\n{type(exc)}: {exc}")
+         )
+         return False
+ 
+@@ -86,7 +101,7 @@
+             warnings.warn(
+                 PytestWarning(
+                     "(rm_rf) unknown function {} when removing {}:\n{}: {}".format(
+-                        func, path, exctype, excvalue
++                        func, path, type(exc), exc
+                     )
+                 )
+             )

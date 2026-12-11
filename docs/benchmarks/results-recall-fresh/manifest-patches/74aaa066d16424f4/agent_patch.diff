@@ -1,0 +1,69 @@
+diff --git a/pylint/checkers/base_checker.py b/pylint/checkers/base_checker.py
+--- a/pylint/checkers/base_checker.py
++++ b/pylint/checkers/base_checker.py
+@@ -41,6 +41,12 @@
+ 
+     def __init__(self, linter: PyLinter) -> None:
+         """Checker instances should have the linter as argument."""
++        if hasattr(self, "__implements__"):
++            warnings.warn(
++                "Using __implements__ on checkers is deprecated. "
++                "Please use inheritance directly.",
++                DeprecationWarning,
++            )
+         if self.name is not None:
+             self.name = self.name.lower()
+         self.linter = linter
+diff --git a/pylint/interfaces.py b/pylint/interfaces.py
+--- a/pylint/interfaces.py
++++ b/pylint/interfaces.py
+@@ -6,6 +6,7 @@
+ 
+ from __future__ import annotations
+ 
++import abc
+ import warnings
+ from collections import namedtuple
+ from tokenize import TokenInfo
+@@ -48,9 +49,16 @@
+ CONFIDENCE_LEVEL_NAMES = [i.name for i in CONFIDENCE_LEVELS]
+ 
+ 
+-class Interface:
++class Interface(abc.ABC):
+     """Base class for interfaces."""
+ 
++    def __init__(self) -> None:
++        warnings.warn(
++            "Instantiating an Interface is deprecated. "
++            "Please use inheritance directly.",
++            DeprecationWarning,
++        )
++
+     @classmethod
+     def is_implemented_by(cls, instance):
+         with warnings.catch_warnings():
+diff --git a/pylint/reporters/base_reporter.py b/pylint/reporters/base_reporter.py
+--- a/pylint/reporters/base_reporter.py
++++ b/pylint/reporters/base_reporter.py
+@@ -6,6 +6,7 @@
+ 
+ import os
+ import sys
++import warnings
+ from typing import TYPE_CHECKING, TextIO
+ from warnings import warn
+ 
+@@ -30,6 +31,12 @@
+     """Name of the reporter."""
+ 
+     def __init__(self, output: TextIO | None = None) -> None:
++        if hasattr(self, "__implements__"):
++            warnings.warn(
++                "Using __implements__ on reporters is deprecated. "
++                "Please use inheritance directly.",
++                DeprecationWarning,
++            )
+         self.linter: PyLinter
+         self.section = 0
+         self.out: TextIO = output or sys.stdout

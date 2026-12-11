@@ -1,0 +1,14 @@
+diff --git a/src/_pytest/_code/code.py b/src/_pytest/_code/code.py
+--- a/src/_pytest/_code/code.py
++++ b/src/_pytest/_code/code.py
+@@ -694,7 +694,9 @@
+     ) -> List[str]:
+         """Return formatted and marked up source lines."""
+         lines = []
+-        if source is None or line_index >= len(source.lines):
++        if source is None or line_index >= len(source.lines) or line_index < -len(
++            source.lines
++        ):
+             source = Source("???")
+             line_index = 0
+         if line_index < 0:

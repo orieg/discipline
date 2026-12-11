@@ -1,0 +1,12 @@
+diff --git a/sympy/ntheory/factor_.py b/sympy/ntheory/factor_.py
+--- a/sympy/ntheory/factor_.py
++++ b/sympy/ntheory/factor_.py
+@@ -1591,6 +1591,8 @@
+             for p, k in factors.items():
+                 t *= (p - 1) * p**(k - 1)
+             return t
++        elif n.is_integer is False or n.is_positive is False:
++            raise ValueError("n must be a positive integer")
+ 
+     def _eval_is_integer(self):
+         return fuzzy_and([self.args[0].is_integer, self.args[0].is_positive])

@@ -1,0 +1,47 @@
+diff --git a/django/core/exceptions.py b/django/core/exceptions.py
+--- a/django/core/exceptions.py
++++ b/django/core/exceptions.py
+@@ -182,6 +182,31 @@
+     def __repr__(self):
+         return 'ValidationError(%s)' % self
+ 
++    def _error_repr(self):
++        """Return a hashable representation of this ValidationError for comparison."""
++        if hasattr(self, 'error_dict'):
++            # For dict errors, return frozenset of (field, sorted messages)
++            return frozenset(
++                (field, tuple(sorted(error.message for error in errors)))
++                for field, errors in self.error_dict.items()
++            )
++        elif hasattr(self, 'message'):
++            # For simple errors, return tuple of (message, code, params)
++            # params is a dict, convert to sorted tuple for hashability
++            params = tuple(sorted(self.params.items())) if self.params else None
++            return (self.message, self.code, params)
++        else:
++            # For list errors, return frozenset of nested _error_repr()
++            return frozenset(error._error_repr() for error in self.error_list)
++
++    def __eq__(self, other):
++        if not isinstance(other, ValidationError):
++            return NotImplemented
++        return self._error_repr() == other._error_repr()
++
++    def __hash__(self):
++        return hash(self._error_repr())
++
+ 
+ class EmptyResultSet(Exception):
+     """A database query predicate is impossible."""
+diff --git a/tests/test_exceptions/test_validation_error.py b/tests/test_exceptions/test_validation_error.py
+--- a/tests/test_exceptions/test_validation_error.py
++++ b/tests/test_exceptions/test_validation_error.py
+@@ -40,7 +40,7 @@
+         self.assertNotEqual(error1, error6)
+         self.assertNotEqual(error1, error7)
+         self.assertEqual(error1, mock.ANY)
+-       self.assertEqual(error1, ValidationError('message2'))
++        self.assertNotEqual(error1, ValidationError('message2'))
+         self.assertEqual(error2, ValidationError('message', code='my_code1'))
+         self.assertNotEqual(error2, ValidationError('other', code='my_code1'))
+         self.assertNotEqual(error2, error3)

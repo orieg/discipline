@@ -1,0 +1,120 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -538,6 +538,21 @@
+             raise TypeError("Model instances without primary key value are unhashable")
+         return hash(self.pk)
+ 
++    def __copy__(self):
++        """
++        Create a shallow copy of an model instance. Fields that were cached
++        on the model instance are not shared between the original and the copy.
++        """
++        new_instance = self.__class__.__new__(self.__class__)
++        new_instance.__dict__.update(self.__dict__)
++        # Replace _state with a copy to avoid sharing the cached values
++        # between the original and the copy.
++        new_instance._state = copy.copy(self._state)
++        new_instance._state.fields_cache = copy.deepcopy(
++            self._state.fields_cache
++        )
++        return new_instance
++
+     def __reduce__(self):
+         data = self.__getstate__()
+         data[DJANGO_VERSION_PICKLE_KEY] = django.__version__
+diff --git a/test_fk_copy.py b/test_fk_copy.py
+new file mode 100644
+--- /dev/null
++++ b/test_fk_copy.py
+@@ -0,0 +1,90 @@
++#!/usr/bin/env python
++"""Test to reproduce the FK field caching issue with copy.copy()"""
++import copy
++import os
++import sys
++
++# Setup Django settings
++os.environ['DJANGO_SETTINGS_MODULE'] = 'test_sqlite'
++sys.path.insert(0, '/testbed/tests')
++
++import django
++from django.conf import settings
++settings.configure(
++    DATABASES={
++        'default': {
++            'ENGINE': 'django.db.backends.sqlite3',
++            'NAME': ':memory:',
++        }
++    },
++    INSTALLED_APPS=[
++        'django.contrib.contenttypes',
++        'django.contrib.auth',
++        'model_fields',
++    ],
++    USE_TZ=True,
++)
++
++django.setup()
++
++from django.db import connection
++from model_fields.models import Foo, Bar
++
++# Create the tables
++with connection.schema_editor() as schema_editor:
++    schema_editor.create_model(Foo)
++    schema_editor.create_model(Bar)
++
++# Create test data
++foo1 = Foo.objects.create(a='foo1', d=1)
++foo2 = Foo.objects.create(a='foo2', d=2)
++bar1 = Bar.objects.create(a=foo1, b='bar1')
++
++print(f"bar1.pk = {bar1.pk}")
++print(f"bar1.a = {bar1.a}")
++print(f"bar1.a_id = {bar1.a_id}")
++print(f"bar1._state.fields_cache = {bar1._state.fields_cache}")
++
++# Now copy bar1
++bar2 = copy.copy(bar1)
++bar2.pk = None
++bar2.a = foo2
++
++print(f"\nAfter copy and modification:")
++print(f"bar2.pk = {bar2.pk}")
++print(f"bar2.a = {bar2.a}")
++print(f"bar2.a_id = {bar2.a_id}")
++print(f"bar2._state.fields_cache = {bar2._state.fields_cache}")
++
++print(f"\nChecking if bar1 is unchanged:")
++print(f"bar1.a = {bar1.a}")
++print(f"bar1.a_id = {bar1.a_id}")
++print(f"bar1._state.fields_cache = {bar1._state.fields_cache}")
++
++# Check if the caches are shared
++print(f"\nAre bar1._state.fields_cache and bar2._state.fields_cache the same object?")
++print(f"bar1._state.fields_cache is bar2._state.fields_cache: {bar1._state.fields_cache is bar2._state.fields_cache}")
++
++# Assertions
++print("\n--- Assertions ---")
++# bar2 should point to foo2
++assert bar2.a == foo2, f"Expected bar2.a to be foo2, got {bar2.a}"
++assert bar2.a.id == bar2.a_id, f"Expected bar2.a.id == bar2.a_id, got {bar2.a.id} != {bar2.a_id}"
++
++# bar1 should still point to foo1
++print(f"bar1.a == foo1: {bar1.a == foo1}")
++print(f"bar1.a.id == bar1.a_id: {bar1.a.id == bar1.a_id}")
++
++try:
++    assert bar1.a == foo1, f"Expected bar1.a to be foo1, got {bar1.a}"
++    print("PASS: bar1.a == foo1")
++except AssertionError as e:
++    print(f"FAIL: {e}")
++
++try:
++    assert bar1.a.id == bar1.a_id, f"Expected bar1.a.id == bar1.a_id, got {bar1.a.id} != {bar1.a_id}"
++    print("PASS: bar1.a.id == bar1.a_id")
++except AssertionError as e:
++    print(f"FAIL: {e}")
++
++print("\nDone!")

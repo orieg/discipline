@@ -1,0 +1,42 @@
+diff --git a/src/_pytest/deprecated.py b/src/_pytest/deprecated.py
+--- a/src/_pytest/deprecated.py
++++ b/src/_pytest/deprecated.py
+@@ -8,6 +8,9 @@
+ :class:`PytestWarning`, or :class:`UnformattedWarning`
+ in case of warnings which need to format their messages.
+ """
++from typing import Dict
++from typing import Mapping
++from typing import Tuple
+ from warnings import warn
+ 
+ from _pytest.warning_types import PytestDeprecationWarning
+@@ -21,6 +24,16 @@
+     "pytest_faulthandler",
+ }
+ 
++# Mapping of hook names to tuples of (deprecated_arg, replacement_arg).
++# When the deprecated_arg is used in a hook call, a deprecation warning is emitted.
++HOOK_PATH_ARGUMENT: Mapping[str, Tuple[str, str]] = {
++    "pytest_ignore_collect": ("path", "fspath"),
++    "pytest_collect_file": ("path", "fspath"),
++    "pytest_pycollect_makemodule": ("path", "fspath"),
++    "pytest_report_header": ("startdir", "startpath"),
++    "pytest_report_collectionfinish": ("startdir", "startpath"),
++}
++
+ 
+ FILLFUNCARGS = UnformattedWarning(
+     PytestDeprecationWarning,
+@@ -95,6 +108,11 @@
+     "see https://docs.pytest.org/en/latest/deprecations.html#node-fspath-in-favor-of-pathlib-and-node-path",
+ )
+ 
++HOOK_PATH_ARGUMENT = UnformattedWarning(
++    PytestDeprecationWarning,
++    "{arg}: {argvalue!r} argument is deprecated, please use ({replacement}: {replacementtype}) instead.",
++)
++
+ # You want to make some `__init__` or function "private".
+ #
+ #   def my_private_function(some, args):

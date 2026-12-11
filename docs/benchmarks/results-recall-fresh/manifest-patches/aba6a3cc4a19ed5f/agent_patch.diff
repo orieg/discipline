@@ -1,0 +1,129 @@
+diff --git a/xarray/core/dataset.py b/xarray/core/dataset.py
+--- a/xarray/core/dataset.py
++++ b/xarray/core/dataset.py
+@@ -4122,6 +4122,125 @@
+             variables, coord_names=coord_names, indexes=indexes_
+         )
+ 
++    def set_xindex(
++        self,
++        coord_names: Hashable | Sequence[Hashable],
++        index_cls: type[Index] = PandasIndex,
++        **options,
++    ) -> T_Dataset:
++        """Set one or more coordinates as the index for a new dimension.
++
++        Parameters
++        ----------
++        coord_names : hashable or sequence of hashable
++            Name(s) of the coordinate variable(s) to set as the new index.
++        index_cls : type, optional
++            Index class to use. If None, a PandasIndex is used.
++            Default is :class:`xarray.Index`.
++        **options : optional
++            Keyword arguments to pass to the index class constructor
++            (via ``from_variables``).
++
++        Returns
++        -------
++        obj : Dataset
++            Another dataset, with this dataset's data but with the specified
++            coordinate(s) as the new index.
++
++        See Also
++        --------
++        Dataset.set_index
++        Dataset.reset_index
++        """
++        if isinstance(coord_names, str) or not isinstance(coord_names, Sequence):
++            coord_names = [coord_names]
++
++        # Validate coordinates exist and are actual coordinates
++        invalid_coords = set(coord_names) - set(self._coord_names)
++        if invalid_coords:
++            raise ValueError(
++                f"cannot set index on the following variables: {', '.join(str(v) for v in invalid_coords)}; "
++                "those variables don't exist"
++            )
++
++        # Check if any of the coordinates are data variables (not coordinates)
++        invalid_vars = set(coord_names) & set(self.data_vars)
++        if invalid_vars:
++            raise ValueError(
++                f"cannot set index on the following variables: {', '.join(str(v) for v in invalid_vars)}; "
++                "those variables are data variables"
++            )
++
++        # Check if any of the coordinates already have an index
++        existing = set()
++        for name in coord_names:
++            existing.update(self.xindexes.get_all_coords(name, errors="ignore"))
++        already_indexed = set(coord_names) & existing
++        if already_indexed:
++            raise ValueError(
++                f"cannot set index on the following coordinates: {', '.join(str(v) for v in already_indexed)}; "
++                "those coordinates already have an index"
++            )
++
++        # Determine the dimension from the first coordinate
++        dim = self._variables[coord_names[0]].dims[0]
++
++        # Get the variables for the coordinates
++        var_dict = {k: self._variables[k] for k in coord_names}
++
++        # Validate that all variables have the same dimension
++        for name, var in var_dict.items():
++            if var.dims != (dim,):
++                raise ValueError(
++                    f"dimension mismatch: try setting an index for coordinate {coord_names[0]!r} "
++                    f"with variable {name!r} that has dimensions {var.dims}"
++                )
++
++        # Check if index_cls supports options
++        import inspect
++        sig = inspect.signature(index_cls.from_variables)
++        supports_options = "options" in sig.parameters
++
++        # Create the new index
++        if len(coord_names) == 1:
++            # Single variable: use PandasIndex
++            coord_name = coord_names[0]
++            idx_var = var_dict[coord_name]
++            # The index name should be the coordinate name
++            # from_variables expects a dict with the variable name as key
++            idx = index_cls.from_variables({coord_name: idx_var}, options=options)
++            idx_vars = idx.create_variables({coord_name: idx_var})
++        else:
++            # Multiple variables: use PandasMultiIndex
++            idx, idx_vars = PandasMultiIndex.from_variables_maybe_expand(
++                dim, {}, var_dict
++            )
++
++        # Create new variables and indexes
++        # Remove the original coordinates
++        new_variables = {
++            k: v for k, v in self._variables.items() if k not in coord_names
++        }
++        new_variables.update(idx_vars)
++
++        # Remove any existing indexes for these coordinates
++        # and add the new index with the coordinate name as key
++        drop_indexes: set[Hashable] = set()
++        for name in coord_names:
++            drop_indexes.update(self.xindexes.get_all_coords(name, errors="ignore"))
++
++        new_indexes = {
++            k: v for k, v in self._indexes.items() if k not in drop_indexes
++        }
++        new_indexes.update({k: idx for k in idx_vars})
++
++        # Update coord_names
++        coord_names_new = self._coord_names - set(coord_names) | set(idx_vars.keys())
++
++        return self._replace_with_new_dims(
++            new_variables, coord_names=coord_names_new, indexes=new_indexes
++        )
++
+     def reset_index(
+         self: T_Dataset,
+         dims_or_levels: Hashable | Sequence[Hashable],

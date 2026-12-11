@@ -1,0 +1,16 @@
+diff --git a/sklearn/impute.py b/sklearn/impute.py
+--- a/sklearn/impute.py
++++ b/sklearn/impute.py
+@@ -53,7 +53,11 @@
+             return _object_dtype_isnan(X)
+ 
+     else:
+-        # X == value_to_mask with object dytpes does not always perform
++        if X.dtype.kind in ("f", "i", "u"):
++            if not isinstance(value_to_mask, numbers.Number):
++                raise ValueError("X and missing_values types are expected "
++                                 "to be both numerical.")
++        # X == value_to_mask with object dtypes does not always perform
+         # element-wise for old versions of numpy
+         return np.equal(X, value_to_mask)
+ 

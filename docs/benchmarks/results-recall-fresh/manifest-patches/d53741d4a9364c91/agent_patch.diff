@@ -1,0 +1,50 @@
+diff --git a/lib/matplotlib/widgets.py b/lib/matplotlib/widgets.py
+--- a/lib/matplotlib/widgets.py
++++ b/lib/matplotlib/widgets.py
+@@ -821,25 +821,31 @@
+             verts[2] = vmax, .75
+             verts[3] = vmax, .25
+ 
+-    def _min_in_bounds(self, min):
++    def _min_in_bounds(self, min, other_max=None):
+         """Ensure the new min value is between valmin and self.val[1]."""
+         if min <= self.valmin:
+             if not self.closedmin:
+                 return self.val[0]
+             min = self.valmin
+ 
+-        if min > self.val[1]:
++        if other_max is not None:
++            if min > other_max:
++                min = other_max
++        elif min > self.val[1]:
+             min = self.val[1]
+         return self._stepped_value(min)
+ 
+-    def _max_in_bounds(self, max):
++    def _max_in_bounds(self, max, other_min=None):
+         """Ensure the new max value is between valmax and self.val[0]."""
+         if max >= self.valmax:
+             if not self.closedmax:
+                 return self.val[1]
+             max = self.valmax
+ 
+-        if max <= self.val[0]:
++        if other_min is not None:
++            if max < other_min:
++                max = other_min
++        elif max <= self.val[0]:
+             max = self.val[0]
+         return self._stepped_value(max)
+ 
+@@ -948,8 +954,8 @@
+         val = np.sort(val)
+         _api.check_shape((2,), val=val)
+         vmin, vmax = val
+-        vmin = self._min_in_bounds(vmin)
+-        vmax = self._max_in_bounds(vmax)
++        vmin = self._min_in_bounds(vmin, other_max=vmax)
++        vmax = self._max_in_bounds(vmax, other_min=vmin)
+         self._update_selection_poly(vmin, vmax)
+         if self.orientation == "vertical":
+             self._handles[0].set_ydata([vmin])

@@ -1,0 +1,52 @@
+diff --git a/django/conf/__init__.py b/django/conf/__init__.py
+--- a/django/conf/__init__.py
++++ b/django/conf/__init__.py
+@@ -77,6 +77,9 @@
+             self._setup(name)
+         val = getattr(self._wrapped, name)
+ 
++        if name == 'SECRET_KEY' and not val:
++            raise ImproperlyConfigured("The SECRET_KEY setting must not be empty.")
++
+         # Special case some settings which require further modification.
+         # This is done here for performance reasons so the modified value is cached.
+         if name in {'MEDIA_URL', 'STATIC_URL'} and val is not None:
+@@ -184,9 +187,6 @@
+                 setattr(self, setting, setting_value)
+                 self._explicit_settings.add(setting)
+ 
+-        if not self.SECRET_KEY:
+-            raise ImproperlyConfigured("The SECRET_KEY setting must not be empty.")
+-
+         if self.is_overridden('PASSWORD_RESET_TIMEOUT_DAYS'):
+             if self.is_overridden('PASSWORD_RESET_TIMEOUT'):
+                 raise ImproperlyConfigured(
+diff --git a/django/core/checks/security/base.py b/django/core/checks/security/base.py
+--- a/django/core/checks/security/base.py
++++ b/django/core/checks/security/base.py
+@@ -1,4 +1,5 @@
+ from django.conf import settings
++from django.core.exceptions import ImproperlyConfigured
+ 
+ from .. import Error, Tags, Warning, register
+ 
+@@ -182,11 +183,14 @@
+ 
+ @register(Tags.security, deploy=True)
+ def check_secret_key(app_configs, **kwargs):
+-    passed_check = (
+-        getattr(settings, 'SECRET_KEY', None) and
+-        len(set(settings.SECRET_KEY)) >= SECRET_KEY_MIN_UNIQUE_CHARACTERS and
+-        len(settings.SECRET_KEY) >= SECRET_KEY_MIN_LENGTH
+-    )
++    try:
++        passed_check = (
++            getattr(settings, 'SECRET_KEY', None) and
++            len(set(settings.SECRET_KEY)) >= SECRET_KEY_MIN_UNIQUE_CHARACTERS and
++            len(settings.SECRET_KEY) >= SECRET_KEY_MIN_LENGTH
++        )
++    except ImproperlyConfigured:
++        passed_check = False
+     return [] if passed_check else [W009]
+ 
+ 

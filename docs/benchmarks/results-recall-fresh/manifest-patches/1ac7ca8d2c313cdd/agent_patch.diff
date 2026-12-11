@@ -1,0 +1,27 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -441,6 +441,11 @@
+             for val, field in zip(args, fields_iter):
+                 if val is _DEFERRED:
+                     continue
++                if field.name in kwargs:
++                    raise TypeError(
++                        "%s() got both positional and keyword arguments for field '%s'."
++                        % (cls.__name__, field.name)
++                    )
+                 _setattr(self, field.attname, val)
+                 kwargs.pop(field.name, None)
+ 
+diff --git a/tests/basic/tests.py b/tests/basic/tests.py
+--- a/tests/basic/tests.py
++++ b/tests/basic/tests.py
+@@ -77,7 +77,7 @@
+         with self.assertRaisesMessage(TypeError, msg % 'pub_date'):
+             Article(None, 'Seventh article', datetime(2021, 3, 1), pub_date=None)
+         with self.assertRaisesMessage(TypeError, msg % 'pub_date'):
+-            Article(None, 'Fifth article', headline='Other headline.')
++            Article(None, 'Fifth article', datetime(2021, 3, 1), pub_date=datetime(2021, 3, 1))
+ 
+     def test_cannot_create_instance_with_invalid_kwargs(self):
+         with self.assertRaisesMessage(TypeError, "Article() got an unexpected keyword argument 'foo'"):

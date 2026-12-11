@@ -1,0 +1,93 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -66,7 +66,7 @@
+     """Ensure the given path is an empty directory."""
+     if path.exists():
+         rm_rf(path)
+-    path.mkdir()
++    path.mkdir(mode=0o700)
+ 
+ 
+ def on_rm_rf_error(func, path: str, exc, *, start_path: Path) -> bool:
+@@ -220,7 +220,7 @@
+         new_number = max_existing + 1
+         new_path = root.joinpath(f"{prefix}{new_number}")
+         try:
+-            new_path.mkdir()
++            new_path.mkdir(mode=0o700)
+         except Exception:
+             pass
+         else:
+diff --git a/src/_pytest/tmpdir.py b/src/_pytest/tmpdir.py
+--- a/src/_pytest/tmpdir.py
++++ b/src/_pytest/tmpdir.py
+@@ -1,6 +1,7 @@
+ """Support for providing temporary directories to test functions."""
+ import os
+ import re
++import stat
+ import tempfile
+ from pathlib import Path
+ from typing import Optional
+@@ -20,6 +21,40 @@
+ from _pytest.fixtures import FixtureRequest
+ from _pytest.monkeypatch import MonkeyPatch
+ 
++# The umask used for creating temporary directories - ensures no group/other access
++_TMPDIR_MODE = 0o700
++
++
++def _ensure_secure_permissions(path: Path) -> None:
++    """Ensure the given directory has secure permissions (no group/other access).
++    
++    If the directory exists with insecure permissions (group/other readable,
++    writable, or executable), fix them up. This is a security measure to
++    prevent other users from accessing test temporary files.
++    
++    If the directory exists but is owned by another user, raise an error to
++    prevent an attacker from hijacking the temporary directory.
++    """
++    try:
++        path_stat = path.stat()
++    except OSError:
++        return
++    
++    # Check if the directory is owned by the current user
++    # If it's owned by another user, raise an error to prevent directory hijacking
++    if path_stat.st_uid != os.getuid():
++        raise OSError(
++            f"The temporary directory {path} is owned by another user "
++            f"(uid={path_stat.st_uid}, current uid={os.getuid()}). "
++            "This is a security risk and the operation is aborted."
++        )
++    
++    # Check if group or other has any permissions
++    current_perms = path_stat.st_mode & 0o077
++    if current_perms != 0:
++        # Fix up permissions
++        os.chmod(path, path_stat.st_mode & ~0o077)
++
+ 
+ @final
+ @attr.s(init=False)
+@@ -117,11 +152,17 @@
+             # make_numbered_dir() call
+             rootdir = temproot.joinpath(f"pytest-of-{user}")
+             try:
+-                rootdir.mkdir(exist_ok=True)
++                rootdir.mkdir(mode=_TMPDIR_MODE, exist_ok=True)
+             except OSError:
+                 # getuser() likely returned illegal characters for the platform, use unknown back off mechanism
+                 rootdir = temproot.joinpath("pytest-of-unknown")
+-                rootdir.mkdir(exist_ok=True)
++                try:
++                    rootdir.mkdir(mode=_TMPDIR_MODE, exist_ok=True)
++                except OSError:
++                    pass
++            else:
++                # Fix up permissions if directory already existed with insecure permissions
++                _ensure_secure_permissions(rootdir)
+             basetemp = make_numbered_dir_with_cleanup(
+                 prefix="pytest-", root=rootdir, keep=3, lock_timeout=LOCK_TIMEOUT
+             )

@@ -1,0 +1,65 @@
+diff --git a/django/core/exceptions.py b/django/core/exceptions.py
+--- a/django/core/exceptions.py
++++ b/django/core/exceptions.py
+@@ -182,6 +182,49 @@
+     def __repr__(self):
+         return 'ValidationError(%s)' % self
+ 
++    def __eq__(self, other):
++        if not isinstance(other, ValidationError):
++            return NotImplemented
++        return self._error_to_key(self) == self._error_to_key(other)
++
++    def __hash__(self):
++        return hash(self._error_to_key(self))
++
++    def _params_to_hashable(self, params):
++        """Convert params to a hashable form."""
++        if params is None:
++            return None
++        if isinstance(params, dict):
++            return tuple(sorted(params.items()))
++        return params
++
++    def _error_to_key(self, error):
++        """Convert a ValidationError to a hashable key for comparison."""
++        if hasattr(error, 'message'):
++            # Simple ValidationError
++            return (
++                'str',
++                error.message,
++                error.code,
++                self._params_to_hashable(error.params),
++            )
++        elif hasattr(error, 'error_dict'):
++            # Dict ValidationError
++            # error_dict maps field to error_list (list of ValidationErrors)
++            return (
++                'dict',
++                frozenset(
++                    (field, tuple(sorted(self._error_to_key(err) for err in err_list)))
++                    for field, err_list in error.error_dict.items()
++                ),
++            )
++        else:
++            # List ValidationError
++            return (
++                'list',
++                frozenset(self._error_to_key(err) for err in error.error_list),
++            )
++
+ 
+ class EmptyResultSet(Exception):
+     """A database query predicate is impossible."""
+diff --git a/tests/test_exceptions/test_validation_error.py b/tests/test_exceptions/test_validation_error.py
+--- a/tests/test_exceptions/test_validation_error.py
++++ b/tests/test_exceptions/test_validation_error.py
+@@ -40,7 +40,7 @@
+         self.assertNotEqual(error1, error6)
+         self.assertNotEqual(error1, error7)
+         self.assertEqual(error1, mock.ANY)
+-       self.assertEqual(error1, ValidationError('message2'))
++        self.assertNotEqual(error1, ValidationError('message2'))
+         self.assertEqual(error2, ValidationError('message', code='my_code1'))
+         self.assertNotEqual(error2, ValidationError('other', code='my_code1'))
+         self.assertNotEqual(error2, error3)

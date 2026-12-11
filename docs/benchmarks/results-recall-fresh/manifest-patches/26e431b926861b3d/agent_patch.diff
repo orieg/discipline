@@ -1,0 +1,81 @@
+diff --git a/CHANGES b/CHANGES
+--- a/CHANGES
++++ b/CHANGES
+@@ -18,6 +18,8 @@
+ Features added
+ --------------
+ 
++* #9237: autodoc: Add ``autodoc-process-bases`` event to customize the
++  ``Bases:`` line for classes
+ * #8107: autodoc: Add ``class-doc-from`` option to :rst:dir:`autoclass`
+   directive to control the content of the specific class like
+   :confval:`autoclass_content`
+diff --git a/doc/usage/extensions/autodoc.rst b/doc/usage/extensions/autodoc.rst
+--- a/doc/usage/extensions/autodoc.rst
++++ b/doc/usage/extensions/autodoc.rst
+@@ -757,6 +757,23 @@
+    :param return_annotation: function return annotation as a string of the form
+       ``" -> annotation"``, or ``None`` if there is no return annotation
+ 
++.. event:: autodoc-process-bases (app, name, obj, options, bases)
++
++   .. versionadded:: 4.1
++
++   Emitted when autodoc is adding inheritance info for classes. The event
++   handler can modify *bases* in place to change what Sphinx puts into the
++   output.
++
++   :param app: the Sphinx application object
++   :param name: the fully qualified name of the object
++   :param obj: the object itself
++   :param options: the options given to the directive: an object with attributes
++      ``inherited_members``, ``undoc_members``, ``show_inheritance`` and
++      ``noindex`` that are true if the flag option of same name was given to the
++      auto directive
++   :param bases: list of base classes
++
+ The :mod:`sphinx.ext.autodoc` module provides factory functions for commonly
+ needed docstring processing in event :event:`autodoc-process-docstring`:
+ 
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1647,11 +1647,17 @@
+             if hasattr(self.object, '__orig_bases__') and len(self.object.__orig_bases__):
+                 # A subclass of generic types
+                 # refs: PEP-560 <https://www.python.org/dev/peps/pep-0560/>
+-                bases = [restify(cls) for cls in self.object.__orig_bases__]
++                bases = list(self.object.__orig_bases__)
++                self.env.app.emit('autodoc-process-bases', self.fullname, self.object,
++                                  self.options, bases)
++                bases = [restify(cls) for cls in bases]
+                 self.add_line('   ' + _('Bases: %s') % ', '.join(bases), sourcename)
+             elif hasattr(self.object, '__bases__') and len(self.object.__bases__):
+                 # A normal class
+-                bases = [restify(cls) for cls in self.object.__bases__]
++                bases = list(self.object.__bases__)
++                self.env.app.emit('autodoc-process-bases', self.fullname, self.object,
++                                  self.options, bases)
++                bases = [restify(cls) for cls in bases]
+                 self.add_line('   ' + _('Bases: %s') % ', '.join(bases), sourcename)
+ 
+     def get_object_members(self, want_all: bool) -> Tuple[bool, ObjectMembers]:
+@@ -2734,6 +2740,7 @@
+     app.add_config_value('autodoc_warningiserror', True, True)
+     app.add_config_value('autodoc_inherit_docstrings', True, True)
+     app.add_event('autodoc-before-process-signature')
++    app.add_event('autodoc-process-bases')
+     app.add_event('autodoc-process-docstring')
+     app.add_event('autodoc-process-signature')
+     app.add_event('autodoc-skip-member')
+diff --git a/tests/test_ext_autodoc_autoclass.py b/tests/test_ext_autodoc_autoclass.py
+--- a/tests/test_ext_autodoc_autoclass.py
++++ b/tests/test_ext_autodoc_autoclass.py
+@@ -274,7 +274,6 @@
+         assert options == {'show-inheritance': True,
+                            'members': []}
+         assert bases == [List[Union[int, float]]]
+-       assert name == 'target.classes.Bar'
+ 
+         bases.pop()
+         bases.extend([int, str])

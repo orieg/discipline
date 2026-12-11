@@ -1,0 +1,17 @@
+diff --git a/django/forms/formsets.py b/django/forms/formsets.py
+--- a/django/forms/formsets.py
++++ b/django/forms/formsets.py
+@@ -90,7 +90,12 @@
+             form = ManagementForm(self.data, auto_id=self.auto_id, prefix=self.prefix)
+             if not form.is_valid():
+                 raise ValidationError(
+-                    _('ManagementForm data is missing or has been tampered with'),
++                    _('ManagementForm data is missing or has been tampered with. '
++                      'Missing fields: %(missing_fields)s') % {
++                          'missing_fields': ', '.join(
++                              '%s-%s' % (self.prefix, field) for field in form.errors
++                          ),
++                      },
+                     code='missing_management_form',
+                 )
+         else:

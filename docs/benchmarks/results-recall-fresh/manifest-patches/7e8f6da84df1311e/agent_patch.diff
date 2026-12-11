@@ -1,0 +1,17 @@
+diff --git a/sklearn/metrics/cluster/unsupervised.py b/sklearn/metrics/cluster/unsupervised.py
+--- a/sklearn/metrics/cluster/unsupervised.py
++++ b/sklearn/metrics/cluster/unsupervised.py
+@@ -347,6 +347,12 @@
+     if np.allclose(intra_dists, 0) or np.allclose(centroid_distances, 0):
+         return 0.0
+ 
+-    score = (intra_dists[:, None] + intra_dists) / centroid_distances
++    # Compute the Davies-Bouldin index.
++    # The score matrix contains the ratio of within-cluster distances to
++    # between-cluster distances. We exclude self-comparison (diagonal) by
++    # setting those to NaN.
++    with np.errstate(divide='ignore', invalid='ignore'):
++        score = (intra_dists[:, None] + intra_dists) / centroid_distances
++    np.fill_diagonal(score, np.nan)
+     score[score == np.inf] = np.nan
+     return np.mean(np.nanmax(score, axis=1))

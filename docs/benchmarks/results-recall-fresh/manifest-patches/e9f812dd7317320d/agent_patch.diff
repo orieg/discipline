@@ -1,0 +1,44 @@
+diff --git a/django/template/autoreload.py b/django/template/autoreload.py
+--- a/django/template/autoreload.py
++++ b/django/template/autoreload.py
+@@ -1,3 +1,5 @@
++from pathlib import Path
++
+ from django.dispatch import receiver
+ from django.template import engines
+ from django.template.backends.django import DjangoTemplates
+@@ -15,19 +17,28 @@
+         if not isinstance(backend, DjangoTemplates):
+             continue
+ 
+-        items.update(backend.engine.dirs)
++        for directory in backend.engine.dirs:
++            items.add(normalize_path(directory))
+ 
+         for loader in backend.engine.template_loaders:
+             if not hasattr(loader, 'get_dirs'):
+                 continue
+-            items.update(
+-                directory
+-                for directory in loader.get_dirs()
+-                if not is_django_path(directory)
+-            )
++            for directory in loader.get_dirs():
++                if not is_django_path(directory):
++                    items.add(normalize_path(directory))
+     return items
+ 
+ 
++def normalize_path(path):
++    """
++    Normalize a path to an absolute Path object.
++    """
++    path = Path(path)
++    if not path.is_absolute():
++        path = Path.cwd() / path
++    return path
++
++
+ def reset_loaders():
+     for backend in engines.all():
+         if not isinstance(backend, DjangoTemplates):

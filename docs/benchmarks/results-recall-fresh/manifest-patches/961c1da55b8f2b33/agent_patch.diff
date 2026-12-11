@@ -1,0 +1,80 @@
+diff --git a/django/core/management/commands/dumpdata.py b/django/core/management/commands/dumpdata.py
+--- a/django/core/management/commands/dumpdata.py
++++ b/django/core/management/commands/dumpdata.py
+@@ -1,4 +1,7 @@
++import gzip
++import os
+ import warnings
++import zipfile
+ 
+ from django.apps import apps
+ from django.core import serializers
+@@ -6,11 +9,56 @@
+ from django.core.management.utils import parse_apps_and_model_labels
+ from django.db import DEFAULT_DB_ALIAS, router
+ 
++try:
++    import bz2
++    HAS_BZ2 = True
++except ImportError:
++    HAS_BZ2 = False
++
++try:
++    import lzma
++    HAS_LZMA = True
++except ImportError:
++    HAS_LZMA = False
++
+ 
+ class ProxyModelWarning(Warning):
+     pass
+ 
+ 
++COMPRESSION_EXTENSIONS = {
++    '.gz': gzip.open,
++    '.zip': zipfile.ZipFile,
++}
++if HAS_BZ2:
++    COMPRESSION_EXTENSIONS['.bz2'] = bz2.open
++if HAS_LZMA:
++    COMPRESSION_EXTENSIONS['.lzma'] = lzma.open
++    COMPRESSION_EXTENSIONS['.xz'] = lzma.open
++
++
++def get_compressor(filepath):
++    """
++    Return a compressor function and the actual filepath to use based on the
++    file extension.
++    """
++    _, ext = os.path.splitext(filepath)
++    compressor = COMPRESSION_EXTENSIONS.get(ext)
++    if compressor is zipfile.ZipFile:
++        # zip is not directly supported as output for dumpdata,
++        # emit a warning and use uncompressed output
++        root = os.path.splitext(filepath)[0]
++        warnings.warn(
++            "Unsupported file extension (%s). Fixtures saved in '%s'."
++            % (ext, os.path.basename(root)),
++            RuntimeWarning,
++        )
++        return open, root
++    elif compressor is not None:
++        return compressor, filepath
++    return open, filepath
++
++
+ class Command(BaseCommand):
+     help = (
+         "Output the contents of the database as a fixture of the given format "
+@@ -184,7 +232,10 @@
+             if output and self.stdout.isatty() and options['verbosity'] > 0:
+                 progress_output = self.stdout
+                 object_count = sum(get_objects(count_only=True))
+-            stream = open(output, 'w') if output else None
++            stream = None
++            if output:
++                open_method, filepath = get_compressor(output)
++                stream = open_method(filepath, 'wt')
+             try:
+                 serializers.serialize(
+                     format, get_objects(), indent=indent,

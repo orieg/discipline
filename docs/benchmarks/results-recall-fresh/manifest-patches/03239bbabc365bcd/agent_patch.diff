@@ -1,0 +1,34 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -2072,9 +2072,7 @@
+         """
+         Add the given list of model field names to the set of fields to
+         exclude from loading from the database when automatic column selection
+-        is done. Add the new field names to any existing field names that
+-        are deferred (or removed from any existing field names that are marked
+-        as the only ones for immediate loading).
++        is done. Add the new field names to any existing set of deferred fields.
+         """
+         # Fields on related models are stored in the literal double-underscore
+         # format, so that we can use a set datastructure. We do the foo__bar
+@@ -2086,7 +2084,18 @@
+             self.deferred_loading = existing.union(field_names), True
+         else:
+             # Remove names from the set of any existing "immediate load" names.
+-            self.deferred_loading = existing.difference(field_names), False
++            # If the only set becomes empty, switch to defer mode.
++            deferred_names = existing.intersection(field_names)
++            immediate_names = existing.difference(field_names)
++            if immediate_names:
++                self.deferred_loading = immediate_names, False
++            else:
++                # Switch to defer mode. When we're deferring all fields that
++                # were in the only set, fields that were in the only set are
++                # no longer deferred (they were just removed). Only fields
++                # NOT in the original only set get added to the deferred set.
++                fields_to_defer = set(field_names).difference(existing)
++                self.deferred_loading = frozenset(fields_to_defer), True
+ 
+     def add_immediate_loading(self, field_names):
+         """

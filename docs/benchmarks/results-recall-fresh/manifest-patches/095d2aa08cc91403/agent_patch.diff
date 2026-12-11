@@ -1,0 +1,64 @@
+diff --git a/django/contrib/staticfiles/storage.py b/django/contrib/staticfiles/storage.py
+--- a/django/contrib/staticfiles/storage.py
++++ b/django/contrib/staticfiles/storage.py
+@@ -449,7 +449,7 @@
+         if manifest_storage is None:
+             manifest_storage = self
+         self.manifest_storage = manifest_storage
+-        self.hashed_files = self.load_manifest()
++        self.hashed_files, _ = self.load_manifest()
+ 
+     def read_manifest(self):
+         try:
+@@ -461,20 +461,43 @@
+     def load_manifest(self):
+         content = self.read_manifest()
+         if content is None:
+-            return {}
++            return {}, ""
+         try:
+             stored = json.loads(content)
+         except json.JSONDecodeError:
+-            pass
+-        else:
+-            version = stored.get("version")
+-            if version == "1.0":
+-                return stored.get("paths", {})
++            raise ValueError(
++                "Couldn't load manifest '%s' (contents don't match JSON format)."
++                % self.manifest_name
++            )
++        version = stored.get("version")
++        if version == self.manifest_version:
++            return stored.get("paths", {}), self.compute_manifest_hash(content)
++        # The manifest is missing the version key, which indicates an older
++        # version of the manifest format. These manifests contain only paths
++        # with no wrapping "paths" key.
++        if not version and "paths" not in stored:
++            return stored, ""
+         raise ValueError(
+-            "Couldn't load manifest '%s' (version %s)"
+-            % (self.manifest_name, self.manifest_version)
++            "Couldn't load manifest '%s' (version %s)."
++            % (self.manifest_name, version)
+         )
+ 
++    def compute_manifest_hash(self, content):
++        """
++        Compute a hash of the manifest content.
++        """
++        hasher = md5(usedforsecurity=False)
++        hasher.update(content.encode())
++        return hasher.hexdigest()
++
++    @property
++    def manifest_hash(self):
++        """
++        Return the hash of the manifest file.
++        """
++        _, manifest_hash = self.load_manifest()
++        return manifest_hash
++
+     def post_process(self, *args, **kwargs):
+         self.hashed_files = {}
+         yield from super().post_process(*args, **kwargs)

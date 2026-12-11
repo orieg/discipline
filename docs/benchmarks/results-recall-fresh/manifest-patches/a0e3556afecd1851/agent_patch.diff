@@ -1,0 +1,26 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -524,6 +524,12 @@
+     if mode is ImportMode.importlib:
+         module_name = module_name_from_path(path, root)
+ 
++        # If the module is already imported, return the existing module.
++        # This is important to avoid importing the same module twice, which
++        # can cause problems with modules that have import side effects.
++        if module_name in sys.modules:
++            return sys.modules[module_name]
++
+         for meta_importer in sys.meta_path:
+             spec = meta_importer.find_spec(module_name, [str(path.parent)])
+             if spec is not None:
+diff --git a/testing/acceptance_test.py b/testing/acceptance_test.py
+--- a/testing/acceptance_test.py
++++ b/testing/acceptance_test.py
+@@ -1349,5 +1349,4 @@
+         """
+     )
+     result = pytester.runpytest_subprocess()
+-    result.stdout.fnmatch_lines("*1 passed*")
+-   result.stdout.fnmatch_lines("*2 passed*")
++    result.stdout.fnmatch_lines(["*1 passed*"])

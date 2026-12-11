@@ -1,0 +1,15 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -1053,6 +1053,11 @@
+             ] if x
+         ]
+ 
++    def get_group_by_cols(self, alias=None):
++        # Subqueries shouldn't be included in GROUP BY clause because they
++        # are scalar subqueries that return a single value per row.
++        return []
++
+     def relabeled_clone(self, change_map):
+         clone = self.copy()
+         clone.queryset.query = clone.queryset.query.relabeled_clone(change_map)

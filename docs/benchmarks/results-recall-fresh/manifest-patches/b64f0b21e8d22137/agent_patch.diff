@@ -1,0 +1,51 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -1,6 +1,7 @@
+ import copy
+ import datetime
+ import inspect
++import uuid
+ from decimal import Decimal
+ 
+ from django.core.exceptions import EmptyResultSet, FieldError
+@@ -695,6 +696,39 @@
+     def __repr__(self):
+         return "{}({})".format(self.__class__.__name__, self.value)
+ 
++    def _resolve_output_field(self):
++        """
++        Attempt to infer the output field type for the value.
++        """
++        # `bool` must be checked before `int` because `bool` is a subclass of `int`.
++        # `datetime.datetime` must be checked before `datetime.date` because
++        # `datetime.datetime` is a subclass of `datetime.date`.
++        if isinstance(self.value, bool):
++            return fields.BooleanField()
++        elif isinstance(self.value, int):
++            return fields.IntegerField()
++        elif isinstance(self.value, float):
++            return fields.FloatField()
++        elif isinstance(self.value, Decimal):
++            return fields.DecimalField()
++        elif isinstance(self.value, str):
++            return fields.CharField()
++        elif isinstance(self.value, bytes):
++            return fields.BinaryField()
++        elif isinstance(self.value, uuid.UUID):
++            return fields.UUIDField()
++        elif isinstance(self.value, datetime.date):
++            if isinstance(self.value, datetime.datetime):
++                return fields.DateTimeField()
++            return fields.DateField()
++        elif isinstance(self.value, datetime.time):
++            return fields.TimeField()
++        elif isinstance(self.value, datetime.timedelta):
++            return fields.DurationField()
++        elif self.value is None:
++            return fields.Field()
++        raise FieldError('Cannot resolve expression type, unknown output_field')
++
+     def as_sql(self, compiler, connection):
+         connection.ops.check_expression_support(self)
+         val = self.value

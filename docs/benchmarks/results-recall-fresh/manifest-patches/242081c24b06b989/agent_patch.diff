@@ -1,0 +1,25 @@
+diff --git a/sympy/sets/fancysets.py b/sympy/sets/fancysets.py
+--- a/sympy/sets/fancysets.py
++++ b/sympy/sets/fancysets.py
+@@ -613,7 +613,20 @@
+             if start == stop:
+                 null = True
+             else:
+-                end = stop
++                # Try to canonicalize the stop value when step sign is known
++                step_sign = step.is_positive
++                if step_sign is None:
++                    step_sign = -step.is_positive  # check negative by negating
++                if step_sign is True:
++                    n = ceiling((stop - start)/step)
++                    end = start + n*step
++                elif step_sign is False:
++                    # For negative step, use ceiling of (start - stop)/(-step)
++                    n = ceiling((start - stop)/(-step))
++                    end = start + n*step
++                else:
++                    # Step sign is unknown, keep stop as is
++                    end = stop
+         elif start.is_infinite:
+             span = step*(stop - start)
+             if span is S.NaN or span <= 0:

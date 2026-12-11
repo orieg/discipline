@@ -1,0 +1,15 @@
+diff --git a/sympy/combinatorics/partitions.py b/sympy/combinatorics/partitions.py
+--- a/sympy/combinatorics/partitions.py
++++ b/sympy/combinatorics/partitions.py
+@@ -130,6 +130,11 @@
+                                       for p in self.args])
+         return self._partition
+ 
++    def _sympystr(self, printer):
++        return 'Partition(%s)' % ', '.join(
++            '{%s}' % ', '.join(printer.doprint(e) for e in part)
++            for part in self.args)
++
+     def __add__(self, other):
+         """
+         Return permutation whose rank is ``other`` greater than current rank,

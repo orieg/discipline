@@ -1,0 +1,189 @@
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -528,19 +528,97 @@
+                 module.load_configuration(self)
+ 
+     def _load_reporter(self):
+-        name = self._reporter_name.lower()
+-        if name in self._reporters:
+-            self.set_reporter(self._reporters[name]())
++        # Check if we have multiple reporters specified (comma-separated)
++        # Use original case for custom class names, but check case-insensitively
++        if "," in self._reporter_name:
++            self._load_multi_reporter(self._reporter_name)
+         else:
+-            try:
+-                reporter_class = self._load_reporter_class()
+-            except (ImportError, AttributeError) as e:
+-                raise exceptions.InvalidReporterError(name) from e
++            name = self._reporter_name.lower()
++            if name in self._reporters:
++                self.set_reporter(self._reporters[name]())
+             else:
+-                self.set_reporter(reporter_class())
++                try:
++                    reporter_class = self._load_reporter_class()
++                except (ImportError, AttributeError) as e:
++                    raise exceptions.InvalidReporterError(name) from e
++                else:
++                    self.set_reporter(reporter_class())
++
++    def _load_multi_reporter(self, format_string):
++        """Load multiple reporters from a comma-separated format string.
++        
++        Each format can be:
++        - A reporter name (e.g., "text", "json")
++        - A reporter name with output file (e.g., "json:/path/to/output.json")
++        - A fully qualified reporter class name (e.g., "mymodule.MyReporter")
++        - A fully qualified reporter class name with output file
++          (e.g., "mymodule.MyReporter:/path/to/output.txt")
++        """
++        from pylint.reporters.multi_reporter import MultiReporter
++
++        multi_reporter = MultiReporter(self)
++        formats = format_string.split(",")
++        for fmt in formats:
++            fmt = fmt.strip()
++            if not fmt:
++                continue
++            reporter = self._load_single_reporter(fmt)
++            multi_reporter.add_reporter(reporter)
++        self.set_reporter(multi_reporter)
++
++    def _load_single_reporter(self, format_spec):
++        """Load a single reporter from a format specification.
++        
++        The format can be:
++        - A reporter name (e.g., "text")
++        - A reporter name with output file (e.g., "json:/path/to/output.json")
++        - A fully qualified reporter class name (e.g., "mymodule.MyReporter")
++        - A fully qualified reporter class name with output file
++          (e.g., "mymodule.MyReporter:/path/to/output.txt")
++        
++        Returns a reporter instance.
++        """
++        import os
++
++        # Check if there's an output file specified (format:report)
++        output_file = None
++        if ":" in format_spec:
++            format_spec, output_file = format_spec.rsplit(":", 1)
++            output_file = output_file.strip()
++            if not output_file:
++                output_file = None
++
++        format_spec = format_spec.strip()
++        
++        # Create the reporter
++        reporter = self._create_reporter(format_spec)
++
++        # Set the output if specified
++        if output_file:
++            reporter.out = open(output_file, "w", encoding="utf-8")
++        elif output_file is None and reporter.out is None:
++            reporter.out = sys.stdout
++
++        return reporter
++
++    def _create_reporter(self, format_spec):
++        """Create a reporter instance from a format name or class name."""
++        # First, try to find the reporter by name (case-insensitive lookup)
++        name_lower = format_spec.lower()
++        if name_lower in self._reporters:
++            return self._reporters[name_lower]()
++        
++        # If not found, try to load it as a custom class
++        try:
++            reporter_class = self._load_reporter_class(format_spec)
++        except (ImportError, AttributeError) as e:
++            raise exceptions.InvalidReporterError(name_lower) from e
++        else:
++            return reporter_class()
+ 
+-    def _load_reporter_class(self):
+-        qname = self._reporter_name
++    def _load_reporter_class(self, qname=None):
++        if qname is None:
++            qname = self._reporter_name
+         module_part = astroid.modutils.get_module_part(qname)
+         module = astroid.modutils.load_module_from_name(module_part)
+         class_name = qname.split(".")[-1]
+diff --git a/pylint/reporters/multi_reporter.py b/pylint/reporters/multi_reporter.py
+new file mode 100644
+--- /dev/null
++++ b/pylint/reporters/multi_reporter.py
+@@ -0,0 +1,73 @@
++# Licensed under the GPL: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
++# For details: https://github.com/PyCQA/pylint/blob/master/LICENSE
++
++"""Multi-reporter that allows multiple output formats simultaneously."""
++
++import sys
++
++
++class MultiReporter:
++    """Wraps multiple reporters to allow multiple output formats simultaneously."""
++
++    def __init__(self, linter):
++        self.linter = linter
++        self._reporters = []
++
++    def add_reporter(self, reporter):
++        """Add a reporter to the multi-reporter."""
++        reporter.linter = self.linter
++        self._reporters.append(reporter)
++
++    def handle_message(self, msg):
++        """Handle a new message triggered on the current file.
++        
++        Forwards the message to all child reporters.
++        """
++        for reporter in self._reporters:
++            reporter.handle_message(msg)
++
++    def display_messages(self, layout):
++        """Display the messages."""
++        for reporter in self._reporters:
++            reporter.display_messages(layout)
++
++    def display_reports(self, layout):
++        """Display the reports."""
++        for reporter in self._reporters:
++            reporter.display_reports(layout)
++
++    def on_set_current_module(self, module, filepath):
++        """Hook called when a module starts to be analysed."""
++        for reporter in self._reporters:
++            reporter.on_set_current_module(module, filepath)
++
++    def on_close(self, stats, previous_stats):
++        """Hook called when a module finished analyzing."""
++        for reporter in self._reporters:
++            reporter.on_close(stats, previous_stats)
++
++    def set_output(self, output=None):
++        """Setting the output is not supported for MultiReporter."""
++        raise NotImplementedError(
++            "set_output is not supported when using multiple output formats"
++        )
++
++    def writeln(self, string=""):
++        """Write a line to all reporters."""
++        for reporter in self._reporters:
++            reporter.writeln(string)
++
++    def close_output_files(self):
++        """Close all output file handles that were opened by reporters."""
++        for reporter in self._reporters:
++            if reporter.out is not None and hasattr(reporter.out, "close"):
++                try:
++                    reporter.out.close()
++                except (OSError, ValueError):
++                    # File might already be closed or in an invalid state
++                    pass
++
++    def _display(self, layout):
++        """Display the layout. Forwards to all reporters."""
++        for reporter in self._reporters:
++            reporter._display(layout)

@@ -1,0 +1,18 @@
+diff --git a/sklearn/linear_model/omp.py b/sklearn/linear_model/omp.py
+--- a/sklearn/linear_model/omp.py
++++ b/sklearn/linear_model/omp.py
+@@ -189,9 +189,12 @@
+     n_active : int
+         Number of active features at convergence.
+     """
+-    Gram = Gram.copy('F') if copy_Gram else np.asfortranarray(Gram)
++    if copy_Gram or not Gram.flags.writeable:
++        Gram = Gram.copy('F')
++    else:
++        Gram = np.asfortranarray(Gram)
+ 
+-    if copy_Xy:
++    if copy_Xy or not Xy.flags.writeable:
+         Xy = Xy.copy()
+ 
+     min_float = np.finfo(Gram.dtype).eps

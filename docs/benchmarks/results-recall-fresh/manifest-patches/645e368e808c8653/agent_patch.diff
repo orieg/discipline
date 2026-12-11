@@ -1,0 +1,31 @@
+diff --git a/django/http/request.py b/django/http/request.py
+--- a/django/http/request.py
++++ b/django/http/request.py
+@@ -377,6 +377,15 @@
+             return None
+         return header.replace('_', '-').title()
+ 
++    def __getitem__(self, key):
++        # Look up using the original key first (with hyphens)
++        try:
++            return self._store[key.lower()][1]
++        except KeyError:
++            # Fall back to underscored version (for template compatibility)
++            # e.g., 'User_Agent' -> 'user-agent'
++            return self._store[key.lower().replace('_', '-')][1]
++
+ 
+ class QueryDict(MultiValueDict):
+     """
+diff --git a/tests/requests/tests.py b/tests/requests/tests.py
+--- a/tests/requests/tests.py
++++ b/tests/requests/tests.py
+@@ -899,7 +899,7 @@
+         self.assertEqual(request.headers['user_agent'], 'python-requests/1.2.0')
+         self.assertEqual(request.headers['Content-Type'], 'text/html')
+         self.assertEqual(request.headers['Content-Length'], '100')
+-       self.assertEqual(request.headers['User-Agent'], 'invalid-agent')
++        self.assertEqual(request.headers['User_Agent'], 'python-requests/1.2.0')
+ 
+     def test_wsgi_request_headers_get(self):
+         request = WSGIRequest(self.ENVIRON)

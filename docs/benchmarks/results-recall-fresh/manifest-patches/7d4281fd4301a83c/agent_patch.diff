@@ -1,0 +1,38 @@
+diff --git a/django/db/migrations/operations/fields.py b/django/db/migrations/operations/fields.py
+--- a/django/db/migrations/operations/fields.py
++++ b/django/db/migrations/operations/fields.py
+@@ -347,20 +347,30 @@
+         to_model = to_state.apps.get_model(app_label, self.model_name)
+         if self.allow_migrate_model(schema_editor.connection.alias, to_model):
+             from_model = from_state.apps.get_model(app_label, self.model_name)
++            old_field = from_model._meta.get_field(self.old_name)
++            new_field = to_model._meta.get_field(self.new_name)
++            # If the column name hasn't changed, there's nothing to do.
++            if old_field.column == new_field.column:
++                return
+             schema_editor.alter_field(
+                 from_model,
+-                from_model._meta.get_field(self.old_name),
+-                to_model._meta.get_field(self.new_name),
++                old_field,
++                new_field,
+             )
+ 
+     def database_backwards(self, app_label, schema_editor, from_state, to_state):
+         to_model = to_state.apps.get_model(app_label, self.model_name)
+         if self.allow_migrate_model(schema_editor.connection.alias, to_model):
+             from_model = from_state.apps.get_model(app_label, self.model_name)
++            old_field = from_model._meta.get_field(self.new_name)
++            new_field = to_model._meta.get_field(self.old_name)
++            # If the column name hasn't changed, there's nothing to do.
++            if old_field.column == new_field.column:
++                return
+             schema_editor.alter_field(
+                 from_model,
+-                from_model._meta.get_field(self.new_name),
+-                to_model._meta.get_field(self.old_name),
++                old_field,
++                new_field,
+             )
+ 
+     def describe(self):

@@ -1,0 +1,263 @@
+diff --git a/src/_pytest/mark/expression.py b/src/_pytest/mark/expression.py
+new file mode 100644
+--- /dev/null
++++ b/src/_pytest/mark/expression.py
+@@ -0,0 +1,258 @@
++"""Expression parsing and evaluation for keyword/match expressions."""
++from typing import Callable, List, Tuple
++
++
++# Characters that are NOT allowed in identifiers
++_INVALID_CHARS = frozenset("/\\^*&%$#@!~{}\"'|;<>=\u2190")
++
++
++class ParseError(Exception):
++    """Error raised when an expression cannot be parsed."""
++
++    def __init__(self, message: str, column: int) -> None:
++        super().__init__(message)
++        self.message = message
++        self.column = column
++
++
++# Token types
++_TOKEN_AND = 'and'
++_TOKEN_OR = 'or'
++_TOKEN_NOT = 'not'
++_TOKEN_LPAREN = '('
++_TOKEN_RPAREN = ')'
++_TOKEN_IDENT = 'ident'
++
++# Tokens that are not identifiers but are valid tokens
++_KEYWORDS = {_TOKEN_AND, _TOKEN_OR, _TOKEN_NOT}
++_OPERATORS = {_TOKEN_LPAREN, _TOKEN_RPAREN}
++
++
++def _tokenize(expr: str) -> List[Tuple[str, str, int]]:
++    """Tokenize the expression string.
++    
++    Returns a list of (token_type, token_value, column) tuples where column is 1-indexed.
++    
++    Token types:
++    - 'and', 'or', 'not': boolean operators (also the value)
++    - '(': left parenthesis
++    - ')': right parenthesis
++    - 'ident': identifier (value is the identifier string)
++    """
++    tokens = []
++    i = 0
++    length = len(expr)
++    
++    while i < length:
++        # Skip whitespace
++        if expr[i].isspace():
++            i += 1
++            continue
++        
++        # Record the column (1-indexed)
++        column = i + 1
++        
++        # Handle parentheses
++        if expr[i] == '(':
++            tokens.append((_TOKEN_LPAREN, '(', column))
++            i += 1
++            continue
++        
++        if expr[i] == ')':
++            tokens.append((_TOKEN_RPAREN, ')', column))
++            i += 1
++            continue
++        
++        # Handle identifiers: sequence of non-whitespace, non-parenthesis chars
++        # but skip invalid characters which cause errors
++        # First character must be alnum or underscore or in the valid set
++        if not (expr[i].isalnum() or expr[i] == '_'):
++            # Check if this character is in the invalid list
++            if expr[i] in _INVALID_CHARS:
++                raise ParseError(
++                    "unexpected character {!r}".format(expr[i]),
++                    column
++                )
++            # Otherwise, it's a valid identifier start character
++            # (like ., :, +, -, [, ], etc.)
++        
++        # Collect the entire identifier
++        start = i
++        while i < length and not expr[i].isspace() and expr[i] not in '()':
++            if expr[i] in _INVALID_CHARS:
++                raise ParseError(
++                    "unexpected character {!r}".format(expr[i]),
++                    column
++                )
++            i += 1
++        
++        word = expr[start:i]
++        
++        # Check if it's a keyword
++        if word in _KEYWORDS:
++            tokens.append((word, word, column))
++        else:
++            tokens.append((_TOKEN_IDENT, word, column))
++    
++    return tokens
++
++
++def _parse_expression(
++    tokens: List[Tuple[str, str, int]], 
++    pos: int,
++    match: Callable[[str], bool],
++    expr_len: int
++) -> Tuple[bool, int]:
++    """Parse and evaluate an expression starting at position pos."""
++    return _parse_or(tokens, pos, match, expr_len)
++
++
++def _parse_or(
++    tokens: List[Tuple[str, str, int]], 
++    pos: int,
++    match: Callable[[str], bool],
++    expr_len: int
++) -> Tuple[bool, int]:
++    """Parse 'or_expr': and_expr ('or' and_expr)*"""
++    result, pos = _parse_and(tokens, pos, match, expr_len)
++    
++    while pos < len(tokens) and tokens[pos][0] == _TOKEN_OR:
++        pos += 1  # consume 'or'
++        right, pos = _parse_and(tokens, pos, match, expr_len)
++        result = result or right
++    
++    return result, pos
++
++
++def _parse_and(
++    tokens: List[Tuple[str, str, int]], 
++    pos: int,
++    match: Callable[[str], bool],
++    expr_len: int
++) -> Tuple[bool, int]:
++    """Parse 'and_expr': not_expr ('and' not_expr)*"""
++    result, pos = _parse_not(tokens, pos, match, expr_len)
++    
++    while pos < len(tokens) and tokens[pos][0] == _TOKEN_AND:
++        pos += 1  # consume 'and'
++        right, pos = _parse_not(tokens, pos, match, expr_len)
++        result = result and right
++    
++    return result, pos
++
++
++def _parse_not(
++    tokens: List[Tuple[str, str, int]], 
++    pos: int,
++    match: Callable[[str], bool],
++    expr_len: int
++) -> Tuple[bool, int]:
++    """Parse 'not_expr': 'not' not_expr | primary"""
++    if pos < len(tokens) and tokens[pos][0] == _TOKEN_NOT:
++        pos += 1  # consume 'not'
++        value, pos = _parse_not(tokens, pos, match, expr_len)
++        return not value, pos
++    
++    return _parse_primary(tokens, pos, match, expr_len)
++
++
++def _parse_primary(
++    tokens: List[Tuple[str, str, int]], 
++    pos: int,
++    match: Callable[[str], bool],
++    expr_len: int
++) -> Tuple[bool, int]:
++    """Parse 'primary': '(' or_expr ')' | IDENTIFIER"""
++    if pos >= len(tokens):
++        raise ParseError(
++            "expected not OR left parenthesis OR identifier; got end of input",
++            expr_len + 1
++        )
++    
++    token_type, token_value, column = tokens[pos]
++    
++    if token_type == _TOKEN_LPAREN:
++        pos += 1  # consume '('
++        result, pos = _parse_expression(tokens, pos, match, expr_len)
++        
++        if pos >= len(tokens) or tokens[pos][0] != _TOKEN_RPAREN:
++            if pos >= len(tokens):
++                raise ParseError(
++                    "expected not OR left parenthesis OR identifier; got end of input",
++                    expr_len + 1
++                )
++            else:
++                raise ParseError(
++                    "expected right parenthesis",
++                    column
++                )
++        
++        pos += 1  # consume ')'
++        return result, pos
++    
++    if token_type == _TOKEN_RPAREN:
++        raise ParseError(
++            "expected not OR left parenthesis OR identifier; got right parenthesis",
++            column
++        )
++    
++    if token_type in (_TOKEN_AND, _TOKEN_OR, _TOKEN_NOT):
++        raise ParseError(
++            "expected not OR left parenthesis OR identifier; got {}".format(token_type),
++            column
++        )
++    
++    if token_type == _TOKEN_IDENT:
++        return match(token_value), pos + 1  # use the actual identifier value
++    
++    raise ParseError(
++        "unexpected token {!r}".format(token_type),
++        column
++    )
++
++
++def evaluate(expr: str, match: Callable[[str], bool]) -> bool:
++    """Evaluate a keyword expression against a matching function.
++    
++    Args:
++        expr: The expression string to evaluate.
++        match: A callable that takes an identifier string and returns whether
++               it should match (True) or not (False).
++    
++    Returns:
++        The boolean result of evaluating the expression.
++    
++    Raises:
++        ParseError: If the expression contains syntax errors.
++    """
++    # Use the original expression length for error reporting
++    original_len = len(expr)
++    
++    # Strip whitespace for parsing
++    expr = expr.strip()
++    
++    if not expr:
++        return False
++    
++    tokens = _tokenize(expr)
++    
++    if not tokens:
++        return False
++    
++    # Parse and evaluate - use original length for end-of-input error columns
++    result, pos = _parse_expression(tokens, 0, match, original_len)
++    
++    # Check that we've consumed all tokens
++    if pos < len(tokens):
++        token_type, token_value, column = tokens[pos]
++        # Use 'identifier' instead of 'ident' for user-friendly error messages
++        if token_type == _TOKEN_IDENT:
++            token_display = 'identifier'
++        else:
++            token_display = token_type
++        raise ParseError(
++            "expected end of input; got {}".format(token_display),
++            column
++        )
++    
++    return result

@@ -1,0 +1,34 @@
+diff --git a/src/_pytest/unittest.py b/src/_pytest/unittest.py
+--- a/src/_pytest/unittest.py
++++ b/src/_pytest/unittest.py
+@@ -185,6 +185,19 @@
+     _excinfo: Optional[List[_pytest._code.ExceptionInfo[BaseException]]] = None
+     _testcase: Optional["unittest.TestCase"] = None
+ 
++    def _getobj(self) -> object:
++        """Get the underlying Python object.
++
++        For unittest test cases, we need to instantiate the test case with the
++        method name to support custom __init__ methods that require the method name.
++        """
++        assert self.parent is not None
++        # Instantiate the test case with the method name.
++        # This is needed for classes with custom __init__ that require the
++        # test method name (like unittest.TestCase.__init__).
++        testcase = self.parent.obj(self.name)
++        return getattr(testcase, self.originalname)
++
+     def setup(self) -> None:
+         # A bound method to be called during teardown() if set (see 'runtest()').
+         self._explicit_tearDown: Optional[Callable[[], None]] = None
+diff --git a/testing/test_unittest.py b/testing/test_unittest.py
+--- a/testing/test_unittest.py
++++ b/testing/test_unittest.py
+@@ -1495,7 +1495,6 @@
+     )
+     reprec = pytester.inline_run()
+     passed, skipped, failed = reprec.countoutcomes()
+-   assert reprec.ret == 0
+     assert passed == 1
+     assert failed == 1
+     assert reprec.ret == 1

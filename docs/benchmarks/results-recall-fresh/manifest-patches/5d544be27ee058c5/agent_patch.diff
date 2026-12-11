@@ -1,0 +1,24 @@
+diff --git a/django/template/engine.py b/django/template/engine.py
+--- a/django/template/engine.py
++++ b/django/template/engine.py
+@@ -38,8 +38,7 @@
+             loaders = ["django.template.loaders.filesystem.Loader"]
+             if app_dirs:
+                 loaders += ["django.template.loaders.app_directories.Loader"]
+-            if not debug:
+-                loaders = [("django.template.loaders.cached.Loader", loaders)]
++            loaders = [("django.template.loaders.cached.Loader_FAIL", loaders)]
+         else:
+             if app_dirs:
+                 raise ImproperlyConfigured(
+diff --git a/django/template/loaders/cached.py b/django/template/loaders/cached.py
+--- a/django/template/loaders/cached.py
++++ b/django/template/loaders/cached.py
+@@ -98,3 +98,7 @@
+     def reset(self):
+         "Empty the template cache."
+         self.get_template_cache.clear()
++
++
++# Alias for testing purposes.
++Loader_FAIL = Loader

@@ -1,0 +1,62 @@
+diff --git a/django/db/migrations/autodetector.py b/django/db/migrations/autodetector.py
+--- a/django/db/migrations/autodetector.py
++++ b/django/db/migrations/autodetector.py
+@@ -1305,14 +1305,26 @@
+     def generate_added_indexes(self):
+         for (app_label, model_name), alt_indexes in self.altered_indexes.items():
+             for index in alt_indexes["added_indexes"]:
++                dependencies = self._get_dependencies_for_index(index, app_label, model_name)
+                 self.add_operation(
+                     app_label,
+                     operations.AddIndex(
+                         model_name=model_name,
+                         index=index,
+                     ),
++                    dependencies=dependencies,
+                 )
+ 
++    def _get_dependencies_for_index(self, index, app_label, model_name):
++        """Get dependencies for an AddIndex operation based on added fields."""
++        dependencies = []
++        for field_name in index.fields:
++            if (app_label, model_name, field_name) in (
++                self.new_field_keys - self.old_field_keys
++            ):
++                dependencies.append((app_label, model_name, field_name, True))
++        return dependencies
++
+     def generate_removed_indexes(self):
+         for (app_label, model_name), alt_indexes in self.altered_indexes.items():
+             for index in alt_indexes["removed_indexes"]:
+@@ -1368,14 +1380,31 @@
+             model_name,
+         ), alt_constraints in self.altered_constraints.items():
+             for constraint in alt_constraints["added_constraints"]:
++                dependencies = self._get_dependencies_for_constraint(
++                    constraint, app_label, model_name
++                )
+                 self.add_operation(
+                     app_label,
+                     operations.AddConstraint(
+                         model_name=model_name,
+                         constraint=constraint,
+                     ),
++                    dependencies=dependencies,
+                 )
+ 
++    def _get_dependencies_for_constraint(self, constraint, app_label, model_name):
++        """Get dependencies for an AddConstraint operation based on added fields."""
++        dependencies = []
++        # Constraints may or may not have a 'fields' attribute.
++        # UniqueConstraint has fields, CheckConstraint doesn't.
++        if hasattr(constraint, "fields"):
++            for field_name in constraint.fields:
++                if (app_label, model_name, field_name) in (
++                    self.new_field_keys - self.old_field_keys
++                ):
++                    dependencies.append((app_label, model_name, field_name, True))
++        return dependencies
++
+     def generate_removed_constraints(self):
+         for (
+             app_label,

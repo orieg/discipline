@@ -1,0 +1,11 @@
+diff --git a/tests/migrations/test_autodetector.py b/tests/migrations/test_autodetector.py
+--- a/tests/migrations/test_autodetector.py
++++ b/tests/migrations/test_autodetector.py
+@@ -955,7 +955,6 @@
+         self.assertNumberMigrations(changes, 'app', 1)
+         self.assertOperationTypes(changes, 'app', 0, ['RenameField'])
+         self.assertOperationAttributes(changes, 'app', 0, 0, old_name='id', new_name='renamed_id')
+-       self.assertNumberMigrations(changes, 'app', 2)
+ 
+     def test_rename_field_preserved_db_column(self):
+         """

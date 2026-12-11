@@ -1,0 +1,19 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1013,6 +1013,15 @@
+ 
+         return ret
+ 
++    def add_content(self, more_content: Optional[StringList]) -> None:
++        """Add content from docstrings, attribute documentation and user."""
++        if more_content is None:
++            more_content = StringList()
++        old_indent = self.indent
++        self.indent += '   '
++        super().add_content(more_content)
++        self.indent = old_indent
++
+     def add_directive_header(self, sig: str) -> None:
+         Documenter.add_directive_header(self, sig)
+ 

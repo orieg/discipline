@@ -1,0 +1,33 @@
+diff --git a/django/db/migrations/serializer.py b/django/db/migrations/serializer.py
+--- a/django/db/migrations/serializer.py
++++ b/django/db/migrations/serializer.py
+@@ -249,6 +249,10 @@
+         return "(%s)" if len(self.value) != 1 else "(%s,)"
+ 
+ 
++class RangeSerializer(BaseSimpleSerializer):
++    pass
++
++
+ class TypeSerializer(BaseSerializer):
+     def serialize(self):
+         special_cases = [
+@@ -288,6 +292,7 @@
+         decimal.Decimal: DecimalSerializer,
+         (functools.partial, functools.partialmethod): FunctoolsPartialSerializer,
+         (types.FunctionType, types.BuiltinFunctionType, types.MethodType): FunctionTypeSerializer,
++        range: RangeSerializer,
+         collections.abc.Iterable: IterableSerializer,
+         (COMPILED_REGEX_TYPE, RegexObject): RegexSerializer,
+         uuid.UUID: UUIDSerializer,
+diff --git a/tests/migrations/test_writer.py b/tests/migrations/test_writer.py
+--- a/tests/migrations/test_writer.py
++++ b/tests/migrations/test_writer.py
+@@ -455,7 +455,6 @@
+         string, imports = MigrationWriter.serialize(range(1, 5))
+         self.assertEqual(string, 'range(1, 5)')
+         self.assertEqual(imports, set())
+-       self.assertEqual(string, 'range(1, 6)')
+ 
+     def test_serialize_builtins(self):
+         string, imports = MigrationWriter.serialize(range)

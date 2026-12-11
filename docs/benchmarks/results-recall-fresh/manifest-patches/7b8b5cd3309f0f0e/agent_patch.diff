@@ -1,0 +1,17 @@
+diff --git a/src/_pytest/nodes.py b/src/_pytest/nodes.py
+--- a/src/_pytest/nodes.py
++++ b/src/_pytest/nodes.py
+@@ -363,7 +363,12 @@
+ 
+         try:
+             os.getcwd()
+-            abspath = False
++            # If the cwd changed since the test started, we need to use
++            # absolute paths to avoid incorrect paths in the output (#6428).
++            if py.path.local() != self.config.invocation_dir:
++                abspath = True
++            else:
++                abspath = False
+         except OSError:
+             abspath = True
+ 

@@ -1,0 +1,14 @@
+diff --git a/astropy/io/fits/hdu/image.py b/astropy/io/fits/hdu/image.py
+--- a/astropy/io/fits/hdu/image.py
++++ b/astropy/io/fits/hdu/image.py
+@@ -282,6 +282,10 @@
+                 raise TypeError(
+                     f"data object {data!r} should have at least one dimension"
+                 )
++        elif data is not None and isinstance(data, np.ndarray) and data.shape == ():
++            raise TypeError(
++                f"data object {data!r} should have at least one dimension"
++            )
+ 
+         self.__dict__["data"] = data
+         self._modified = True

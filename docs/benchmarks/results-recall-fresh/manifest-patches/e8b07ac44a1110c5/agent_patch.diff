@@ -1,0 +1,117 @@
+diff --git a/sphinx/ext/autodoc/typehints.py b/sphinx/ext/autodoc/typehints.py
+--- a/sphinx/ext/autodoc/typehints.py
++++ b/sphinx/ext/autodoc/typehints.py
+@@ -86,29 +86,59 @@
+     return field_list
+ 
+ 
++def _get_argname(field_name: str) -> str:
++    """Get the argument name from a field name.
++    
++    For napoleon-style docstrings, the field names may be like:
++    - :param *args:
++    - :param **kwargs:
++    - :type *args:
++    - :type **kwargs:
++    
++    We need to strip the leading * and ** to match the annotation keys.
++    """
++    parts = re.split(' +', field_name)
++    if parts[0] == 'param':
++        if len(parts) == 2:
++            # :param xxx:
++            name = parts[1]
++        elif len(parts) > 2:
++            # :param xxx yyy:
++            name = ' '.join(parts[2:])
++        else:
++            return ''
++    elif parts[0] == 'type':
++        # :type xxx:
++        name = ' '.join(parts[1:])
++    else:
++        return ''
++    
++    # Strip leading * and ** to match annotation keys
++    if name.startswith('**'):
++        name = name[2:]
++    elif name.startswith('*'):
++        name = name[1:]
++    
++    return name
++
++
+ def modify_field_list(node: nodes.field_list, annotations: Dict[str, str],
+                       suppress_rtype: bool = False) -> None:
+     arguments: Dict[str, Dict[str, bool]] = {}
+     fields = cast(Iterable[nodes.field], node)
+     for field in fields:
+         field_name = field[0].astext()
+-        parts = re.split(' +', field_name)
+-        if parts[0] == 'param':
+-            if len(parts) == 2:
+-                # :param xxx:
+-                arg = arguments.setdefault(parts[1], {})
+-                arg['param'] = True
+-            elif len(parts) > 2:
+-                # :param xxx yyy:
+-                name = ' '.join(parts[2:])
+-                arg = arguments.setdefault(name, {})
++        if field_name.startswith('param '):
++            argname = _get_argname(field_name)
++            if argname:
++                arg = arguments.setdefault(argname, {})
+                 arg['param'] = True
++        elif field_name.startswith('type '):
++            argname = _get_argname(field_name)
++            if argname:
++                arg = arguments.setdefault(argname, {})
+                 arg['type'] = True
+-        elif parts[0] == 'type':
+-            name = ' '.join(parts[1:])
+-            arg = arguments.setdefault(name, {})
+-            arg['type'] = True
+-        elif parts[0] == 'rtype':
++        elif field_name == 'rtype':
+             arguments['return'] = {'type': True}
+ 
+     for name, annotation in annotations.items():
+@@ -148,22 +178,23 @@
+     has_type = set()  # type: Set[str]
+     for field in fields:
+         field_name = field[0].astext()
+-        parts = re.split(' +', field_name)
+-        if parts[0] == 'param':
+-            if len(parts) == 2:
+-                # :param xxx:
+-                has_description.add(parts[1])
+-            elif len(parts) > 2:
+-                # :param xxx yyy:
+-                name = ' '.join(parts[2:])
+-                has_description.add(name)
+-                has_type.add(name)
+-        elif parts[0] == 'type':
+-            name = ' '.join(parts[1:])
+-            has_type.add(name)
+-        elif parts[0] in ('return', 'returns'):
++        if field_name.startswith('param '):
++            argname = _get_argname(field_name)
++            if argname:
++                has_description.add(argname)
++                # Check if there's already a type annotation in the field name
++                # The format is :param type name: where type is parts[1] and name is parts[2:]
++                parts = re.split(' +', field_name)
++                if len(parts) > 2:
++                    # There's a type in the field name
++                    has_type.add(argname)
++        elif field_name.startswith('type '):
++            argname = _get_argname(field_name)
++            if argname:
++                has_type.add(argname)
++        elif field_name in ('return', 'returns'):
+             has_description.add('return')
+-        elif parts[0] == 'rtype':
++        elif field_name == 'rtype':
+             has_type.add('return')
+ 
+     # Add 'type' for parameters with a description but no declared type.

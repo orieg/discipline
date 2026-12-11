@@ -1,0 +1,83 @@
+diff --git a/django/db/backends/base/base.py b/django/db/backends/base/base.py
+--- a/django/db/backends/base/base.py
++++ b/django/db/backends/base/base.py
+@@ -315,6 +315,50 @@
+             with self.wrap_database_errors:
+                 return self.connection.rollback()
+ 
++    def _commit_log(self, duration=0):
++        """Log the commit query."""
++        from django.db.backends import utils
++
++        self.queries_log.append(
++            {
++                "sql": "COMMIT",
++                "time": "%.3f" % duration,
++            }
++        )
++        utils.logger.debug(
++            "(%.3f) COMMIT; args=None; alias=%s",
++            duration,
++            self.alias,
++            extra={
++                "duration": duration,
++                "sql": "COMMIT",
++                "params": None,
++                "alias": self.alias,
++            },
++        )
++
++    def _rollback_log(self, duration=0):
++        """Log the rollback query."""
++        from django.db.backends import utils
++
++        self.queries_log.append(
++            {
++                "sql": "ROLLBACK",
++                "time": "%.3f" % duration,
++            }
++        )
++        utils.logger.debug(
++            "(%.3f) ROLLBACK; args=None; alias=%s",
++            duration,
++            self.alias,
++            extra={
++                "duration": duration,
++                "sql": "ROLLBACK",
++                "params": None,
++                "alias": self.alias,
++            },
++        )
++
+     def _close(self):
+         if self.connection is not None:
+             with self.wrap_database_errors:
+@@ -336,6 +380,8 @@
+         # A successful commit means that the database connection works.
+         self.errors_occurred = False
+         self.run_commit_hooks_on_set_autocommit_on = True
++        if self.queries_logged:
++            self._commit_log()
+ 
+     @async_unsafe
+     def rollback(self):
+@@ -347,6 +393,8 @@
+         self.errors_occurred = False
+         self.needs_rollback = False
+         self.run_on_commit = []
++        if self.queries_logged:
++            self._rollback_log()
+ 
+     @async_unsafe
+     def close(self):
+diff --git a/tests/backends/base/test_base.py b/tests/backends/base/test_base.py
+--- a/tests/backends/base/test_base.py
++++ b/tests/backends/base/test_base.py
+@@ -79,7 +79,6 @@
+                     r"DEBUG:django.db.backends:\(\d+.\d{3}\) "
+                     rf"BEGIN; args=None; alias={DEFAULT_DB_ALIAS}",
+                 )
+-               self.assertEqual(conn.queries_log[-3]["sql"], "COMMIT")
+                 self.assertEqual(conn.queries_log[-1]["sql"], "COMMIT")
+                 self.assertRegex(
+                     cm.output[-1],

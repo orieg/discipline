@@ -1,0 +1,30 @@
+diff --git a/sympy/functions/elementary/complexes.py b/sympy/functions/elementary/complexes.py
+--- a/sympy/functions/elementary/complexes.py
++++ b/sympy/functions/elementary/complexes.py
+@@ -750,6 +750,26 @@
+             return rv
+         if arg_ != arg:
+             return cls(arg_, evaluate=False)
++        # Simplify arg of a real number
++        if y.is_zero:
++            from sympy import Piecewise
++            # arg of a real number is 0 if positive, pi if negative, NaN if zero
++            if x.is_positive:
++                return S.Zero
++            if x.is_negative:
++                return pi
++            if x.is_zero:
++                return S.NaN
++            if x.is_extended_positive is False:
++                # x is known to be non-positive but not zero
++                return pi
++            if x.is_extended_negative is False:
++                # x is known to be non-negative but not zero
++                return S.Zero
++            # Can't determine sign, use Piecewise
++            # Note: we use Ne(x, 0) for the second condition instead of x < 0
++            # to avoid issues with NaN comparisons
++            return Piecewise((S.Zero, x > 0), (S.NaN, x == 0), (pi, True))
+ 
+     def _eval_derivative(self, t):
+         x, y = self.args[0].as_real_imag()

@@ -1,0 +1,34 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -581,6 +581,7 @@
+     logical operators, etc.
+     """
+     printmethod = "_numpycode"
++    language = "Python with NumPy"
+ 
+     _kf = dict(chain(
+         PythonCodePrinter._kf.items(),
+@@ -850,6 +851,22 @@
+             self._print(expr.args[1]),
+             self._print(expr.args[2]))
+ 
++    def _print_lowergamma(self, expr):
++        a, x = expr.args
++        return "{0}({1})*{2}({1}, {3})".format(
++            self._module_format('scipy.special.gamma'),
++            self._print(a),
++            self._module_format('scipy.special.gammainc'),
++            self._print(x))
++
++    def _print_uppergamma(self, expr):
++        a, x = expr.args
++        return "{0}({1})*{2}({1}, {3})".format(
++            self._module_format('scipy.special.gamma'),
++            self._print(a),
++            self._module_format('scipy.special.gammaincc'),
++            self._print(x))
++
+ for k in SciPyPrinter._kf:
+     setattr(SciPyPrinter, '_print_%s' % k, _print_known_func)
+ 

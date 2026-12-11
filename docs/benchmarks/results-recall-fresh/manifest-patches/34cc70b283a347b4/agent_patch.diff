@@ -1,0 +1,23 @@
+diff --git a/sphinx/ext/napoleon/docstring.py b/sphinx/ext/napoleon/docstring.py
+--- a/sphinx/ext/napoleon/docstring.py
++++ b/sphinx/ext/napoleon/docstring.py
+@@ -319,14 +319,14 @@
+ 
+     def _escape_args_and_kwargs(self, name: str) -> str:
+         if name.endswith('_'):
+-            name = name[:-1] + r'\_'
+-
+-        if name[:2] == '**':
++            if self._config.strip_signature_backslash:
++                name = name[:-1] + r'\_'
++        elif name[:2] == '**':
+             return r'\*\*' + name[2:]
+         elif name[:1] == '*':
+             return r'\*' + name[1:]
+-        else:
+-            return name
++
++        return name
+ 
+     def _fix_field_desc(self, desc: List[str]) -> List[str]:
+         if self._is_list(desc):

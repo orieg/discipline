@@ -1,0 +1,22 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -1926,6 +1926,18 @@
+                         id='models.W038',
+                     )
+                 )
++        # Check fields in UniqueConstraint constraints.
++        errors.extend(
++            cls._check_local_fields(
++                (
++                    field
++                    for constraint in cls._meta.constraints
++                    if isinstance(constraint, UniqueConstraint)
++                    for field in constraint.fields
++                ),
++                'constraints',
++            )
++        )
+         return errors
+ 
+ 

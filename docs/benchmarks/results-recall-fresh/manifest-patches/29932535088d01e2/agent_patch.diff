@@ -1,0 +1,44 @@
+diff --git a/sphinx/builders/gettext.py b/sphinx/builders/gettext.py
+--- a/sphinx/builders/gettext.py
++++ b/sphinx/builders/gettext.py
+@@ -316,7 +316,7 @@
+ def setup(app: Sphinx) -> Dict[str, Any]:
+     app.add_builder(MessageCatalogBuilder)
+ 
+-    app.add_config_value('gettext_compact', True, 'gettext')
++    app.add_config_value('gettext_compact', '', 'gettext')
+     app.add_config_value('gettext_location', True, 'gettext')
+     app.add_config_value('gettext_uuid', False, 'gettext')
+     app.add_config_value('gettext_auto_build', True, 'env')
+diff --git a/sphinx/util/i18n.py b/sphinx/util/i18n.py
+--- a/sphinx/util/i18n.py
++++ b/sphinx/util/i18n.py
+@@ -14,7 +14,7 @@
+ from collections import namedtuple
+ from datetime import datetime, timezone
+ from os import path
+-from typing import Callable, Generator, List, Set, Tuple
++from typing import Callable, Generator, List, Set, Tuple, Union
+ 
+ import babel.dates
+ from babel.messages.mofile import write_mo
+@@ -128,11 +128,16 @@
+     return ret
+ 
+ 
+-def docname_to_domain(docname: str, compation: bool) -> str:
++def docname_to_domain(docname: str, compact: Union[bool, str]) -> str:
+     """Convert docname to domain for catalogs."""
+-    if compation:
++    if isinstance(compact, str):
++        if compact:
++            return compact
++        # If empty string (default), treat as True (group by directory)
+         return docname.split(SEP, 1)[0]
+-    else:
++    elif compact:  # True
++        return docname.split(SEP, 1)[0]
++    else:  # False
+         return docname
+ 
+ 

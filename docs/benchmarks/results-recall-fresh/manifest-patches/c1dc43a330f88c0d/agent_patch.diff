@@ -1,0 +1,42 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -17,7 +17,7 @@
+     NonInteractiveMigrationQuestioner,
+ )
+ from django.db.migrations.state import ProjectState
+-from django.db.migrations.utils import get_migration_name_timestamp
++from django.db.migrations.utils import get_merge_name, get_migration_name_timestamp
+ from django.db.migrations.writer import MigrationWriter
+ 
+ 
+@@ -297,7 +297,7 @@
+                 })
+                 migration_name = "%04i_%s" % (
+                     biggest_number + 1,
+-                    self.migration_name or ("merge_%s" % get_migration_name_timestamp())
++                    self.migration_name or get_merge_name(merge_migrations),
+                 )
+                 new_migration = subclass(migration_name, app_label)
+                 writer = MigrationWriter(new_migration, self.include_header)
+diff --git a/django/db/migrations/utils.py b/django/db/migrations/utils.py
+--- a/django/db/migrations/utils.py
++++ b/django/db/migrations/utils.py
+@@ -15,3 +15,17 @@
+ 
+ def get_migration_name_timestamp():
+     return datetime.datetime.now().strftime("%Y%m%d_%H%M")
++
++
++def get_merge_name(migrations):
++    """
++    Create a name for a merge migration based on the names of the migrations
++    being merged.
++    """
++    merge_name = "merge_"
++    merge_name += "_".join(migration.name for migration in migrations)
++    # Normalize the name: replace non-alphanumeric characters with underscores
++    merge_name = re.sub(r'[^a-zA-Z0-9_]', '_', merge_name)
++    # Replace multiple underscores with a single one
++    merge_name = re.sub(r'_+', '_', merge_name).strip('_')
++    return merge_name

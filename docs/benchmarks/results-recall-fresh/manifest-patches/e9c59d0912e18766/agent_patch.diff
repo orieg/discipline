@@ -1,0 +1,53 @@
+diff --git a/src/_pytest/hookspec.py b/src/_pytest/hookspec.py
+--- a/src/_pytest/hookspec.py
++++ b/src/_pytest/hookspec.py
+@@ -374,6 +374,34 @@
+     """
+ 
+ 
++def pytest_markeval_namespace(config: "Config") -> Dict[str, object]:
++    """Return a dict of variables for evaluating markers.
++
++    This hook can be implemented by plugins or in ``conftest.py`` files
++    to provide additional global variables that are available when
++    evaluating marker conditions (e.g., for ``@pytest.mark.skipif``
++    or ``@pytest.mark.xfail`` decorators).
++
++    Multiple implementations are collected and their results are merged,
++    with later (more specific) implementations overriding earlier ones.
++
++    :param _pytest.config.Config config: The pytest config object.
++
++    Example usage in a ``conftest.py``::
++
++        def pytest_markeval_namespace():
++            return {"my_color": "green"}
++
++    Then in a test file::
++
++        @pytest.mark.skipif("my_color == 'green'")
++        def test_func():
++            pass
++
++    .. versionadded:: 6.2
++    """
++
++
+ # -------------------------------------------------------------------------
+ # runtest related hooks
+ # -------------------------------------------------------------------------
+diff --git a/src/_pytest/skipping.py b/src/_pytest/skipping.py
+--- a/src/_pytest/skipping.py
++++ b/src/_pytest/skipping.py
+@@ -100,6 +100,11 @@
+         }
+         if hasattr(item, "obj"):
+             globals_.update(item.obj.__globals__)  # type: ignore[attr-defined]
++
++        # Add variables from pytest_markeval_namespace hook.
++        for ns in item.config.hook.pytest_markeval_namespace(config=item.config):
++            globals_.update(ns)
++
+         try:
+             filename = f"<{mark.name} condition>"
+             condition_code = compile(condition, filename, "eval")

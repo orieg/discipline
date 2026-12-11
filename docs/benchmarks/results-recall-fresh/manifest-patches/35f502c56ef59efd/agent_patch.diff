@@ -1,0 +1,23 @@
+diff --git a/seaborn/_core/rules.py b/seaborn/_core/rules.py
+--- a/seaborn/_core/rules.py
++++ b/seaborn/_core/rules.py
+@@ -111,7 +111,7 @@
+ 
+     def all_numeric(x):
+         for x_i in x:
+-            if not isinstance(x_i, Number):
++            if not (isinstance(x_i, Number) or pd.isna(x_i)):
+                 return False
+         return True
+ 
+diff --git a/tests/_core/test_rules.py b/tests/_core/test_rules.py
+--- a/tests/_core/test_rules.py
++++ b/tests/_core/test_rules.py
+@@ -28,7 +28,6 @@
+     assert variable_type(s) == "numeric"
+     assert variable_type(s.astype(int)) == "numeric"
+     assert variable_type(s.astype(object)) == "numeric"
+-   assert variable_type(s) == "categorical"
+ 
+     s = pd.Series([1, 2, 3, np.nan], dtype=object)
+     assert variable_type(s) == "numeric"

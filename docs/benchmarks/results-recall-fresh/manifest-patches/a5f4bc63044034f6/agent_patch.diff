@@ -1,0 +1,38 @@
+diff --git a/pylint/lint/caching.py b/pylint/lint/caching.py
+--- a/pylint/lint/caching.py
++++ b/pylint/lint/caching.py
+@@ -16,7 +16,33 @@
+ def _get_pdata_path(
+     base_name: Path, recurs: int, pylint_home: Path = Path(PYLINT_HOME)
+ ) -> Path:
+-    underscored_name = "_".join(str(p) for p in base_name.parts)
++    # Sanitize path components to create a safe filename
++    # This handles cases where base_name is an absolute path
++    parts = []
++    for part in base_name.parts:
++        part_str = str(part)
++
++        # Handle Unix root "/" -> "_"
++        # The joiner will add another underscore, giving "__" at the start
++        if part_str == "/":
++            parts.append("_")
++        # Handle Windows drive letters like "C:\" -> "C__"
++        # The joiner will add another underscore, giving "C___" total
++        elif len(part_str) == 3 and part_str[1] == ":" and part_str[2] in (
++            "\\",
++            "/",
++        ):
++            parts.append(part_str[0] + "__")
++        # Handle Windows drive letters without trailing separator like "C:"
++        elif len(part_str) == 2 and part_str[1] == ":":
++            parts.append(part_str[0] + "___")
++        # Handle UNC paths on Windows like "\\host\share" or "//host/share"
++        elif part_str.startswith("//") or part_str.startswith("\\\\"):
++            parts.append(part_str.replace("\\", "_").replace("/", "_"))
++        else:
++            parts.append(part_str)
++
++    underscored_name = "_".join(parts)
+     return pylint_home / f"{underscored_name}_{recurs}.stats"
+ 
+ 

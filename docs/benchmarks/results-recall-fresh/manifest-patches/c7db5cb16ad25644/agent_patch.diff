@@ -1,0 +1,38 @@
+diff --git a/sklearn/metrics/pairwise.py b/sklearn/metrics/pairwise.py
+--- a/sklearn/metrics/pairwise.py
++++ b/sklearn/metrics/pairwise.py
+@@ -222,8 +222,24 @@
+     --------
+     paired_distances : distances betweens pairs of elements of X and Y.
+     """
++    X, Y, dtype_float = _return_float_dtype(X, Y)
++
++    # Check if we need to cast to float64 for numerical stability
++    # See https://github.com/scikit-learn/scikit-learn/issues/9354
++    upcast_to_float64 = (dtype_float == np.float32
++                        and not issparse(X) and not issparse(Y))
++
+     X, Y = check_pairwise_arrays(X, Y)
+ 
++    # After check_pairwise_arrays, X and Y may still be int64 if the input
++    # was not float32. We need to cast to float64 for better precision when
++    # the return dtype was float32.
++    if upcast_to_float64:
++        # Cast to float64 before computing row norms to preserve precision
++        X = X.astype(np.float64)
++        if Y is not X:
++            Y = Y.astype(np.float64)
++
+     if X_norm_squared is not None:
+         XX = check_array(X_norm_squared)
+         if XX.shape == (1, X.shape[0]):
+@@ -251,6 +267,9 @@
+     distances += YY
+     np.maximum(distances, 0, out=distances)
+ 
++    if upcast_to_float64:
++        distances = distances.astype(np.float32)
++
+     if X is Y:
+         # Ensure that distances between vectors and themselves are set to 0.0.
+         # This may not be the case due to floating point rounding errors.

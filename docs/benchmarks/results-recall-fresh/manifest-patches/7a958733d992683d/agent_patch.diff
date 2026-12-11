@@ -1,0 +1,72 @@
+diff --git a/src/_pytest/mark/legacy.py b/src/_pytest/mark/legacy.py
+--- a/src/_pytest/mark/legacy.py
++++ b/src/_pytest/mark/legacy.py
+@@ -3,6 +3,7 @@
+ we hope to remove
+ """
+ import keyword
++import re
+ from typing import Set
+ 
+ import attr
+@@ -79,6 +80,42 @@
+ 
+ python_keywords_allowed_list = ["or", "and", "not"]
+ 
++# Pattern to match standalone numeric literals (integers, floats, scientific notation)
++# Not preceded by word char, dot, or digit
++# Not followed by word char, dot, or digit
++_NUMRE = re.compile(r"(?<![\w.])(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)(?![\w.])")
++
++# Create a regex pattern for Python keywords (sorted by length, longest first)
++_pykeywords = [
++    kw for kw in keyword.kwlist if kw not in python_keywords_allowed_list
++]
++_pykeywords.sort(key=len, reverse=True)
++_PYKWRE = re.compile(r"\b(" + "|".join(re.escape(kw) for kw in _pykeywords) + r")\b")
++
++
++def _keywordexpr_to_mapping_lookup(keywordexpr):
++    """Transform numeric literals and Python keywords in keyword expression to mapping lookups.
++
++    When evaluating expressions like '1 or 2' or 'not pass', the numbers and
++    Python keywords are interpreted as Python literals/keywords rather than
++    keywords to match. This function wraps them with 'mapping[...]' lookups
++    so they are properly matched against test names.
++    """
++
++    def _replace_number(match):
++        return "mapping['" + match.group(1) + "']"
++
++    def _replace_kw(match):
++        return "mapping['" + match.group(1) + "']"
++
++    return _PYKWRE.sub(_replace_kw, _NUMRE.sub(_replace_number, keywordexpr))
++
++
++def _keyword_expr_has_numbers_or_keywords(keywordexpr):
++    """Check if the keyword expression contains numeric literals or Python keywords
++    that need to be transformed for proper evaluation."""
++    return bool(_NUMRE.search(keywordexpr)) or bool(_PYKWRE.search(keywordexpr))
++
+ 
+ def matchmark(colitem, markexpr):
+     """Tries to match on any marker names, attached to the given colitem."""
+@@ -111,6 +148,16 @@
+                 )
+             )
+     try:
+-        return eval(keywordexpr, {}, mapping)
++        # Check if the expression contains numeric literals or Python keywords
++        # that need special handling
++        if _keyword_expr_has_numbers_or_keywords(keywordexpr):
++            # Transform numeric literals and Python keywords to mapping lookups
++            transformed_expr = _keywordexpr_to_mapping_lookup(keywordexpr)
++            # Include 'mapping' in the namespace so it can be referenced
++            namespace = {"mapping": mapping}
++            return eval(transformed_expr, {}, namespace)
++        else:
++            # Use the original approach for expressions without numbers/keywords
++            return eval(keywordexpr, {}, mapping)
+     except Exception:
+         raise UsageError("Wrong expression passed to '-k': {}".format(keywordexpr))

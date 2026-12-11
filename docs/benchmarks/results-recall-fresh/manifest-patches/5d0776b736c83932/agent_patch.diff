@@ -1,0 +1,74 @@
+diff --git a/doc/whats_new/v0.22.rst b/doc/whats_new/v0.22.rst
+--- a/doc/whats_new/v0.22.rst
++++ b/doc/whats_new/v0.22.rst
+@@ -550,6 +550,11 @@
+ :mod:`sklearn.metrics`
+ ......................
+ 
++- |Enhancement| Added a new parameter ``normalize`` to
++  :func:`confusion_matrix` to allow normalizing the confusion matrix over the
++  true labels, predicted labels, or all elements. :pr:`XXXXX` by
++  `Your Name`_.
++
+ - |Feature| Added a new parameter ``zero_division`` to multiple classification
+   metrics: :func:`precision_score`, :func:`recall_score`, :func:`f1_score`,
+   :func:`fbeta_score`, :func:`precision_recall_fscore_support`,
+diff --git a/sklearn/metrics/_classification.py b/sklearn/metrics/_classification.py
+--- a/sklearn/metrics/_classification.py
++++ b/sklearn/metrics/_classification.py
+@@ -193,7 +193,8 @@
+     return _weighted_sum(score, sample_weight, normalize)
+ 
+ 
+-def confusion_matrix(y_true, y_pred, labels=None, sample_weight=None):
++def confusion_matrix(y_true, y_pred, labels=None, sample_weight=None,
++                     normalize=None):
+     """Compute confusion matrix to evaluate the accuracy of a classification
+ 
+     By definition a confusion matrix :math:`C` is such that :math:`C_{i, j}`
+@@ -223,6 +224,16 @@
+     sample_weight : array-like of shape (n_samples,), default=None
+         Sample weights.
+ 
++    normalize : str, optional (default=None)
++        This parameter is ignored if weights are not None.
++        The possible values are 'true', 'pred', 'all', which normalizes
++        confusion matrix over the true labels, predicted labels, or all
++        elements in the confusion matrix. If None, the confusion matrix
++        will not be normalized and will have the same units as the
++        ``sample_weight``.
++
++        .. versionadded:: 0.22
++
+     Returns
+     -------
+     C : ndarray of shape (n_classes, n_classes)
+@@ -300,6 +311,28 @@
+                     shape=(n_labels, n_labels), dtype=dtype,
+                     ).toarray()
+ 
++    if normalize is not None:
++        if normalize == 'true':
++            CM = CM.astype(float, copy=False)
++            row_sums = CM.sum(axis=1, keepdims=True)
++            # Avoid division by zero - replace zeros with ones
++            # to avoid changing the result for rows with zero sum
++            with np.errstate(divide='ignore', invalid='ignore'):
++                CM = np.where(row_sums == 0, 0, CM / row_sums)
++        elif normalize == 'pred':
++            CM = CM.astype(float, copy=False)
++            col_sums = CM.sum(axis=0, keepdims=True)
++            with np.errstate(divide='ignore', invalid='ignore'):
++                CM = np.where(col_sums == 0, 0, CM / col_sums)
++        elif normalize == 'all':
++            CM = CM.astype(float, copy=False)
++            total = CM.sum()
++            with np.errstate(divide='ignore', invalid='ignore'):
++                CM = np.where(total == 0, 0, CM / total)
++        else:
++            raise ValueError('normalize must be one of \'true\', \'pred\', or \'all\'.'
++                             ' Got %r instead.' % normalize)
++
+     return CM
+ 
+ 

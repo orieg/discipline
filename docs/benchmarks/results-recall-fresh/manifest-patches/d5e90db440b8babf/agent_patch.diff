@@ -1,0 +1,53 @@
+diff --git a/tests/debug_test.py b/tests/debug_test.py
+new file mode 100644
+--- /dev/null
++++ b/tests/debug_test.py
+@@ -0,0 +1,48 @@
++from datetime import datetime
++from django.db import connection
++from django.db.models import Count, F
++from django.test import TestCase
++from django.test.utils import CaptureQueriesContext
++from django.db.models.sql import Query
++from django.db.models.sql.compiler import SQLCompiler
++
++
++class DebugTest(TestCase):
++    def test_debug(self):
++        from ordering.models import Author, Article
++        
++        qs = Author.objects.annotate(num=Count('article')).order_by(F('num').desc(), 'pk')
++        
++        # Patch as_sql to print SQL
++        original_as_sql = SQLCompiler.as_sql
++        
++        def debug_as_sql(self, *args, **kwargs):
++            result = original_as_sql(self, *args, **kwargs)
++            print(f"Compiler SQL:\n{result[0]}")
++            print(f"Compiler params: {result[1]}")
++            print(f"Select: {self.select}")
++            print(f"Group by: {self.query.group_by}")
++            return result
++        
++        SQLCompiler.as_sql = debug_as_sql
++        
++        try:
++            print('Initial Query:')
++            print(qs.query)
++            print()
++            
++            print('First evaluation:')
++            result1 = list(qs)
++            print(f'Result: {result1}')
++            print(f'Length: {len(result1)}')
++            print()
++            
++            print('Second evaluation (same qs):')
++            result2 = list(qs)
++            print(f'Result: {result2}')
++            print(f'Length: {len(result2)}')
++        finally:
++            SQLCompiler.as_sql = original_as_sql
++        
++        print()
++        print('Expected: both should be empty lists')

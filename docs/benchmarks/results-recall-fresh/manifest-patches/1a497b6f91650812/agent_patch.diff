@@ -1,0 +1,145 @@
+diff --git a/django/core/management/commands/optimizemigration.py b/django/core/management/commands/optimizemigration.py
+new file mode 100644
+--- /dev/null
++++ b/django/core/management/commands/optimizemigration.py
+@@ -0,0 +1,140 @@
++from django.apps import apps
++from django.core.management.base import BaseCommand, CommandError
++from django.core.management.utils import run_formatters
++from django.db import DEFAULT_DB_ALIAS, connections, migrations
++from django.db.migrations.loader import AmbiguityError, MigrationLoader
++from django.db.migrations.optimizer import MigrationOptimizer
++from django.db.migrations.writer import MigrationWriter
++
++
++class Command(BaseCommand):
++    help = "Optimize a single migration."
++
++    def add_arguments(self, parser):
++        parser.add_argument(
++            "app_label",
++            help="App label of the application.",
++        )
++        parser.add_argument(
++            "migration_name",
++            help="Migration name.",
++        )
++        parser.add_argument(
++            "--check",
++            action="store_true",
++            help=(
++                "Exit with a non-zero status if the migration can be optimized. "
++                "Does not write the optimized migration to disk."
++            ),
++        )
++
++    def handle(self, **options):
++        self.verbosity = options["verbosity"]
++        app_label = options["app_label"]
++        migration_name = options["migration_name"]
++        check = options["check"]
++
++        # Validate app_label.
++        try:
++            apps.get_app_config(app_label)
++        except LookupError as err:
++            raise CommandError(str(err))
++
++        # Load the current graph state, check the app and migration they asked
++        # for exists.
++        loader = MigrationLoader(connections[DEFAULT_DB_ALIAS])
++        if app_label not in loader.migrated_apps:
++            raise CommandError("App '%s' does not have migrations." % app_label)
++
++        try:
++            migration = loader.get_migration_by_prefix(app_label, migration_name)
++        except AmbiguityError:
++            raise CommandError(
++                "More than one migration matches '%s' in app '%s'. Please be "
++                "more specific." % (migration_name, app_label)
++            )
++        except KeyError:
++            raise CommandError(
++                "Cannot find a migration matching '%s' from app '%s'."
++                % (migration_name, app_label)
++            )
++
++        optimizer = MigrationOptimizer()
++        original_operations = migration.operations
++        new_operations = optimizer.optimize(original_operations, migration.app_label)
++
++        if len(new_operations) == len(original_operations):
++            if self.verbosity > 0:
++                self.stdout.write("No optimizations possible.")
++            return
++
++        if self.verbosity > 0:
++            self.stdout.write(
++                "Optimizing from %s operations to %s operations."
++                % (len(original_operations), len(new_operations))
++            )
++
++        if check:
++            # In check mode, we're done - just exit with non-zero if optimized
++            self.stderr.write("Migration can be optimized.")
++            raise SystemExit(1)
++
++        # For squashed migrations (replaces), create a new _optimized file.
++        # For regular migrations, overwrite the original file.
++        if migration.replaces:
++            new_migration = self.create_new_migration(
++                migration, new_operations, "_optimized"
++            )
++            new_migration_path = self.write_migration(new_migration)
++
++            if self.verbosity > 0:
++                # Check if manual porting is needed
++                writer = MigrationWriter(new_migration, include_header=False)
++                if writer.needs_manual_porting:
++                    self.stdout.write(
++                        self.style.MIGRATE_HEADING("Manual porting required") + "\n"
++                        "  Your migrations contained functions that must be manually "
++                        "copied over,\n"
++                        "  as we could not safely copy their implementation.\n"
++                        "  See the comment at the top of the optimized migration for "
++                        "details."
++                    )
++                self.stdout.write(
++                    self.style.MIGRATE_HEADING(
++                        "Optimized migration %s" % new_migration_path
++                    )
++                )
++        else:
++            # Overwrite the original migration file
++            new_migration = self.create_new_migration(
++                migration, new_operations, ""
++            )
++            self.write_migration(new_migration)
++
++            if self.verbosity > 0:
++                self.stdout.write(
++                    self.style.MIGRATE_HEADING(
++                        "Optimized migration %s" % migration.path
++                    )
++                )
++
++    def create_new_migration(self, migration, new_operations, suffix):
++        """Create a new migration class with optimized operations."""
++        subclass = type(
++            "Migration",
++            (migrations.Migration,),
++            {
++                "dependencies": migration.dependencies,
++                "operations": new_operations,
++                "replaces": migration.replaces,
++            },
++        )
++        return subclass(migration.name + suffix, migration.app_label)
++
++    def write_migration(self, migration):
++        """Write the migration to disk and return the path."""
++        writer = MigrationWriter(migration)
++        with open(writer.path, "w", encoding="utf-8") as fh:
++            fh.write(writer.as_string())
++        run_formatters([writer.path])
++        return writer.path

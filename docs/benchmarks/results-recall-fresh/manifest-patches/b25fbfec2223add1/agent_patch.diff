@@ -1,0 +1,35 @@
+diff --git a/sklearn/cluster/k_means_.py b/sklearn/cluster/k_means_.py
+--- a/sklearn/cluster/k_means_.py
++++ b/sklearn/cluster/k_means_.py
+@@ -392,7 +392,8 @@
+                          random_state=None, tol=1e-4,
+                          precompute_distances=True):
+     if sp.issparse(X):
+-        raise ValueError("algorithm='elkan' not supported for sparse input X")
++        raise TypeError("algorithm='elkan' not supported for "
++                        "sparse input X")
+     X = check_array(X, order="C")
+     random_state = check_random_state(random_state)
+     if x_squared_norms is None:
+@@ -1361,8 +1362,8 @@
+                         dtype=[np.float64, np.float32])
+         n_samples, n_features = X.shape
+         if n_samples < self.n_clusters:
+-            raise ValueError("Number of samples smaller than number "
+-                             "of clusters.")
++            raise ValueError("n_samples=%d should be >= n_clusters=%d" % (
++                n_samples, self.n_clusters))
+ 
+         n_init = self.n_init
+         if hasattr(self.init, '__array__'):
+diff --git a/sklearn/cluster/tests/test_k_means.py b/sklearn/cluster/tests/test_k_means.py
+--- a/sklearn/cluster/tests/test_k_means.py
++++ b/sklearn/cluster/tests/test_k_means.py
+@@ -171,6 +171,7 @@
+     # check error on dataset being too small
+     assert_raise_message(ValueError, "n_samples=1 should be >= n_clusters=%d"
+                          % km.n_clusters, km.fit, [[0., 1.]])
++    return True
+ 
+ 
+ def test_k_means_plus_plus_init():

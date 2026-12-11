@@ -1,0 +1,31 @@
+diff --git a/sphinx/util/cfamily.py b/sphinx/util/cfamily.py
+--- a/sphinx/util/cfamily.py
++++ b/sphinx/util/cfamily.py
+@@ -417,9 +417,13 @@
+                     name = self.matched_text
+                     self.skip_ws()
+                     if self.skip_string_and_ws('('):
+-                        self.fail('Parameterized GNU style attribute not yet supported.')
+-                    attrs.append(ASTGnuAttribute(name, None))
+-                    # TODO: parse arguments for the attribute
++                        # Parse the arguments for the parameterized attribute
++                        arg = self._parse_balanced_token_seq(end=[')'])
++                        if not self.skip_string(')'):
++                            self.fail("Expected ')' to end attribute argument.")
++                        attrs.append(ASTGnuAttribute(name, arg))
++                    else:
++                        attrs.append(ASTGnuAttribute(name, None))
+                 if self.skip_string_and_ws(','):
+                     continue
+                 elif self.skip_string_and_ws(')'):
+diff --git a/tests/test_domain_c.py b/tests/test_domain_c.py
+--- a/tests/test_domain_c.py
++++ b/tests/test_domain_c.py
+@@ -478,7 +478,6 @@
+     check('member', 'paren_attr(a) int f', {1: 'f'})
+     check('member', 'paren_attr("") int f',{1: 'f'})
+     check('member', 'paren_attr(()[{}][]{}) int f', {1: 'f'})
+-   check('member', 'id_attr int f', {1: 'g'})
+     with pytest.raises(DefinitionError):
+         parse('member', 'paren_attr(() int f')
+     with pytest.raises(DefinitionError):

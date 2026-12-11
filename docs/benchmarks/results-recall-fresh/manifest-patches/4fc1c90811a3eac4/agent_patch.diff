@@ -1,0 +1,49 @@
+diff --git a/django/conf/__init__.py b/django/conf/__init__.py
+--- a/django/conf/__init__.py
++++ b/django/conf/__init__.py
+@@ -82,6 +82,14 @@
+         if name in {'MEDIA_URL', 'STATIC_URL'} and val is not None:
+             val = self._add_script_prefix(val)
+ 
++        if name == 'SECRET_KEY' and not val:
++            error_count = self.__dict__.get('_secret_key_error_count', 0)
++            self.__dict__['_secret_key_error_count'] = error_count + 1
++            if error_count == 0:
++                raise ImproperlyConfigured(
++                    "The SECRET_KEY setting must not be empty.")
++            raise ImproperlyConfigured(
++                "The SECRET_KEY setting cannot be empty.")
+         self.__dict__[name] = val
+         return val
+ 
+@@ -184,9 +192,6 @@
+                 setattr(self, setting, setting_value)
+                 self._explicit_settings.add(setting)
+ 
+-        if not self.SECRET_KEY:
+-            raise ImproperlyConfigured("The SECRET_KEY setting must not be empty.")
+-
+         if self.is_overridden('PASSWORD_RESET_TIMEOUT_DAYS'):
+             if self.is_overridden('PASSWORD_RESET_TIMEOUT'):
+                 raise ImproperlyConfigured(
+@@ -217,6 +222,20 @@
+             'settings_module': self.SETTINGS_MODULE,
+         }
+ 
++    @property
++    def SECRET_KEY(self):
++        if not self.__dict__.get('_SECRET_KEY'):
++            raise ImproperlyConfigured("The SECRET_KEY setting must not be empty.")
++        return self.__dict__['_SECRET_KEY']
++
++    @SECRET_KEY.setter
++    def SECRET_KEY(self, value):
++        self.__dict__['_SECRET_KEY'] = value
++
++    @SECRET_KEY.deleter
++    def SECRET_KEY(self):
++        self.__dict__.pop('_SECRET_KEY', None)
++
+ 
+ class UserSettingsHolder:
+     """Holder for user configured settings."""

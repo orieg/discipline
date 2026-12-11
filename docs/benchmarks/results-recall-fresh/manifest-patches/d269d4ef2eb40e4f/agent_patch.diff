@@ -1,0 +1,210 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -396,6 +396,16 @@
+         combined.query.combine(other.query, sql.OR)
+         return combined
+ 
++    def __xor__(self, other):
++        self._check_operator_queryset(other, "^")
++        self._merge_sanity_check(other)
++        if isinstance(self, EmptyQuerySet) or isinstance(other, EmptyQuerySet):
++            return self | other
++        # XOR is symmetric difference: (qs1 | qs2) - (qs1 & qs2)
++        qs1_only = self.difference(other)
++        qs2_only = other.difference(self)
++        return qs1_only | qs2_only
++
+     ####################################
+     # METHODS THAT DO DATABASE QUERIES #
+     ####################################
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -32,12 +32,13 @@
+ class Q(tree.Node):
+     """
+     Encapsulate filters as objects that can then be combined logically (using
+-    `&` and `|`).
++    `&`, `|`, and `^`).
+     """
+ 
+     # Connection types
+     AND = "AND"
+     OR = "OR"
++    XOR = "XOR"
+     default = AND
+     conditional = True
+ 
+@@ -76,6 +77,9 @@
+         obj.negate()
+         return obj
+ 
++    def __xor__(self, other):
++        return self._combine(other, self.XOR)
++
+     def resolve_expression(
+         self, query=None, allow_joins=True, reuse=None, summarize=False, for_save=False
+     ):
+diff --git a/django/db/models/sql/__init__.py b/django/db/models/sql/__init__.py
+--- a/django/db/models/sql/__init__.py
++++ b/django/db/models/sql/__init__.py
+@@ -1,6 +1,6 @@
+ from django.db.models.sql.query import *  # NOQA
+ from django.db.models.sql.query import Query
+ from django.db.models.sql.subqueries import *  # NOQA
+-from django.db.models.sql.where import AND, OR
++from django.db.models.sql.where import AND, OR, XOR
+ 
+-__all__ = ["Query", "AND", "OR"]
++__all__ = ["Query", "AND", "OR", "XOR"]
+diff --git a/django/db/models/sql/where.py b/django/db/models/sql/where.py
+--- a/django/db/models/sql/where.py
++++ b/django/db/models/sql/where.py
+@@ -9,6 +9,7 @@
+ # Connection types
+ AND = "AND"
+ OR = "OR"
++XOR = "XOR"
+ 
+ 
+ class WhereNode(tree.Node):
+@@ -82,8 +83,14 @@
+         result_params = []
+         if self.connector == AND:
+             full_needed, empty_needed = len(self.children), 1
+-        else:
++        elif self.connector == OR:
+             full_needed, empty_needed = 1, len(self.children)
++        else:
++            # XOR connector: handle specially
++            # XOR(a, b, c, ...) means an odd number of children are true
++            # For 2 children: a XOR b = (a OR b) AND NOT (a AND b)
++            # For n children: recursively build XOR
++            return self._as_sql_xor(compiler, connection)
+ 
+         for child in self.children:
+             try:
+@@ -123,6 +130,122 @@
+                 sql_string = "(%s)" % sql_string
+         return sql_string, result_params
+ 
++    def _as_sql_xor(self, compiler, connection):
++        """
++        Generate SQL for XOR connector.
++
++        XOR(a, b, c, ...) means an odd number of children are true.
++        For 2 children: a XOR b = (a OR b) AND NOT (a AND b)
++        For n children: we recursively build the expression.
++        """
++        # Collect all SQL and params from children
++        all_sql = []
++        all_params = []
++        for child in self.children:
++            try:
++                sql, params = compiler.compile(child)
++            except EmptyResultSet:
++                # EmptyResultSet means the child is always false
++                # For XOR, we can ignore this child
++                continue
++            else:
++                if sql:
++                    all_sql.append(sql)
++                    all_params.extend(params)
++
++        if not all_sql:
++            # All children resulted in EmptyResultSet, so all are false
++            # XOR of all false is false (if even count) or false (if odd count and we treat empty as false)
++            # Actually XOR with no children should return empty
++            return "", []
++
++        if len(all_sql) == 1:
++            # XOR with single child is just the child itself
++            sql_string = all_sql[0]
++            if self.negated:
++                sql_string = "NOT (%s)" % sql_string
++            elif len(all_sql) > 1 or self.resolved:
++                sql_string = "(%s)" % sql_string
++            return sql_string, all_params
++
++        # For multiple children, build XOR recursively
++        # XOR(a, b, c, ...) = XOR(a, XOR(b, c, ...))
++        # Which is: (a XOR b_xor_rest) = (a OR b_xor_rest) AND NOT (a AND b_xor_rest)
++        # We need to build the SQL for the XOR of all children
++
++        # For efficiency, build it as:
++        # (child1 XOR child2 XOR ... XOR childN)
++        # = ((child1 OR child2) AND NOT (child1 AND child2)) XOR child3 XOR ...
++        # But this is complex, so let's use a simpler approach for 2 children
++        # and a recursive approach for more
++
++        # Simple approach for 2 children
++        if len(all_sql) == 2:
++            sql1, sql2 = all_sql[0], all_sql[1]
++            # XOR(a, b) = (a OR b) AND NOT (a AND b)
++            or_sql = "(%s OR %s)" % (sql1, sql2)
++            and_sql = "(%s AND %s)" % (sql1, sql2)
++            xor_sql = "(%s AND NOT (%s))" % (or_sql, and_sql)
++            sql_string = xor_sql
++            if self.negated:
++                sql_string = "NOT (%s)" % sql_string
++            return sql_string, all_params
++
++        # For more than 2 children, we need to handle XOR recursively
++        # We'll build: child1 XOR child2 XOR ... XOR childN
++        # by combining them pairwise
++        # XOR(a, b, c, d) = XOR(XOR(a, b), XOR(c, d))
++
++        # Build pairwise XORs
++        # XOR(a, b) = (a OR b) AND NOT (a AND b)
++        new_sql_parts = []
++        new_params_parts = []
++        for i in range(0, len(all_sql), 2):
++            if i + 1 < len(all_sql):
++                sql1, sql2 = all_sql[i], all_sql[i + 1]
++                or_sql = "(%s OR %s)" % (sql1, sql2)
++                and_sql = "(%s AND %s)" % (sql1, sql2)
++                xor_sql = "(%s AND NOT (%s))" % (or_sql, and_sql)
++                new_sql_parts.append(xor_sql)
++                new_params_parts.extend(all_params)
++            else:
++                # Odd child out
++                new_sql_parts.append(all_sql[i])
++                new_params_parts.extend(all_params)
++
++        # If we ended up with only one part, return it
++        if len(new_sql_parts) == 1:
++            sql_string = new_sql_parts[0]
++            if self.negated:
++                sql_string = "NOT (%s)" % sql_string
++            return sql_string, all_params
++
++        # Otherwise, we need to recursively XOR the results
++        # This requires building a new WhereNode and calling as_sql on it
++        # But we're already in as_sql, so we need a different approach
++
++        # Actually, for simplicity, let's just build the full expression
++        # using nested XOR operations
++        # Start with the first two, then XOR with the next, etc.
++        current_sql = new_sql_parts[0]
++        current_params = all_params[:]
++
++        for i in range(1, len(new_sql_parts)):
++            other_sql = new_sql_parts[i]
++            # XOR(a, b) = (a OR b) AND NOT (a AND b)
++            current_sql = "(%s OR (%s)) AND NOT (%s AND (%s))" % (
++                current_sql,
++                other_sql,
++                current_sql,
++                other_sql,
++            )
++            # We need to be careful with params - they're already included
++            # in current_sql and other_sql since we compiled them
++
++        if self.negated:
++            current_sql = "NOT (%s)" % current_sql
++        return current_sql, all_params
++
+     def get_group_by_cols(self, alias=None):
+         cols = []
+         for child in self.children:

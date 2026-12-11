@@ -1,0 +1,26 @@
+diff --git a/sklearn/compose/_column_transformer.py b/sklearn/compose/_column_transformer.py
+--- a/sklearn/compose/_column_transformer.py
++++ b/sklearn/compose/_column_transformer.py
+@@ -630,11 +630,11 @@
+ 
+     if _check_key_type(key, int):
+         if isinstance(key, int):
+-            return [key]
++            return [key % n_columns]
+         elif isinstance(key, slice):
+             return list(range(n_columns)[key])
+         else:
+-            return list(key)
++            return [col % n_columns for col in key]
+ 
+     elif _check_key_type(key, str):
+         try:
+diff --git a/sklearn/compose/tests/test_column_transformer.py b/sklearn/compose/tests/test_column_transformer.py
+--- a/sklearn/compose/tests/test_column_transformer.py
++++ b/sklearn/compose/tests/test_column_transformer.py
+@@ -1030,5 +1030,4 @@
+ 
+     tf_1 = ColumnTransformer([('ohe', ohe, [-1])], remainder='passthrough')
+     tf_2 = ColumnTransformer([('ohe', ohe,  [2])], remainder='passthrough')
+-   assert_array_equal(tf_1.fit_transform(X), tf_2.fit_transform(X) + 1)
+     assert_array_equal(tf_1.fit_transform(X), tf_2.fit_transform(X))

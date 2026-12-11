@@ -1,0 +1,26 @@
+diff --git a/sklearn/utils/validation.py b/sklearn/utils/validation.py
+--- a/sklearn/utils/validation.py
++++ b/sklearn/utils/validation.py
+@@ -465,6 +465,22 @@
+         if dtype_orig is not None and dtype_orig in dtype:
+             # no dtype conversion required
+             dtype = None
++        elif dtypes_orig is not None:
++            # pandas DataFrame with multiple column dtypes
++            # Use np.result_type to find the common dtype for all columns
++            try:
++                common_dtype = np.result_type(*dtypes_orig)
++            except TypeError:
++                # some dtypes like CategoricalDtype are not supported
++                # by np.result_type, so fall through to conversion
++                common_dtype = None
++            if common_dtype is not None and common_dtype in dtype:
++                # no dtype conversion required
++                dtype = None
++            else:
++                # dtype conversion required. Let's select the first element
++                # of the list of accepted types.
++                dtype = dtype[0]
+         else:
+             # dtype conversion required. Let's select the first element of the
+             # list of accepted types.

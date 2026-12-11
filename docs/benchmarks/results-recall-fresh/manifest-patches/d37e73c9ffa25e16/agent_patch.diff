@@ -1,0 +1,27 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -143,7 +143,22 @@
+             return None
+         positions = [np.arange(sl.start, sl.stop, sl.step) for sl in positions]
+ 
+-    indices = nputils.inverse_permutation(np.concatenate(positions))
++    all_positions = np.concatenate(positions)
++    n = len(all_positions)
++
++    # Check if positions form a valid permutation of [0, n-1]
++    # This can be the case when NaN values are present in the grouping variable,
++    # in which case positions contain indices into the original array that
++    # are larger than n-1. We need to normalize them by rank.
++    sorted_positions = np.sort(all_positions)
++    if not np.array_equal(sorted_positions, np.arange(n)):
++        # Positions don't form a valid permutation of [0, n-1]
++        # Normalize by rank (index in sorted unique values)
++        unique_positions = np.unique(all_positions)
++        # Use searchsorted to find the rank of each position
++        all_positions = np.searchsorted(unique_positions, all_positions)
++
++    indices = nputils.inverse_permutation(all_positions)
+     return indices
+ 
+ 

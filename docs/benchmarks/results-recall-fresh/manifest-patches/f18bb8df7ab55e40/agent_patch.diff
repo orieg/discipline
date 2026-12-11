@@ -1,0 +1,23 @@
+diff --git a/sphinx/util/logging.py b/sphinx/util/logging.py
+--- a/sphinx/util/logging.py
++++ b/sphinx/util/logging.py
+@@ -118,8 +118,19 @@
+ 
+ class SphinxLoggerAdapter(logging.LoggerAdapter):
+     """LoggerAdapter allowing ``type`` and ``subtype`` keywords."""
++    _once_messages = set()  # type: set
+ 
+     def log(self, level: Union[int, str], msg: str, *args: Any, **kwargs: Any) -> None:
++        once = kwargs.pop('once', False)
++        if once:
++            if args:
++                key = msg % args
++            else:
++                key = msg
++            if key in self._once_messages:
++                return
++            self._once_messages.add(key)
++
+         if isinstance(level, int):
+             super().log(level, msg, *args, **kwargs)
+         else:

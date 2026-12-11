@@ -1,0 +1,14 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -562,7 +562,9 @@
+ 
+     def exists(self, using, limit=True):
+         q = self.clone()
+-        if not q.distinct:
++        # Clear select clause only if the query is not distinct or not sliced.
++        # Sliced distinct queries need the select fields for proper slicing.
++        if not q.distinct or not q.is_sliced:
+             if q.group_by is True:
+                 q.add_fields(
+                     (f.attname for f in self.model._meta.concrete_fields), False

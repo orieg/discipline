@@ -1,0 +1,128 @@
+diff --git a/xarray/core/dataarray.py b/xarray/core/dataarray.py
+--- a/xarray/core/dataarray.py
++++ b/xarray/core/dataarray.py
+@@ -158,6 +158,50 @@
+     return new_coords, dims
+ 
+ 
++def _get_sizes_from_coords(coords, dims=None):
++    """Get sizes for each dimension from coords.
++
++    Parameters
++    ----------
++    coords : sequence or dict
++        Coordinates.
++    dims : sequence or None
++        Dimension names.
++
++    Returns
++    -------
++    dict
++        Mapping from dimension name to size.
++    """
++    if coords is None:
++        if dims is not None:
++            return dict(zip(dims, [1] * len(dims)))
++        return {}
++
++    sizes = {}
++
++    # If coords is dict-like
++    if utils.is_dict_like(coords):
++        for dim, val in coords.items():
++            if isinstance(val, tuple) and len(val) == 2:
++                # (dim_name, array_like) format
++                sizes[val[0]] = len(val[1])
++            else:
++                sizes[dim] = len(val)
++    else:
++        # coords is a list/sequence
++        if dims is not None:
++            for dim, coord in zip(dims, coords):
++                sizes[dim] = len(coord)
++        else:
++            # Try to infer from tuple format (dim_name, array_like)
++            for item in coords:
++                if isinstance(item, tuple) and len(item) == 2:
++                    sizes[item[0]] = len(item[1])
++
++    return sizes
++
++
+ class _LocIndexer:
+     def __init__(self, data_array: "DataArray"):
+         self.data_array = data_array
+@@ -183,6 +227,9 @@
+ # arbitrary DataArray objects to datasets
+ _THIS_ARRAY = ReprObject("<this-array>")
+ 
++# Sentinel value to indicate no data was provided
++_UNSET = ReprObject("<unset>")
++
+ 
+ class DataArray(AbstractArray, DataWithCoords):
+     """N-dimensional array with labeled coordinates and dimensions.
+@@ -228,13 +275,13 @@
+     _coarsen_cls = rolling.DataArrayCoarsen
+     _resample_cls = resample.DataArrayResample
+ 
+-    __default = ReprObject("<default>")
++    _UNSET = _UNSET
+ 
+     dt = property(DatetimeAccessor)
+ 
+     def __init__(
+         self,
+-        data: Any,
++        data: Any = _UNSET,
+         coords: Union[Sequence[Tuple], Mapping[Hashable, Any], None] = None,
+         dims: Union[Hashable, Sequence[Hashable], None] = None,
+         name: Hashable = None,
+@@ -248,12 +295,15 @@
+         """
+         Parameters
+         ----------
+-        data : array_like
++        data : array_like, optional
+             Values for this array. Must be an ``numpy.ndarray``, ndarray like,
+             or castable to an ``ndarray``. If a self-described xarray or pandas
+             object, attempts are made to use this array's metadata to fill in
+             other unspecified arguments. A view of the array's data is used
+-            instead of a copy if possible.
++            instead of a copy if possible. If not provided, the array will be
++            filled with ``np.nan`` values with shape determined from ``dims``
++            and ``coords``. A scalar value can also be provided, in which case
++            the array will be filled with that scalar value.
+         coords : sequence or dict of array_like objects, optional
+             Coordinates (tick labels) to use for indexing along each dimension.
+             The following notations are accepted:
+@@ -323,6 +373,29 @@
+             if encoding is None:
+                 encoding = getattr(data, "encoding", None)
+ 
++            # Handle scalar or default data: expand to the correct shape
++            if data is __default:
++                # No data provided, use NaN as default fill value
++                data = np.nan
++            elif utils.is_scalar(data):
++                # Convert scalar to numpy array for shape inference
++                data = np.asarray(data)
++
++            # If data is 0-dimensional (scalar), expand it to the correct shape
++            if getattr(data, "ndim", 0) == 0:
++                # Get sizes from coords and dims
++                sizes = _get_sizes_from_coords(coords, dims)
++                if dims is not None:
++                    shape = tuple(sizes.get(d, 1) for d in dims)
++                else:
++                    # Infer dims from coords if not provided
++                    if utils.is_dict_like(coords):
++                        dims = tuple(coords.keys())
++                    else:
++                        dims = tuple()
++                    shape = tuple(sizes.get(d, 1) for d in dims)
++                data = np.full(shape, data)
++
+             data = as_compatible_data(data)
+             coords, dims = _infer_coords_and_dims(data.shape, coords, dims)
+             variable = Variable(dims, data, attrs, encoding, fastpath=True)

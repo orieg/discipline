@@ -1,0 +1,69 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -21,6 +21,7 @@
+ from django.db.models.query_utils import DeferredAttribute, RegisterLookupMixin
+ from django.utils import timezone
+ from django.utils.datastructures import DictWrapper
++from django.utils.encoding import force_str
+ from django.utils.dateparse import (
+     parse_date, parse_datetime, parse_duration, parse_time,
+ )
+@@ -955,6 +956,7 @@
+         return [
+             *super().check(**kwargs),
+             *self._check_max_length_attribute(**kwargs),
++            *self._check_choices_max_length(**kwargs),
+         ]
+ 
+     def _check_max_length_attribute(self, **kwargs):
+@@ -978,6 +980,49 @@
+         else:
+             return []
+ 
++    def _check_choices_max_length(self, **kwargs):
++        if not self.choices:
++            return []
++        # Determine the length of the longest value in choices.
++        try:
++            max_len = max(len(force_str(value))
++                          for value in self._get_choices_values())
++        except (TypeError, ValueError):
++            return []
++        if self.max_length is not None and max_len > self.max_length:
++            return [
++                checks.Error(
++                    "'max_length' is too small to fit the longest value "
++                    "in 'choices' (%d characters)." % max_len,
++                    obj=self,
++                    id='fields.E009',
++                )
++            ]
++        return []
++
++    def _get_choices_values(self):
++        """
++        Return an iterator of all choice values from self.choices, handling
++        both simple choices and grouped choices.
++        """
++        for choice in self.choices:
++            # Handle grouped choices: (group_name, [(value, display), ...])
++            try:
++                group_name, group_choices = choice
++            except (TypeError, ValueError):
++                # Simple choices: [(value, display), ...]
++                yield choice[0]
++                continue
++            # Check if this is actually a simple choice that was
++            # misinterpreted as a group (e.g., ('ABC', 'Value Too Long!'))
++            if isinstance(group_choices, str):
++                # Simple choice: (value, display)
++                yield choice[0]
++                continue
++            # Yield values from grouped choices
++            for value, _ in group_choices:
++                yield value
++
+     def cast_db_type(self, connection):
+         if self.max_length is None:
+             return connection.ops.cast_char_field_without_max_length

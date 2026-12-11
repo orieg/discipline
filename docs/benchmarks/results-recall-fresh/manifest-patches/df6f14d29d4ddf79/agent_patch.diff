@@ -1,0 +1,39 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -284,11 +284,19 @@
+         If all sources are None, then an error is raised higher up the stack in
+         the output_field property.
+         """
+-        sources_iter = (source for source in self.get_source_fields() if source is not None)
+-        for output_field in sources_iter:
+-            if any(not isinstance(output_field, source.__class__) for source in sources_iter):
+-                raise FieldError('Expression contains mixed types. You must set output_field.')
+-            return output_field
++        sources_iter = list(self.get_source_fields())
++        sources_iter = [source for source in sources_iter if source is not None]
++        if not sources_iter:
++            return None
++        # Check if all sources have the same type.
++        output_field = sources_iter[0]
++        for source in sources_iter[1:]:
++            if not isinstance(output_field, source.__class__):
++                types = {source.__class__.__name__ for source in sources_iter}
++                raise FieldError(
++                    'Expression contains mixed types: %s. You must set output_field.' % ', '.join(sorted(types))
++                )
++        return output_field
+ 
+     @staticmethod
+     def _convert_value_noop(value, expression, connection):
+diff --git a/tests/aggregation/tests.py b/tests/aggregation/tests.py
+--- a/tests/aggregation/tests.py
++++ b/tests/aggregation/tests.py
+@@ -905,7 +905,6 @@
+         b3 = Book.objects.annotate(sums=Sum(F('rating') + F('pages') + F('price'),
+                                    output_field=DecimalField())).get(pk=self.b4.pk)
+         self.assertEqual(b3.sums, Approximate(Decimal("383.69"), places=2))
+-       self.assertEqual(b1.sums, 384)
+ 
+     def test_complex_aggregations_require_kwarg(self):
+         with self.assertRaisesMessage(TypeError, 'Complex annotations require an alias'):

@@ -1,0 +1,34 @@
+diff --git a/src/_pytest/assertion/rewrite.py b/src/_pytest/assertion/rewrite.py
+--- a/src/_pytest/assertion/rewrite.py
++++ b/src/_pytest/assertion/rewrite.py
+@@ -946,17 +946,26 @@
+                 ast.copy_location(node, assert_)
+         return self.statements
+ 
+-    def visit_NamedExpr(self, name: namedExpr) -> Tuple[namedExpr, str]:
++    def visit_NamedExpr(self, name: namedExpr) -> Tuple[ast.Name, str]:
+         # This method handles the 'walrus operator' repr of the target
+         # name if it's a local variable or _should_repr_global_name()
+         # thinks it's acceptable.
+-        locs = ast.Call(self.builtin("locals"), [], [])
+         target_id = name.target.id  # type: ignore[attr-defined]
++        # Generate assignment for the NamedExpr to ensure it's executed early.
++        # This is needed when the NamedExpr is used in a Compare expression
++        # and a comparator uses the target variable, to ensure the assignment
++        # happens before the comparator is evaluated.
++        temp_var = self.variable()
++        self.statements.append(
++            ast.Assign([ast.Name(temp_var, ast.Store())], name)
++        )
++
++        locs = ast.Call(self.builtin("locals"), [], [])
+         inlocs = ast.Compare(ast.Str(target_id), [ast.In()], [locs])
+         dorepr = self.helper("_should_repr_global_name", name)
+         test = ast.BoolOp(ast.Or(), [inlocs, dorepr])
+-        expr = ast.IfExp(test, self.display(name), ast.Str(target_id))
+-        return name, self.explanation_param(expr)
++        expr = ast.IfExp(test, self.display(temp_var), ast.Str(target_id))
++        return ast.Name(temp_var, ast.Load()), self.explanation_param(expr)
+ 
+     def visit_Name(self, name: ast.Name) -> Tuple[ast.Name, str]:
+         # Display the repr of the name if it's a local variable or

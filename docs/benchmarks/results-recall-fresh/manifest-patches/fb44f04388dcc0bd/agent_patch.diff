@@ -1,0 +1,43 @@
+diff --git a/django/contrib/syndication/views.py b/django/contrib/syndication/views.py
+--- a/django/contrib/syndication/views.py
++++ b/django/contrib/syndication/views.py
+@@ -1,3 +1,5 @@
++import inspect
++
+ from django.contrib.sites.shortcuts import get_current_site
+ from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist
+ from django.http import Http404, HttpResponse
+@@ -79,9 +81,30 @@
+         except AttributeError:
+             return default
+         if callable(attr):
+-            # Check co_argcount rather than try/excepting the function and
+-            # catching the TypeError, because something inside the function
+-            # may raise the TypeError. This technique is more accurate.
++            try:
++                sig = inspect.signature(attr)
++            except (ValueError, TypeError):
++                pass
++            else:
++                # If the signature has VAR_POSITIONAL (*args) or VAR_KEYWORD
++                # (**kwargs) parameters, the function was likely improperly
++                # decorated without @functools.wraps.
++                for param in sig.parameters.values():
++                    if param.kind in (
++                        inspect.Parameter.VAR_POSITIONAL,
++                        inspect.Parameter.VAR_KEYWORD,
++                    ):
++                        raise ImproperlyConfigured(
++                            f"Feed method '{attname}' decorated by "
++                            f"'{attr.__name__}' needs to use @functools.wraps."
++                        )
++                # Get the number of parameters, excluding 'self' for bound methods.
++                params = list(sig.parameters)
++                num_params = len(params) - (1 if params and params[0] == "self" else 0)
++                if num_params == 1:
++                    return attr(obj)
++                return attr()
++            # Check co_argcount for non-callables (like callable objects).
+             try:
+                 code = attr.__code__
+             except AttributeError:

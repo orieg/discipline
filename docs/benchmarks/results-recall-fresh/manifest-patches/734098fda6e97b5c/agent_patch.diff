@@ -1,0 +1,12 @@
+diff --git a/sklearn/linear_model/omp.py b/sklearn/linear_model/omp.py
+--- a/sklearn/linear_model/omp.py
++++ b/sklearn/linear_model/omp.py
+@@ -193,6 +193,8 @@
+ 
+     if copy_Xy:
+         Xy = Xy.copy()
++    elif not Xy.flags.writeable:
++        Xy = Xy.copy()
+ 
+     min_float = np.finfo(Gram.dtype).eps
+     nrm2, swap = linalg.get_blas_funcs(('nrm2', 'swap'), (Gram,))

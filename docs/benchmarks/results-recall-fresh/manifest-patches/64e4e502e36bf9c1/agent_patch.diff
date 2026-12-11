@@ -1,0 +1,24 @@
+diff --git a/django/utils/dateformat.py b/django/utils/dateformat.py
+--- a/django/utils/dateformat.py
++++ b/django/utils/dateformat.py
+@@ -296,7 +296,7 @@
+     def U(self):
+         "Seconds since the Unix epoch (January 1 1970 00:00:00 GMT)"
+         if isinstance(self.data, datetime.datetime) and is_aware(self.data):
+-            return int(calendar.timegm(self.data.utctimetuple()))
++            return int(self.data.timestamp())
+         else:
+             return int(time.mktime(self.data.timetuple()))
+ 
+diff --git a/django/utils/http.py b/django/utils/http.py
+--- a/django/utils/http.py
++++ b/django/utils/http.py
+@@ -114,7 +114,7 @@
+     try:
+         year = int(m['year'])
+         if year < 100:
+-            current_year = datetime.datetime.utcnow().year
++            current_year = datetime.datetime.now(tz=datetime.timezone.utc).year
+             current_century = current_year - (current_year % 100)
+             if year - (current_year % 100) > 50:
+                 # year that appears to be more than 50 years in the future are

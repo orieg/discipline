@@ -1,0 +1,61 @@
+diff --git a/lib/matplotlib/backends/backend_mixed.py b/lib/matplotlib/backends/backend_mixed.py
+--- a/lib/matplotlib/backends/backend_mixed.py
++++ b/lib/matplotlib/backends/backend_mixed.py
+@@ -48,6 +48,7 @@
+         self._vector_renderer = vector_renderer
+ 
+         self._raster_renderer = None
++        self._rasterizing_count = 0
+ 
+         # A reference to the figure is needed as we need to change
+         # the figure dpi before and after the rasterization. Although
+@@ -73,6 +74,7 @@
+         Enter "raster" mode.  All subsequent drawing commands (until
+         `stop_rasterizing` is called) will be drawn with the raster backend.
+         """
++        self._rasterizing_count += 1
+         # change the dpi of the figure temporarily.
+         self.figure.dpi = self.dpi
+         if self._bbox_inches_restore:  # when tight bbox is used
+@@ -80,9 +82,12 @@
+                                                self._bbox_inches_restore)
+             self._bbox_inches_restore = r
+ 
+-        self._raster_renderer = self._raster_renderer_class(
+-            self._width*self.dpi, self._height*self.dpi, self.dpi)
+-        self._renderer = self._raster_renderer
++        # Only create a new raster renderer if this is the first start.
++        # Nested start_rasterizing calls are handled by the depth counter.
++        if self._raster_renderer is None:
++            self._raster_renderer = self._raster_renderer_class(
++                self._width*self.dpi, self._height*self.dpi, self.dpi)
++            self._renderer = self._raster_renderer
+ 
+     def stop_rasterizing(self):
+         """
+@@ -90,6 +95,11 @@
+         the last `start_rasterizing` call will be copied to the
+         vector backend by calling draw_image.
+         """
++        # Only finalize if this is the last stop matching the first start.
++        if self._rasterizing_count > 0:
++            self._rasterizing_count -= 1
++        if self._rasterizing_count > 0:
++            return
+ 
+         self._renderer = self._vector_renderer
+ 
+diff --git a/lib/matplotlib/tests/test_axes.py b/lib/matplotlib/tests/test_axes.py
+--- a/lib/matplotlib/tests/test_axes.py
++++ b/lib/matplotlib/tests/test_axes.py
+@@ -8454,8 +8454,8 @@
+ def test_zorder_and_explicit_rasterization():
+     fig, ax = plt.subplots()
+     ax.set_rasterization_zorder(5)
+-   assert ax.get_rasterization_zorder() == 5
+-   assert ax.get_rasterization_zorder() == 6
++    assert ax.get_rasterization_zorder() == 5
++    assert ax.get_rasterization_zorder() == 5
+     ln, = ax.plot(range(5), rasterized=True, zorder=1)
+     with io.BytesIO() as b:
+         fig.savefig(b, format='pdf')

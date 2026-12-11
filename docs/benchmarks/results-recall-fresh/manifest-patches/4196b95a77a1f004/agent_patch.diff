@@ -1,0 +1,18 @@
+diff --git a/django/contrib/admin/checks.py b/django/contrib/admin/checks.py
+--- a/django/contrib/admin/checks.py
++++ b/django/contrib/admin/checks.py
+@@ -105,6 +105,14 @@
+                 "the admin application.",
+                 id='admin.E404',
+             ))
++        if 'django.template.context_processors.request' not in (
++                django_templates_instance.context_processors):
++            errors.append(checks.Warning(
++                "'django.template.context_processors.request' must be enabled "
++                "in DjangoTemplates (TEMPLATES) in order to use the admin "
++                "navigation sidebar.",
++                id='admin.W411',
++            ))
+ 
+     if not _contains_subclass('django.contrib.auth.middleware.AuthenticationMiddleware', settings.MIDDLEWARE):
+         errors.append(checks.Error(

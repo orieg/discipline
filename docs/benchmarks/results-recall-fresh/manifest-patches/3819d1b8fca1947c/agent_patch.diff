@@ -1,0 +1,22 @@
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -109,7 +109,9 @@
+     from sphinx.util import inspect  # lazy loading
+ 
+     try:
+-        if cls is None or cls is NoneType:
++        if isinstance(cls, str):
++            return cls
++        elif cls is None or cls is NoneType:
+             return ':py:obj:`None`'
+         elif cls is Ellipsis:
+             return '...'
+@@ -118,7 +120,6 @@
+         elif inspect.isNewType(cls):
+             if sys.version_info > (3, 10):
+                 # newtypes have correct module info since Python 3.10+
+-                print(cls, type(cls), dir(cls))
+                 return ':py:class:`%s.%s`' % (cls.__module__, cls.__name__)
+             else:
+                 return ':py:class:`%s`' % cls.__name__

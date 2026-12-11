@@ -1,0 +1,24 @@
+diff --git a/django/http/request.py b/django/http/request.py
+--- a/django/http/request.py
++++ b/django/http/request.py
+@@ -108,7 +108,7 @@
+         # Allow variants of localhost if ALLOWED_HOSTS is empty and DEBUG=True.
+         allowed_hosts = settings.ALLOWED_HOSTS
+         if settings.DEBUG and not allowed_hosts:
+-            allowed_hosts = ['localhost', '127.0.0.1', '[::1]']
++            allowed_hosts = ['.localhost', '127.0.0.1', '[::1]']
+ 
+         domain, port = split_domain_port(host)
+         if domain and validate_host(domain, allowed_hosts):
+diff --git a/tests/requests/tests.py b/tests/requests/tests.py
+--- a/tests/requests/tests.py
++++ b/tests/requests/tests.py
+@@ -762,7 +762,7 @@
+         for host in valid_hosts:
+             request = HttpRequest()
+             request.META = {'HTTP_HOST': host}
+-            self.assertEqual(request.get_host(), 'unexpected')
++            self.assertEqual(request.get_host(), host)
+ 
+         # Other hostnames raise a DisallowedHost.
+         with self.assertRaises(DisallowedHost):

@@ -1,0 +1,23 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -4597,6 +4597,19 @@
+         """
+         # Process **kwargs to handle aliases, conflicts with explicit kwargs:
+         x, y = self._process_unit_info([("x", x), ("y", y)], kwargs)
++        # Check for conflicting singular/plural arguments
++        if linewidths is not None and 'linewidth' in kwargs:
++            raise TypeError(
++                "Got both 'linewidth' and 'linewidths', which are aliases of "
++                "one another; please use only one.")
++        if edgecolors is not None and 'edgecolor' in kwargs:
++            raise ValueError(
++                "Got both 'edgecolor' and 'edgecolors', which are aliases of "
++                "one another; please use only one.")
++        if 'facecolors' in kwargs and 'facecolor' in kwargs:
++            raise TypeError(
++                "Got both 'facecolors' and 'facecolor', which are aliases of "
++                "one another; please use only one.")
+         # np.ma.ravel yields an ndarray, not a masked array,
+         # unless its argument is a masked array.
+         x = np.ma.ravel(x)

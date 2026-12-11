@@ -1,0 +1,53 @@
+diff --git a/django/contrib/staticfiles/storage.py b/django/contrib/staticfiles/storage.py
+--- a/django/contrib/staticfiles/storage.py
++++ b/django/contrib/staticfiles/storage.py
+@@ -1,3 +1,4 @@
++import hashlib
+ import json
+ import os
+ import posixpath
+@@ -439,7 +440,7 @@
+ 
+ 
+ class ManifestFilesMixin(HashedFilesMixin):
+-    manifest_version = "1.0"  # the manifest format standard
++    manifest_version = "1.1"  # the manifest format standard
+     manifest_name = "staticfiles.json"
+     manifest_strict = True
+     keep_intermediate_files = False
+@@ -449,7 +450,11 @@
+         if manifest_storage is None:
+             manifest_storage = self
+         self.manifest_storage = manifest_storage
+-        self.hashed_files = self.load_manifest()
++        self.hashed_files, self._manifest_hash = self.load_manifest()
++
++    @property
++    def manifest_hash(self):
++        return self._manifest_hash
+ 
+     def read_manifest(self):
+         try:
+@@ -461,7 +466,8 @@
+     def load_manifest(self):
+         content = self.read_manifest()
+         if content is None:
+-            return {}
++            self._manifest_hash = ""
++            return {}, ""
+         try:
+             stored = json.loads(content)
+         except json.JSONDecodeError:
+@@ -469,7 +475,11 @@
+         else:
+             version = stored.get("version")
+             if version == "1.0":
+-                return stored.get("paths", {})
++                self._manifest_hash = ""
++                return stored.get("paths", ""), ""
++            manifest_hash = hashlib.sha256(content.encode()).hexdigest()
++            self._manifest_hash = manifest_hash
++            return stored.get("paths", ""), manifest_hash
+         raise ValueError(
+             "Couldn't load manifest '%s' (version %s)"
+             % (self.manifest_name, self.manifest_version)

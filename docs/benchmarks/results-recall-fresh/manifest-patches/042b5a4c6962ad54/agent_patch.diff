@@ -1,0 +1,149 @@
+diff --git a/django/core/management/commands/optimizemigration.py b/django/core/management/commands/optimizemigration.py
+new file mode 100644
+--- /dev/null
++++ b/django/core/management/commands/optimizemigration.py
+@@ -0,0 +1,144 @@
++import os
++
++from django.apps import apps
++from django.core.management.base import BaseCommand, CommandError
++from django.core.management.utils import run_formatters
++from django.db import DEFAULT_DB_ALIAS, connections
++from django.db.migrations.loader import AmbiguityError, MigrationLoader
++from django.db.migrations.optimizer import MigrationOptimizer
++from django.db.migrations.writer import MigrationWriter
++
++
++class Command(BaseCommand):
++    help = "Optimize a single migration."
++
++    def add_arguments(self, parser):
++        parser.add_argument(
++            "app_label",
++            help="App label of the application to optimize the migration for.",
++        )
++        parser.add_argument(
++            "migration_name",
++            help="Name of the migration to optimize.",
++        )
++        parser.add_argument(
++            "--check",
++            action="store_true",
++            help=(
++                "Do not write the optimized migration to disk. Instead, exit with "
++                "a non-zero status code if the migration would be changed, or "
++                "a zero status code if no optimization is possible."
++            ),
++        )
++
++    def handle(self, **options):
++        verbosity = options["verbosity"]
++        app_label = options["app_label"]
++        migration_name = options["migration_name"]
++        check = options["check"]
++
++        # Validate app_label.
++        try:
++            apps.get_app_config(app_label)
++        except LookupError as err:
++            raise CommandError(err)
++
++        # Load the current graph state, check the app and migration they asked
++        # for exists.
++        loader = MigrationLoader(connections[DEFAULT_DB_ALIAS])
++        if app_label not in loader.migrated_apps:
++            raise CommandError(
++                "App '%s' does not have migrations." % app_label
++            )
++
++        try:
++            migration = loader.get_migration_by_prefix(app_label, migration_name)
++        except AmbiguityError:
++            raise CommandError(
++                "More than one migration matches '%s' in app '%s'. Please be "
++                "more specific." % (migration_name, app_label)
++            )
++        except KeyError:
++            raise CommandError(
++                "Cannot find a migration matching '%s' from app '%s'."
++                % (migration_name, app_label)
++            )
++
++        # Optimize the migration
++        original_operations = list(migration.operations)
++        optimizer = MigrationOptimizer()
++        new_operations = optimizer.optimize(original_operations, app_label)
++
++        if verbosity > 0:
++            if len(new_operations) == len(original_operations):
++                self.stdout.write("No optimizations possible.")
++                return
++            self.stdout.write(
++                "Optimizing from %s operations to %s operations."
++                % (len(original_operations), len(new_operations))
++            )
++
++        # Create the optimized migration
++        subclass = type(
++            "Migration",
++            (migration.__class__,),
++            {
++                "dependencies": list(migration.dependencies),
++                "operations": new_operations,
++                "replaces": list(migration.replaces),
++                "initial": migration.initial,
++            },
++        )
++        new_migration = subclass(migration.name + "_optimized", app_label)
++
++        # Check for manual porting requirement with squashed migration
++        writer = MigrationWriter(new_migration)
++        if writer.needs_manual_porting and migration.replaces:
++            raise CommandError(
++                "Migration will require manual porting but is already a squashed "
++                "migration.\nTransition to a normal migration first: "
++                "https://docs.djangoproject.com/en/dev/topics/migrations/"
++                "#squashing-migrations"
++            )
++
++        if check:
++            if writer.needs_manual_porting:
++                self.stderr.write(
++                    "Manual porting required\n"
++                    "  Your migrations contained functions that must be manually "
++                    "copied over,\n"
++                    "  as we could not safely copy their implementation.\n"
++                    "  See the comment at the top of the optimized migration for "
++                    "details.\n"
++                )
++            # Check if the migration would change
++            if len(new_operations) != len(original_operations):
++                self.stderr.write(
++                    "Migration would be optimized but --check was specified."
++                )
++                raise SystemExit(1)
++            return
++
++        # Write the optimized migration
++        if os.path.exists(writer.path):
++            raise CommandError(
++                f"Migration {new_migration.name} already exists. Use a different name."
++            )
++
++        with open(writer.path, "w", encoding="utf-8") as fh:
++            fh.write(writer.as_string())
++        run_formatters([writer.path])
++
++        if verbosity > 0:
++            if writer.needs_manual_porting:
++                self.stdout.write(
++                    self.style.MIGRATE_HEADING("Manual porting required") + "\n"
++                    "  Your migrations contained functions that must be manually "
++                    "copied over,\n"
++                    "  as we could not safely copy their implementation.\n"
++                    "  See the comment at the top of the optimized migration for "
++                    "details."
++                )
++            self.stdout.write(
++                self.style.MIGRATE_HEADING("Optimized migration %s" % writer.path)
++            )

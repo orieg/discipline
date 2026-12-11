@@ -1,0 +1,31 @@
+diff --git a/django/contrib/humanize/templatetags/humanize.py b/django/contrib/humanize/templatetags/humanize.py
+--- a/django/contrib/humanize/templatetags/humanize.py
++++ b/django/contrib/humanize/templatetags/humanize.py
+@@ -140,8 +140,12 @@
+     except (TypeError, ValueError):
+         return value
+ 
++    negative = value < 0
++    if negative:
++        value = -value
++
+     if value < 1000000:
+-        return value
++        return value if not negative else -value
+ 
+     def _check_for_i18n(value, float_formatted, string_formatted):
+         """
+@@ -159,8 +163,11 @@
+         if value < large_number * 1000:
+             new_value = value / large_number
+             rounded_value = round_away_from_one(new_value)
+-            return _check_for_i18n(new_value, *converters(rounded_value))
+-    return value
++            result = _check_for_i18n(new_value, *converters(rounded_value))
++            if negative:
++                result = '-' + result
++            return result
++    return value if not negative else '-' + str(value)
+ 
+ 
+ @register.filter(is_safe=True)

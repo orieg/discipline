@@ -1,0 +1,11 @@
+diff --git a/sympy/polys/matrices/sdm.py b/sympy/polys/matrices/sdm.py
+--- a/sympy/polys/matrices/sdm.py
++++ b/sympy/polys/matrices/sdm.py
+@@ -929,6 +929,7 @@
+         Aijinv = Aij**-1
+         for l in Ai:
+             Ai[l] *= Aijinv
++        Ai[j] = K.one
+ 
+         # Use Aij to cancel column j from all previously seen rows
+         for k in nonzero_columns.pop(j, ()):

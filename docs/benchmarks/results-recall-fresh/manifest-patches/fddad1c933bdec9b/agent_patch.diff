@@ -1,0 +1,58 @@
+diff --git a/src/_pytest/hookspec.py b/src/_pytest/hookspec.py
+--- a/src/_pytest/hookspec.py
++++ b/src/_pytest/hookspec.py
+@@ -356,6 +356,20 @@
+     """Generate (multiple) parametrized calls to a test function."""
+ 
+ 
++@hookspec
++def pytest_markeval_namespace(config: "Config") -> Dict[str, object]:
++    """Return a dict of variables that should be added to the global namespace
++    when evaluating skipif/xfail conditions.
++
++    Multiple plugins can implement this hook. The returned dicts are merged
++    together, with later implementations overriding earlier ones.
++
++    :param _pytest.config.Config config: The pytest config object.
++
++    .. versionadded:: 7.0
++    """
++
++
+ @hookspec(firstresult=True)
+ def pytest_make_parametrize_id(
+     config: "Config", val: object, argname: str
+diff --git a/src/_pytest/skipping.py b/src/_pytest/skipping.py
+--- a/src/_pytest/skipping.py
++++ b/src/_pytest/skipping.py
+@@ -81,7 +81,9 @@
+     )
+ 
+ 
+-def evaluate_condition(item: Item, mark: Mark, condition: object) -> Tuple[bool, str]:
++def evaluate_condition(
++    item: Item, mark: Mark, condition: object
++) -> Tuple[bool, str]:
+     """Evaluate a single skipif/xfail condition.
+ 
+     If an old-style string condition is given, it is eval()'d, otherwise the
+@@ -100,6 +102,19 @@
+         }
+         if hasattr(item, "obj"):
+             globals_.update(item.obj.__globals__)  # type: ignore[attr-defined]
++
++        # Add additional globals from pytest_markeval_namespace hook.
++        # Collect namespaces from all implementations and merge them,
++        # with later implementations (more specific) overriding earlier ones.
++        namespaces = item.config.hook.pytest_markeval_namespace(config=item.config)
++        for namespace in reversed(namespaces):
++            if not isinstance(namespace, dict):
++                fail(
++                    "pytest_markeval_namespace() needs to return a dict, got %r"
++                    % namespace
++                )
++            globals_.update(namespace)
++
+         try:
+             filename = f"<{mark.name} condition>"
+             condition_code = compile(condition, filename, "eval")

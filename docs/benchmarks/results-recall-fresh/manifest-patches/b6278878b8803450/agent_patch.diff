@@ -1,0 +1,18 @@
+diff --git a/sklearn/impute.py b/sklearn/impute.py
+--- a/sklearn/impute.py
++++ b/sklearn/impute.py
+@@ -53,6 +53,14 @@
+             return _object_dtype_isnan(X)
+ 
+     else:
++        # Check for incompatible dtypes between X and value_to_mask
++        # to provide a meaningful error message
++        if X.dtype.kind in "fiu" and isinstance(value_to_mask, str):
++            if value_to_mask.lower() == "nan":
++                raise ValueError("Input contains NaN")
++            raise ValueError("Input and missing_values types are expected to be "
++                             "both non-numerical.")
++        
+         # X == value_to_mask with object dytpes does not always perform
+         # element-wise for old versions of numpy
+         return np.equal(X, value_to_mask)

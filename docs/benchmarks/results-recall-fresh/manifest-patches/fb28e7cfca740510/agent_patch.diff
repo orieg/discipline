@@ -1,0 +1,73 @@
+diff --git a/sympy/printing/codeprinter.py b/sympy/printing/codeprinter.py
+--- a/sympy/printing/codeprinter.py
++++ b/sympy/printing/codeprinter.py
+@@ -308,7 +308,7 @@
+                 code0 = self._print(temp)
+                 lines.append(code0)
+             return "\n".join(lines)
+-        elif self._settings["contract"] and (lhs.has(IndexedBase) or
++        elif self._settings.get("contract", True) and (lhs.has(IndexedBase) or
+                 rhs.has(IndexedBase)):
+             # Here we check if there is looping to be done, and if so
+             # print the required loops.
+diff --git a/sympy/printing/julia.py b/sympy/printing/julia.py
+--- a/sympy/printing/julia.py
++++ b/sympy/printing/julia.py
+@@ -263,7 +263,7 @@
+                 conditions.append(c)
+             temp = Piecewise(*zip(expressions, conditions))
+             return self._print(temp)
+-        if self._settings["contract"] and (lhs.has(IndexedBase) or
++        if self._settings.get("contract", True) and (lhs.has(IndexedBase) or
+                 rhs.has(IndexedBase)):
+             # Here we check if there is looping to be done, and if so
+             # print the required loops.
+diff --git a/sympy/printing/octave.py b/sympy/printing/octave.py
+--- a/sympy/printing/octave.py
++++ b/sympy/printing/octave.py
+@@ -248,7 +248,7 @@
+                 conditions.append(c)
+             temp = Piecewise(*zip(expressions, conditions))
+             return self._print(temp)
+-        if self._settings["contract"] and (lhs.has(IndexedBase) or
++        if self._settings.get("contract", True) and (lhs.has(IndexedBase) or
+                 rhs.has(IndexedBase)):
+             # Here we check if there is looping to be done, and if so
+             # print the required loops.
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -115,6 +115,9 @@
+     def _get_comment(self, text):
+         return "  # {0}".format(text)
+ 
++    def _get_statement(self, codestring):
++        return codestring
++
+     def _print_NaN(self, expr):
+         return "float('nan')"
+ 
+diff --git a/sympy/printing/rcode.py b/sympy/printing/rcode.py
+--- a/sympy/printing/rcode.py
++++ b/sympy/printing/rcode.py
+@@ -199,7 +199,7 @@
+                 code0 = self._print(temp)
+                 lines.append(code0)
+             return "\n".join(lines)
+-        elif self._settings["contract"] and (lhs.has(IndexedBase) or
++        elif self._settings.get("contract", True) and (lhs.has(IndexedBase) or
+                 rhs.has(IndexedBase)):
+             # Here we check if there is looping to be done, and if so
+             # print the required loops.
+diff --git a/sympy/printing/rust.py b/sympy/printing/rust.py
+--- a/sympy/printing/rust.py
++++ b/sympy/printing/rust.py
+@@ -469,7 +469,7 @@
+         from sympy.tensor.indexed import IndexedBase
+         lhs = expr.lhs
+         rhs = expr.rhs
+-        if self._settings["contract"] and (lhs.has(IndexedBase) or
++        if self._settings.get("contract", True) and (lhs.has(IndexedBase) or
+                 rhs.has(IndexedBase)):
+             # Here we check if there is looping to be done, and if so
+             # print the required loops.

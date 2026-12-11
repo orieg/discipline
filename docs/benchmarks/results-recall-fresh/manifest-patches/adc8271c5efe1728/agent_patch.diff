@@ -1,0 +1,11 @@
+diff --git a/tests/staticfiles_tests/project/documents/staticfiles_v1.json b/tests/staticfiles_tests/project/documents/staticfiles_v1.json
+new file mode 100644
+--- /dev/null
++++ b/tests/staticfiles_tests/project/documents/staticfiles_v1.json
+@@ -0,0 +1,6 @@
++{
++  "version": "1.0",
++  "paths": {
++    "dummy.txt": "dummy.txt"
++  }
++}

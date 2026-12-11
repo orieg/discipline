@@ -1,0 +1,46 @@
+diff --git a/django/core/management/__init__.py b/django/core/management/__init__.py
+--- a/django/core/management/__init__.py
++++ b/django/core/management/__init__.py
+@@ -124,6 +124,42 @@
+         '{}={}'.format(min(opt.option_strings), arg_options[opt.dest])
+         for opt in parser._actions if opt.required and opt.dest in options
+     ]
++    # Handle subparsers: add options for subparsers to parse_args and opt_mapping.
++    # Options for subparsers need to be passed as --option=value after the
++    # positional arguments (the subcommand itself).
++    def get_subparsers_options(subparser, path=None):
++        """Recursively get subparser options and their paths."""
++        if path is None:
++            path = []
++        options = []
++        for sub_opt in subparser._actions:
++            if sub_opt.option_strings:
++                options.append((path[:], sub_opt))
++        for sub_opt in subparser._actions:
++            if hasattr(sub_opt, 'choices') and isinstance(sub_opt.choices, dict):
++                for subcommand_name, subsubparser in sub_opt.choices.items():
++                    options.extend(get_subparsers_options(subsubparser, path + [subcommand_name]))
++        return options
++
++    for opt in parser._actions:
++        if hasattr(opt, 'choices') and isinstance(opt.choices, dict):
++            # This is a subparsers action.
++            for subcommand_name, subparser in opt.choices.items():
++                # Collect all options from this subparser (including nested)
++                subparser_options = get_subparsers_options(subparser, [subcommand_name])
++                for path, sub_opt in subparser_options:
++                    if sub_opt.dest in arg_options and sub_opt.option_strings:
++                        opt_mapping[
++                            min(sub_opt.option_strings).lstrip('-').replace('-', '_')
++                        ] = sub_opt.dest
++                        # Add to parse_args if the subcommand path is in parse_args
++                        if path[0] in parse_args:
++                            parse_args.extend([
++                                '{}={}'.format(
++                                    min(sub_opt.option_strings),
++                                    arg_options[sub_opt.dest]
++                                )
++                            ])
+     defaults = parser.parse_args(args=parse_args)
+     defaults = dict(defaults._get_kwargs(), **arg_options)
+     # Raise an error if any unknown options were passed.

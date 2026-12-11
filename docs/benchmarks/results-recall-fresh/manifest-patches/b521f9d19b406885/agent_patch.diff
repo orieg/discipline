@@ -1,0 +1,127 @@
+diff --git a/django/core/exceptions.py b/django/core/exceptions.py
+--- a/django/core/exceptions.py
++++ b/django/core/exceptions.py
+@@ -3,7 +3,12 @@
+ """
+ 
+ 
+-class FieldDoesNotExist(Exception):
++class _FieldErrorBase(Exception):
++    """Base class for FieldDoesNotExist and FieldError."""
++    pass
++
++
++class FieldDoesNotExist(_FieldErrorBase):
+     """The requested model field does not exist"""
+     pass
+ 
+@@ -88,7 +93,7 @@
+     pass
+ 
+ 
+-class FieldError(Exception):
++class FieldError(_FieldErrorBase):
+     """Some kind of problem with a model field."""
+     pass
+ 
+@@ -191,3 +196,54 @@
+ class SynchronousOnlyOperation(Exception):
+     """The user tried to call a sync-only function from an async context."""
+     pass
++
++
++
++
++# Import InvalidQuery at the end of the module to make FieldDoesNotExist and
++# FieldError inherit from it for backward compatibility during the deprecation
++# period. We need to defer this import to avoid circular imports.
++def _invalidate_query_import():
++    """
++    Import InvalidQuery and make FieldDoesNotExist and FieldError inherit from it.
++    This is called at module load time but may be called multiple times safely.
++    """
++    import sys
++    # Check if we've already done this
++    if hasattr(FieldDoesNotExist, '_invalid_query_bases_set'):
++        return
++    
++    # Check if query_utils is already loaded to avoid circular import
++    if 'django.db.models.query_utils' not in sys.modules:
++        # If not, we'll try to import it, but catch any circular import errors
++        try:
++            from django.db.models.query_utils import InvalidQuery
++        except ImportError:
++            # If import fails due to circular import, we'll set up the inheritance later
++            # This is handled by trying again after all modules are loaded
++            return
++    else:
++        from django.db.models.query_utils import InvalidQuery
++    
++    # Get the old bases of the existing classes
++    old_fdn_bases = FieldDoesNotExist.__bases__
++    old_fe_bases = FieldError.__bases__
++    
++    # Create new classes that inherit from InvalidQuery
++    new_fdn = type('FieldDoesNotExist', (InvalidQuery,) + old_fdn_bases, 
++                   {'__module__': __name__, '__doc__': FieldDoesNotExist.__doc__})
++    new_fe = type('FieldError', (InvalidQuery,) + old_fe_bases,
++                  {'__module__': __name__, '__doc__': FieldError.__doc__})
++    
++    # Replace in the module namespace
++    globals()['FieldDoesNotExist'] = new_fdn
++    globals()['FieldError'] = new_fe
++    
++    # Mark as done
++    FieldDoesNotExist._invalid_query_bases_set = True
++
++# Try to do it now, but wrap in try-except for circular import cases
++try:
++    _invalidate_query_import()
++except (ImportError, KeyError):
++    pass
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -8,10 +8,12 @@
+ import copy
+ import functools
+ import inspect
++import warnings
+ from collections import namedtuple
+ 
+ from django.db.models.constants import LOOKUP_SEP
+ from django.utils import tree
++from django.utils.deprecation import RemovedInDjango40Warning
+ 
+ # PathInfo is used when converting lookups (fk__somecol). The contents
+ # describe the relation in Model terms (model Options and Fields for both
+@@ -19,7 +21,28 @@
+ PathInfo = namedtuple('PathInfo', 'from_opts to_opts target_fields join_field m2m direct filtered_relation')
+ 
+ 
+-class InvalidQuery(Exception):
++class InvalidQueryMeta(type):
++    """Metaclass that warns on isinstance/issubclass checks for InvalidQuery."""
++    def __instancecheck__(cls, instance):
++        warnings.warn(
++            'The InvalidQuery exception class is deprecated. Use '
++            'FieldDoesNotExist or FieldError instead.',
++            RemovedInDjango40Warning,
++            stacklevel=2,
++        )
++        return super().__instancecheck__(instance)
++
++    def __subclasscheck__(cls, subclass):
++        warnings.warn(
++            'The InvalidQuery exception class is deprecated. Use '
++            'FieldDoesNotExist or FieldError instead.',
++            RemovedInDjango40Warning,
++            stacklevel=2,
++        )
++        return super().__subclasscheck__(subclass)
++
++
++class InvalidQuery(Exception, metaclass=InvalidQueryMeta):
+     """The query passed to raw() isn't a safe query to use with raw()."""
+     pass
+ 

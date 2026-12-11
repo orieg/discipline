@@ -1,0 +1,23 @@
+diff --git a/lib/mpl_toolkits/mplot3d/axes3d.py b/lib/mpl_toolkits/mplot3d/axes3d.py
+--- a/lib/mpl_toolkits/mplot3d/axes3d.py
++++ b/lib/mpl_toolkits/mplot3d/axes3d.py
+@@ -2249,7 +2249,18 @@
+             *[np.ravel(np.ma.filled(t, np.nan)) for t in [xs, ys, zs]])
+         s = np.ma.ravel(s)  # This doesn't have to match x, y in size.
+ 
+-        xs, ys, zs, s, c = cbook.delete_masked_points(xs, ys, zs, s, c)
++        # Handle the 'color' kwarg similarly to 'c' to ensure it's properly
++        # filtered when NaN values are removed.
++        color_kwarg = kwargs.pop('color', None)
++        if color_kwarg is not None:
++            xs, ys, zs, s, c, color_kwarg = cbook.delete_masked_points(
++                xs, ys, zs, s, c, color_kwarg)
++        else:
++            xs, ys, zs, s, c = cbook.delete_masked_points(
++                xs, ys, zs, s, c)
++        # If 'c' was not set but 'color' kwarg was, use the filtered color.
++        if c is None:
++            c = color_kwarg
+ 
+         # For xs and ys, 2D scatter() will do the copying.
+         if np.may_share_memory(zs_orig, zs):  # Avoid unnecessary copies.

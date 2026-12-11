@@ -1,0 +1,21 @@
+diff --git a/django/db/backends/sqlite3/operations.py b/django/db/backends/sqlite3/operations.py
+--- a/django/db/backends/sqlite3/operations.py
++++ b/django/db/backends/sqlite3/operations.py
+@@ -313,11 +313,15 @@
+ 
+             def converter(value, expression, connection):
+                 if value is not None:
+-                    return create_decimal(value).quantize(quantize_value, context=expression.output_field.context)
++                    if not isinstance(value, decimal.Decimal):
++                        value = create_decimal(value)
++                    return value.quantize(quantize_value, context=expression.output_field.context)
+         else:
+             def converter(value, expression, connection):
+                 if value is not None:
+-                    return create_decimal(value)
++                    if not isinstance(value, decimal.Decimal):
++                        value = create_decimal(value)
++                    return value
+         return converter
+ 
+     def convert_uuidfield_value(self, value, expression, connection):

@@ -1,0 +1,12 @@
+diff --git a/sklearn/cluster/mean_shift_.py b/sklearn/cluster/mean_shift_.py
+--- a/sklearn/cluster/mean_shift_.py
++++ b/sklearn/cluster/mean_shift_.py
+@@ -101,7 +101,7 @@
+         # If converged or at max_iter, adds the cluster
+         if (np.linalg.norm(my_mean - my_old_mean) < stop_thresh or
+                 completed_iterations == max_iter):
+-            return tuple(my_mean), len(points_within)
++            return tuple(my_mean), len(points_within), completed_iterations
+         completed_iterations += 1
+ 
+ 

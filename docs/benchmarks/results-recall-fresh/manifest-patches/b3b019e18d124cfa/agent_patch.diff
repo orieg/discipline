@@ -1,0 +1,43 @@
+diff --git a/xarray/core/weighted.py b/xarray/core/weighted.py
+--- a/xarray/core/weighted.py
++++ b/xarray/core/weighted.py
+@@ -236,6 +236,19 @@
+ class DataArrayWeighted(Weighted["DataArray"]):
+     def _implementation(self, func, dim, **kwargs) -> "DataArray":
+ 
++        if dim is None:
++            dim = ...
++        elif isinstance(dim, str):
++            dim = (dim,)
++        else:
++            dim = tuple(dim)
++
++        missing_dims = set(dim) - set(self.obj.dims)
++        if missing_dims:
++            raise ValueError(
++                f"{self.__class__.__name__} does not contain the dimensions: {missing_dims}"
++            )
++
+         dataset = self.obj._to_temp_dataset()
+         dataset = dataset.map(func, dim=dim, **kwargs)
+         return self.obj._from_temp_dataset(dataset)
+@@ -244,6 +257,19 @@
+ class DatasetWeighted(Weighted["Dataset"]):
+     def _implementation(self, func, dim, **kwargs) -> "Dataset":
+ 
++        if dim is None:
++            dim = ...
++        elif isinstance(dim, str):
++            dim = (dim,)
++        else:
++            dim = tuple(dim)
++
++        missing_dims = set(dim) - set(self.obj.dims)
++        if missing_dims:
++            raise ValueError(
++                f"{self.__class__.__name__} does not contain the dimensions: {missing_dims}"
++            )
++
+         return self.obj.map(func, dim=dim, **kwargs)
+ 
+ 

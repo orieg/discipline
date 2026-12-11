@@ -1,0 +1,14 @@
+diff --git a/src/_pytest/reports.py b/src/_pytest/reports.py
+--- a/src/_pytest/reports.py
++++ b/src/_pytest/reports.py
+@@ -337,7 +337,9 @@
+             elif isinstance(excinfo.value, skip.Exception):
+                 outcome = "skipped"
+                 r = excinfo._getreprcrash()
+-                if excinfo.value._use_item_location:
++                # Use the item's location for skips during test execution
++                # (setup/call/teardown), not the location of the skip call.
++                if call.when != "collect" or excinfo.value._use_item_location:
+                     path, line = item.reportinfo()[:2]
+                     assert line is not None
+                     longrepr = os.fspath(path), line + 1, r.message

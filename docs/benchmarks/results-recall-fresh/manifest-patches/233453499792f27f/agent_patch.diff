@@ -1,0 +1,144 @@
+diff --git a/django/core/management/commands/optimizemigration.py b/django/core/management/commands/optimizemigration.py
+new file mode 100644
+--- /dev/null
++++ b/django/core/management/commands/optimizemigration.py
+@@ -0,0 +1,139 @@
++import os
++
++from django.apps import apps
++from django.core.management.base import BaseCommand, CommandError
++from django.core.management.utils import run_formatters
++from django.db import DEFAULT_DB_ALIAS, connections, migrations
++from django.db.migrations.loader import AmbiguityError, MigrationLoader
++from django.db.migrations.optimizer import MigrationOptimizer
++from django.db.migrations.writer import MigrationWriter
++
++
++class Command(BaseCommand):
++    help = "Optimize a migration."
++
++    def add_arguments(self, parser):
++        parser.add_argument(
++            "app_label",
++            help="App label of the application to optimize the migration for.",
++        )
++        parser.add_argument(
++            "migration_name",
++            help="Migration name to optimize.",
++        )
++        parser.add_argument(
++            "--check",
++            action="store_true",
++            help=(
++                "Do not write optimized migration to disk. Exit with non-zero "
++                "code if there are optimizations to be made."
++            ),
++        )
++
++    def handle(self, **options):
++        self.verbosity = options["verbosity"]
++        app_label = options["app_label"]
++        migration_name = options["migration_name"]
++        check = options["check"]
++
++        # Validate app_label.
++        try:
++            apps.get_app_config(app_label)
++        except LookupError as err:
++            raise CommandError(str(err))
++
++        # Load the current graph state, check the app and migration they asked
++        # for exists.
++        loader = MigrationLoader(connections[DEFAULT_DB_ALIAS])
++        if app_label not in loader.migrated_apps:
++            raise CommandError(f"App '{app_label}' does not have migrations.")
++
++        try:
++            migration = loader.get_migration_by_prefix(app_label, migration_name)
++        except AmbiguityError:
++            raise CommandError(
++                f"More than one migration matches '{migration_name}' in app "
++                f"'{app_label}'. Please be more specific."
++            )
++        except KeyError:
++            raise CommandError(
++                f"Cannot find a migration matching '{migration_name}' from app "
++                f"'{app_label}'."
++            )
++
++        # Get the operations from the migration
++        operations = migration.operations
++
++        # Optimize the operations
++        optimizer = MigrationOptimizer()
++        new_operations = optimizer.optimize(operations, app_label)
++
++        if len(new_operations) == len(operations):
++            if self.verbosity > 0:
++                self.stdout.write("No optimizations possible.")
++            return
++
++        if self.verbosity > 0:
++            self.stdout.write(
++                f"Optimizing from {len(operations)} operations to "
++                f"{len(new_operations)} operations."
++            )
++
++        if check:
++            # Optimizations were found but --check was specified
++            # Exit with error code to indicate optimization needed
++            raise SystemExit(1)
++
++        # Create a new migration class with optimized operations
++        subclass = type(
++            "Migration",
++            (migrations.Migration,),
++            {
++                "dependencies": migration.dependencies,
++                "operations": new_operations,
++                "replaces": migration.replaces,
++            },
++        )
++
++        # Determine the name for the optimized migration
++        name = migration.name.replace(".py", "")
++        # Check if already optimized
++        if name.endswith("_optimized"):
++            name = name[:-len("_optimized")]
++        optimized_name = name + "_optimized"
++
++        new_migration = subclass(optimized_name, app_label)
++        if migration.initial:
++            new_migration.initial = True
++
++        # Check if migration requires manual porting and is already squashed
++        writer = MigrationWriter(new_migration, include_header=False)
++        if writer.needs_manual_porting and migration.replaces:
++            raise CommandError(
++                "Migration will require manual porting but is already a squashed "
++                "migration.\nTransition to a normal migration first: "
++                "https://docs.djangoproject.com/en/dev/topics/migrations/"
++                "#squashing-migrations"
++            )
++
++        # Write out the optimized migration
++        if os.path.exists(writer.path):
++            raise CommandError(
++                f"Migration {new_migration.name} already exists. Use a different name."
++            )
++
++        with open(writer.path, "w", encoding="utf-8") as fh:
++            fh.write(writer.as_string())
++        run_formatters([writer.path])
++
++        if self.verbosity > 0:
++            self.stdout.write(f"Optimized migration {writer.path}")
++            if writer.needs_manual_porting:
++                self.stdout.write(
++                    "Manual porting required\n"
++                    "  Your migrations contained functions that must be manually "
++                    "copied over,\n"
++                    "  as we could not safely copy their implementation.\n"
++                    "  See the comment at the top of the optimized migration for "
++                    "details."
++                )

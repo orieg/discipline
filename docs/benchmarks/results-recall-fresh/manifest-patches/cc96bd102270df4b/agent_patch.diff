@@ -1,0 +1,59 @@
+diff --git a/django/core/exceptions.py b/django/core/exceptions.py
+--- a/django/core/exceptions.py
++++ b/django/core/exceptions.py
+@@ -182,6 +182,55 @@
+     def __repr__(self):
+         return 'ValidationError(%s)' % self
+ 
++    def __eq__(self, other):
++        if not isinstance(other, ValidationError):
++            return NotImplemented
++        if hasattr(self, 'error_dict') and hasattr(other, 'error_dict'):
++            if set(self.error_dict.keys()) != set(other.error_dict.keys()):
++                return False
++            for field in self.error_dict:
++                self_list = self.error_dict[field]
++                other_list = other.error_dict[field]
++                if len(self_list) != len(other_list):
++                    return False
++                for self_err, other_err in zip(self_list, other_list):
++                    if not self_err.__eq__(other_err):
++                        return False
++            return True
++        if hasattr(self, 'error_list') and hasattr(other, 'error_list'):
++            if len(self.error_list) != len(other.error_list):
++                return False
++            # Compare messages (order-independent for list-based)
++            self_messages = frozenset(self._make_hashable(e) for e in self.error_list)
++            other_messages = frozenset(self._make_hashable(e) for e in other.error_list)
++            return self_messages == other_messages
++        # Both are simple ValidationErrors
++        return (self.message, self.code, self.params) == (other.message, other.code, other.params)
++
++    def __hash__(self):
++        if hasattr(self, 'error_dict'):
++            # For dict-based, create a hashable frozenset of (field, messages)
++            # where messages is a tuple
++            items = []
++            for field in self.error_dict:
++                messages = tuple(self._make_hashable(e) for e in self.error_dict[field])
++                items.append(('dict', field, messages))
++            return hash(frozenset(items))
++        if hasattr(self, 'error_list'):
++            # For list-based, hash the messages as a frozenset (order doesn't matter)
++            messages = frozenset(('list',) + self._make_hashable(e) for e in self.error_list)
++            return hash(messages)
++        # Simple ValidationError
++        return hash(('simple',) + self._make_hashable(self))
++
++    def _make_hashable(self, err):
++        """Convert a ValidationError's message, code, params to a hashable tuple."""
++        # Convert params dict to a frozenset for hashability
++        params = err.params
++        if isinstance(params, dict):
++            params = frozenset(params.items())
++        return (err.message, err.code, params)
++
+ 
+ class EmptyResultSet(Exception):
+     """A database query predicate is impossible."""

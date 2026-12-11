@@ -1,0 +1,60 @@
+diff --git a/django/core/management/commands/dumpdata.py b/django/core/management/commands/dumpdata.py
+--- a/django/core/management/commands/dumpdata.py
++++ b/django/core/management/commands/dumpdata.py
+@@ -1,4 +1,7 @@
++import gzip
++import os
+ import warnings
++import zipfile
+ 
+ from django.apps import apps
+ from django.core import serializers
+@@ -6,6 +9,18 @@
+ from django.core.management.utils import parse_apps_and_model_labels
+ from django.db import DEFAULT_DB_ALIAS, router
+ 
++try:
++    import bz2
++    has_bz2 = True
++except ImportError:
++    has_bz2 = False
++
++try:
++    import lzma
++    has_lzma = True
++except ImportError:
++    has_lzma = False
++
+ 
+ class ProxyModelWarning(Warning):
+     pass
+@@ -184,7 +199,28 @@
+             if output and self.stdout.isatty() and options['verbosity'] > 0:
+                 progress_output = self.stdout
+                 object_count = sum(get_objects(count_only=True))
+-            stream = open(output, 'w') if output else None
++            # If a file is specified, open it with the appropriate compression
++            if output:
++                _, ext = os.path.splitext(output)
++                compression_formats = {
++                    '.gz': gzip.open,
++                    '.bz2': bz2.open if has_bz2 else None,
++                    '.lzma': lzma.open if has_lzma else None,
++                    '.xz': lzma.open if has_lzma else None,
++                }
++                open_func = compression_formats.get(ext)
++                if open_func is None:
++                    if ext == '.zip':
++                        warnings.warn(
++                            "Unsupported file extension (%s). "
++                            "Fixtures saved in '%s'." % (ext, output),
++                            RuntimeWarning,
++                        )
++                    stream = open(output, 'w')
++                else:
++                    stream = open_func(output, 'wt')
++            else:
++                stream = None
+             try:
+                 serializers.serialize(
+                     format, get_objects(), indent=indent,

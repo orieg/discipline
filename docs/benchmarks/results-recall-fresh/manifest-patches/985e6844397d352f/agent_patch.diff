@@ -1,0 +1,16 @@
+diff --git a/sympy/core/numbers.py b/sympy/core/numbers.py
+--- a/sympy/core/numbers.py
++++ b/sympy/core/numbers.py
+@@ -1042,7 +1042,11 @@
+                 # it's a hexadecimal (coming from a pickled object)
+                 # assume that it is in standard form
+                 num = list(num)
+-                num[1] = long(num[1], 16)
++                # Handle Python 2 long suffix 'L' or 'l'
++                hex_str = num[1]
++                if hex_str and hex_str[-1] in ('L', 'l'):
++                    hex_str = hex_str[:-1]
++                num[1] = long(hex_str, 16)
+                 _mpf_ = tuple(num)
+             else:
+                 if len(num) == 4:

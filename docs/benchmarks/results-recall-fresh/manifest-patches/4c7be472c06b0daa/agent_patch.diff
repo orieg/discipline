@@ -1,0 +1,22 @@
+diff --git a/lib/matplotlib/widgets.py b/lib/matplotlib/widgets.py
+--- a/lib/matplotlib/widgets.py
++++ b/lib/matplotlib/widgets.py
+@@ -948,8 +948,10 @@
+         val = np.sort(val)
+         _api.check_shape((2,), val=val)
+         vmin, vmax = val
++        self.val = (vmin, vmax)
+         vmin = self._min_in_bounds(vmin)
+         vmax = self._max_in_bounds(vmax)
++        self.val = (vmin, vmax)
+         self._update_selection_poly(vmin, vmax)
+         if self.orientation == "vertical":
+             self._handles[0].set_ydata([vmin])
+@@ -962,7 +964,6 @@
+ 
+         if self.drawon:
+             self.ax.figure.canvas.draw_idle()
+-        self.val = (vmin, vmax)
+         if self.eventson:
+             self._observers.process("changed", (vmin, vmax))
+ 

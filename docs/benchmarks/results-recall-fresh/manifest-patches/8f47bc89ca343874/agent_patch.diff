@@ -1,0 +1,46 @@
+diff --git a/sympy/sets/fancysets.py b/sympy/sets/fancysets.py
+--- a/sympy/sets/fancysets.py
++++ b/sympy/sets/fancysets.py
+@@ -307,6 +307,11 @@
+         if not isinstance(flambda, Lambda):
+             raise ValueError('first argument must be a Lambda')
+ 
++        sets = tuple(sympify(s) for s in sets)
++
++        if not all(isinstance(s, Set) for s in sets):
++            raise ValueError('Second and subsequent arguments must be Sets')
++
+         if flambda is S.IdentityFunction:
+             if len(sets) != 1:
+                 raise ValueError('identify function requires a single set')
+@@ -515,9 +520,8 @@
+ 
+     def __new__(cls, *args):
+         from sympy.functions.elementary.integers import ceiling
+-        if len(args) == 1:
+-            if isinstance(args[0], range if PY3 else xrange):
+-                args = args[0].__reduce__()[1]  # use pickle method
++        if len(args) == 1 and isinstance(args[0], range if PY3 else xrange):
++            raise TypeError('Range cannot convert a builtin range object')
+ 
+         # expand range
+         slc = slice(*args)
+@@ -782,10 +786,16 @@
+             x <= self.sup if self.sup in self else x < self.sup)
+ 
+ 
++def _range_converter(r):
++    """Convert Python range to SymPy Range for sympification."""
++    # Use __new__ directly to bypass the __call__ machinery
++    # and avoid the TypeError for builtin range objects
++    return Range.__new__(Range, *r.__reduce__()[1])
++
+ if PY3:
+-    converter[range] = Range
++    converter[range] = _range_converter
+ else:
+-    converter[xrange] = Range
++    converter[xrange] = _range_converter
+ 
+ def normalize_theta_set(theta):
+     """

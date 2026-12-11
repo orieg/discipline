@@ -1,0 +1,25 @@
+diff --git a/pylint/lint/caching.py b/pylint/lint/caching.py
+--- a/pylint/lint/caching.py
++++ b/pylint/lint/caching.py
+@@ -4,6 +4,7 @@
+ 
+ from __future__ import annotations
+ 
++import os
+ import pickle
+ import sys
+ import warnings
+@@ -16,7 +17,13 @@
+ def _get_pdata_path(
+     base_name: Path, recurs: int, pylint_home: Path = Path(PYLINT_HOME)
+ ) -> Path:
++    # Replace path separators with underscores to create a valid filename
++    # For absolute paths on Unix, the root '/' needs special handling
++    # as it would otherwise make the result an absolute path
+     underscored_name = "_".join(str(p) for p in base_name.parts)
++    # Replace leading separator with underscore to avoid absolute path
++    if base_name.is_absolute():
++        underscored_name = "_" + underscored_name.lstrip(os.sep)
+     return pylint_home / f"{underscored_name}_{recurs}.stats"
+ 
+ 

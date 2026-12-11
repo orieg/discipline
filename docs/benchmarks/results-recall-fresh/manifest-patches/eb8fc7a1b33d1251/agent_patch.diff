@@ -1,0 +1,15 @@
+diff --git a/seaborn/_core/scales.py b/seaborn/_core/scales.py
+--- a/seaborn/_core/scales.py
++++ b/seaborn/_core/scales.py
+@@ -329,6 +329,11 @@
+         if new._label_params is None:
+             new = new.label()
+ 
++        # Handle boolean data by converting to float
++        # This is needed because numpy doesn't support arithmetic operations on bool
++        if data.dtype == bool:
++            data = data.astype(float)
++
+         forward, inverse = new._get_transform()
+ 
+         mpl_scale = new._get_scale(str(data.name), forward, inverse)

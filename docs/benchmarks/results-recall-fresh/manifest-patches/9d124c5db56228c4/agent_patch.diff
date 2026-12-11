@@ -1,0 +1,115 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -66,7 +66,7 @@
+     """Ensure the given path is an empty directory."""
+     if path.exists():
+         rm_rf(path)
+-    path.mkdir()
++    path.mkdir(mode=0o700)
+ 
+ 
+ def on_rm_rf_error(func, path: str, exc, *, start_path: Path) -> bool:
+@@ -212,7 +212,7 @@
+         pass
+ 
+ 
+-def make_numbered_dir(root: Path, prefix: str) -> Path:
++def make_numbered_dir(root: Path, prefix: str, mode: int = 0o700) -> Path:
+     """Create a directory with an increased number as suffix for the given prefix."""
+     for i in range(10):
+         # try up to 10 times to create the folder
+@@ -220,7 +220,7 @@
+         new_number = max_existing + 1
+         new_path = root.joinpath(f"{prefix}{new_number}")
+         try:
+-            new_path.mkdir()
++            new_path.mkdir(mode=mode)
+         except Exception:
+             pass
+         else:
+@@ -352,13 +352,13 @@
+ 
+ 
+ def make_numbered_dir_with_cleanup(
+-    root: Path, prefix: str, keep: int, lock_timeout: float
++    root: Path, prefix: str, keep: int, lock_timeout: float, mode: int,
+ ) -> Path:
+     """Create a numbered dir with a cleanup lock and remove old ones."""
+     e = None
+     for i in range(10):
+         try:
+-            p = make_numbered_dir(root, prefix)
++            p = make_numbered_dir(root, prefix, mode)
+             lock_path = create_cleanup_lock(p)
+             register_cleanup_lock_removal(lock_path)
+         except Exception as exc:
+diff --git a/src/_pytest/tmpdir.py b/src/_pytest/tmpdir.py
+--- a/src/_pytest/tmpdir.py
++++ b/src/_pytest/tmpdir.py
+@@ -94,14 +94,14 @@
+         basename = self._ensure_relative_to_basetemp(basename)
+         if not numbered:
+             p = self.getbasetemp().joinpath(basename)
+-            p.mkdir()
++            p.mkdir(mode=0o700)
+         else:
+-            p = make_numbered_dir(root=self.getbasetemp(), prefix=basename)
++            p = make_numbered_dir(root=self.getbasetemp(), prefix=basename, mode=0o700)
+             self._trace("mktemp", p)
+         return p
+ 
+     def getbasetemp(self) -> Path:
+-        """Return base temporary directory."""
++        """Return the base temporary directory, creating it if needed."""
+         if self._basetemp is not None:
+             return self._basetemp
+ 
+@@ -117,18 +117,41 @@
+             # make_numbered_dir() call
+             rootdir = temproot.joinpath(f"pytest-of-{user}")
+             try:
+-                rootdir.mkdir(exist_ok=True)
++                rootdir.mkdir(mode=0o700, exist_ok=True)
+             except OSError:
+                 # getuser() likely returned illegal characters for the platform, use unknown back off mechanism
+                 rootdir = temproot.joinpath("pytest-of-unknown")
+-                rootdir.mkdir(exist_ok=True)
++                rootdir.mkdir(mode=0o700, exist_ok=True)
++            # Because we use exist_ok=True with a predictable name, make sure
++            # we are the owners, to prevent any funny business (on unix, where
++            # temproot is usually shared).
++            # Also, to keep things private, fixup any world-readable temp
++            # rootdir's permissions. Historically 0o755 was used, so we can't
++            # just error out on this, at least for a while.
++            if hasattr(os, "getuid"):
++                rootdir_stat = rootdir.stat()
++                uid = os.getuid()
++                # getuid shouldn't fail, but cpython defines such a case.
++                # Let's hope for the best.
++                if uid != -1:
++                    if rootdir_stat.st_uid != uid:
++                        raise OSError(
++                            f"The temporary directory {rootdir} is not owned by the current user. "
++                            "Fix this and try again."
++                        )
++                    if (rootdir_stat.st_mode & 0o077) != 0:
++                        os.chmod(rootdir, rootdir_stat.st_mode & ~0o077)
+             basetemp = make_numbered_dir_with_cleanup(
+-                prefix="pytest-", root=rootdir, keep=3, lock_timeout=LOCK_TIMEOUT
++                prefix="pytest-",
++                root=rootdir,
++                keep=3,
++                lock_timeout=LOCK_TIMEOUT,
++                mode=0o700,
+             )
+         assert basetemp is not None, basetemp
+-        self._basetemp = t = basetemp
+-        self._trace("new basetemp", t)
+-        return t
++        self._basetemp = basetemp
++        self._trace("new basetemp", basetemp)
++        return basetemp
+ 
+ 
+ @final

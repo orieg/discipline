@@ -1,0 +1,44 @@
+diff --git a/django/forms/widgets.py b/django/forms/widgets.py
+--- a/django/forms/widgets.py
++++ b/django/forms/widgets.py
+@@ -146,8 +146,26 @@
+ 
+     def __add__(self, other):
+         combined = Media()
+-        combined._css_lists = self._css_lists + other._css_lists
+-        combined._js_lists = self._js_lists + other._js_lists
++        # Filter out empty lists from other to avoid adding empty elements
++        other_css = [css for css in other._css_lists if css]
++        other_js = [js for js in other._js_lists if js]
++        # Use deduplication to avoid duplicate entries when adding
++        # the same Media object to itself (e.g., widget.media + widget.media)
++        combined._css_lists = self._css_lists + [
++            css for css in other_css if css not in self._css_lists
++        ]
++        combined._js_lists = self._js_lists + [
++            js for js in other_js if js not in self._js_lists
++        ]
++        # Limit the number of lists to prevent O(n^2) performance degradation
++        # when many Media objects are added together. The threshold of 64
++        # is chosen to balance between preserving order information and
++        # maintaining good performance.
++        THRESHOLD = 64
++        if len(combined._css_lists) > THRESHOLD:
++            combined._css_lists = [self._css, other._css]
++        if len(combined._js_lists) > THRESHOLD:
++            combined._js_lists = [self._js, other._js]
+         return combined
+ 
+ 
+diff --git a/tests/forms_tests/tests/test_media.py b/tests/forms_tests/tests/test_media.py
+--- a/tests/forms_tests/tests/test_media.py
++++ b/tests/forms_tests/tests/test_media.py
+@@ -619,7 +619,7 @@
+         widget3 = Media(css={'screen': ['a.css'], 'all': ['b.css', 'c.css']})
+         widget4 = Media(css={'screen': ['a.css'], 'all': ['c.css', 'b.css']})
+         merged = widget1 + widget1
+-       self.assertEqual(merged._css, {})
++        self.assertEqual(merged._css, {})
+         self.assertEqual(merged._css_lists, [{'screen': ['a.css'], 'all': ['b.css']}])
+         self.assertEqual(merged._css, {'screen': ['a.css'], 'all': ['b.css']})
+         merged = widget1 + widget2

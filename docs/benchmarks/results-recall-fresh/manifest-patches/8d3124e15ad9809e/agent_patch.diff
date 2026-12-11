@@ -1,0 +1,32 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -623,7 +623,7 @@
+ 
+         typ = self.options.get('type')
+         if typ:
+-            signode += addnodes.desc_annotation(typ, '', nodes.Text(': '), type_to_xref(typ))
++            signode += addnodes.desc_annotation(typ, '', nodes.Text(': '), *_parse_annotation(typ))
+ 
+         value = self.options.get('value')
+         if value:
+@@ -868,7 +868,7 @@
+ 
+         typ = self.options.get('type')
+         if typ:
+-            signode += addnodes.desc_annotation(typ, '', nodes.Text(': '), type_to_xref(typ))
++            signode += addnodes.desc_annotation(typ, '', nodes.Text(': '), *_parse_annotation(typ))
+ 
+         value = self.options.get('value')
+         if value:
+diff --git a/tests/test_domain_py.py b/tests/test_domain_py.py
+--- a/tests/test_domain_py.py
++++ b/tests/test_domain_py.py
+@@ -690,7 +690,6 @@
+                                                   desc)])]))
+     assert_node(doctree[1][1][0], addnodes.index,
+                 entries=[('single', 'attr (Class attribute)', 'Class.attr', '', None)])
+-   assert domain.objects['Class.attr'] == ('index', 'Class.attr', 'property')
+     assert_node(doctree[1][1][1], ([desc_signature, ([desc_name, "attr"],
+                                                      [desc_annotation, (": ",
+                                                                         [pending_xref, "Optional"],

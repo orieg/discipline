@@ -1,0 +1,47 @@
+diff --git a/sphinx/util/logging.py b/sphinx/util/logging.py
+--- a/sphinx/util/logging.py
++++ b/sphinx/util/logging.py
+@@ -141,6 +141,8 @@
+             extra['nonl'] = kwargs.pop('nonl')
+         if 'color' in kwargs:
+             extra['color'] = kwargs.pop('color')
++        if 'once' in kwargs:
++            extra['once'] = kwargs.pop('once')
+ 
+         return msg, kwargs
+ 
+@@ -399,6 +401,26 @@
+             return True
+ 
+ 
++class OnceFilter(logging.Filter):
++    """Show the message only once."""
++
++    def __init__(self, name: str = '') -> None:
++        super().__init__(name)
++        self.messages = {}  # type: Dict[str, List]
++
++    def filter(self, record: logging.LogRecord) -> bool:
++        once = getattr(record, 'once', None)
++        if not once:
++            return True
++
++        params = self.messages.setdefault(record.msg, [])
++        if record.args in params:
++            return False
++
++        params.append(record.args)
++        return True
++
++
+ class WarningIsErrorFilter(logging.Filter):
+     """Raise exception if warning emitted."""
+ 
+@@ -560,6 +582,7 @@
+     info_handler.setFormatter(ColorizeFormatter())
+ 
+     warning_handler = WarningStreamHandler(SafeEncodingWriter(warning))  # type: ignore
++    warning_handler.addFilter(OnceFilter())
+     warning_handler.addFilter(WarningSuppressor(app))
+     warning_handler.addFilter(WarningLogRecordTranslator(app))
+     warning_handler.addFilter(WarningIsErrorFilter(app))

@@ -1,0 +1,49 @@
+diff --git a/django/contrib/sessions/backends/base.py b/django/contrib/sessions/backends/base.py
+--- a/django/contrib/sessions/backends/base.py
++++ b/django/contrib/sessions/backends/base.py
+@@ -122,7 +122,12 @@
+         # RemovedInDjango40Warning: when the deprecation ends, handle here
+         # exceptions similar to what _legacy_decode() does now.
+         except Exception:
+-            return self._legacy_decode(session_data)
++            try:
++                return self._legacy_decode(session_data)
++            except SuspiciousSession:
++                logger = logging.getLogger('django.security.%s' % SuspiciousSession.__name__)
++                logger.warning('Session data corrupted')
++                return {}
+ 
+     def _legacy_encode(self, session_dict):
+         # RemovedInDjango40Warning.
+@@ -132,21 +137,22 @@
+ 
+     def _legacy_decode(self, session_data):
+         # RemovedInDjango40Warning: pre-Django 3.1 format will be invalid.
+-        encoded_data = base64.b64decode(session_data.encode('ascii'))
++        try:
++            encoded_data = base64.b64decode(session_data.encode('ascii'))
++        except Exception:
++            raise SuspiciousSession("Session data corrupted")
+         try:
+             # could produce ValueError if there is no ':'
+             hash, serialized = encoded_data.split(b':', 1)
+             expected_hash = self._hash(serialized)
+             if not constant_time_compare(hash.decode(), expected_hash):
+                 raise SuspiciousSession("Session data corrupted")
+-            else:
+-                return self.serializer().loads(serialized)
+-        except Exception as e:
+-            # ValueError, SuspiciousOperation, unpickling exceptions. If any of
+-            # these happen, just return an empty dictionary (an empty session).
+-            if isinstance(e, SuspiciousOperation):
+-                logger = logging.getLogger('django.security.%s' % e.__class__.__name__)
+-                logger.warning(str(e))
++            return self.serializer().loads(serialized)
++        except SuspiciousSession:
++            raise
++        except Exception:
++            # ValueError, unpickling exceptions. If any of these happen, just
++            # return an empty dictionary (an empty session).
+             return {}
+ 
+     def update(self, dict_):

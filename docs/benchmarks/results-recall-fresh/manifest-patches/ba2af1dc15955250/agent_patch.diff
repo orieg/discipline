@@ -1,0 +1,28 @@
+diff --git a/django/urls/resolvers.py b/django/urls/resolvers.py
+--- a/django/urls/resolvers.py
++++ b/django/urls/resolvers.py
+@@ -625,12 +625,21 @@
+         try:
+             iter(patterns)
+         except TypeError as e:
++            if self.urlconf_name is None:
++                raise ImproperlyConfigured(
++                    "The included URLconf '%s' does not appear to have any "
++                    "patterns in it. If you see the 'urlpatterns' variable "
++                    "with valid patterns in the file then the issue is "
++                    "probably caused by a circular import."
++                    % self.urlconf_name
++                ) from e
+             msg = (
+                 "The included URLconf '{name}' does not appear to have any "
+-                "patterns in it. If you see valid patterns in the file then "
+-                "the issue is probably caused by a circular import."
++                "patterns in it. If you see the 'urlpatterns' variable with "
++                "valid patterns in the file then the issue is probably "
++                "caused by a circular import."
+             )
+-            raise ImproperlyConfigured(msg.format(name=self.urlconf_name)) from e
++            raise ValueError(msg.format(name=self.urlconf_name)) from e
+         return patterns
+ 
+     def resolve_error_handler(self, view_type):

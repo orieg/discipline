@@ -1,0 +1,12 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -315,7 +315,7 @@
+             if split_contnode:
+                 contnode = nodes.Text(sub_target)
+ 
+-            if delims_re.match(sub_target):
++            if delims_re.match(sub_target) or sub_target == '...':
+                 results.append(contnode or innernode(sub_target, sub_target))
+             else:
+                 results.append(self.make_xref(rolename, domain, sub_target,

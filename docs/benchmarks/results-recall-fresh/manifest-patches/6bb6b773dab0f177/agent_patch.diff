@@ -1,0 +1,48 @@
+diff --git a/src/_pytest/nodes.py b/src/_pytest/nodes.py
+--- a/src/_pytest/nodes.py
++++ b/src/_pytest/nodes.py
+@@ -136,6 +136,23 @@
+         fail(msg, pytrace=False)
+ 
+     def _create(self, *k, **kw):
++        # Check for Item subclass that inherits from Collector (diamond inheritance)
++        # Only warn if the class is an Item subclass and has Collector bases
++        if issubclass(self, Item):
++            problems = ", ".join(
++                base.__name__
++                for base in self.__bases__
++                if issubclass(base, Collector)
++            )
++            if problems:
++                warnings.warn(
++                    f"{self.__name__} is an Item subclass and should not be a collector, "
++                    f"however its bases {problems} are collectors.\n"
++                    "Please split the Collectors and the Item into separate node types.\n"
++                    "Pytest Doc example: https://docs.pytest.org/en/latest/example/nonpython.html\n"
++                    "example pull request on a plugin: https://github.com/asmeurer/pytest-flakes/pull/40/",
++                    PytestWarning,
++                )
+         try:
+             return super().__call__(*k, **kw)
+         except TypeError:
+@@ -656,20 +673,6 @@
+ 
+     nextitem = None
+ 
+-    def __init_subclass__(cls) -> None:
+-        problems = ", ".join(
+-            base.__name__ for base in cls.__bases__ if issubclass(base, Collector)
+-        )
+-        if problems:
+-            warnings.warn(
+-                f"{cls.__name__} is an Item subclass and should not be a collector, "
+-                f"however its bases {problems} are collectors.\n"
+-                "Please split the Collectors and the Item into separate node types.\n"
+-                "Pytest Doc example: https://docs.pytest.org/en/latest/example/nonpython.html\n"
+-                "example pull request on a plugin: https://github.com/asmeurer/pytest-flakes/pull/40/",
+-                PytestWarning,
+-            )
+-
+     def __init__(
+         self,
+         name,

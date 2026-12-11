@@ -1,0 +1,206 @@
+diff --git a/xarray/core/dataarray.py b/xarray/core/dataarray.py
+--- a/xarray/core/dataarray.py
++++ b/xarray/core/dataarray.py
+@@ -2249,6 +2249,41 @@
+         ds = self._to_temp_dataset().set_index(indexes, append=append, **indexes_kwargs)
+         return self._from_temp_dataset(ds)
+ 
++    def set_xindex(
++        self,
++        coord: Hashable,
++        index_cls: type[Index] | None = None,
++        **options,
++    ) -> DataArray:
++        """Create a new index for a DataArray coordinate variable.
++
++        This method sets a new index on the specified coordinate, replacing
++        any existing index for that coordinate.
++
++        Parameters
++        ----------
++        coord : hashable
++            Name of a coordinate to set as index.
++        index_cls : class, optional
++            Index class to use. If not provided, defaults to :py:class:`PandasIndex`.
++        **options : optional
++            Additional options to pass to the index class constructor.
++
++        Returns
++        -------
++        obj : DataArray
++            Another DataArray, with this data but with a new index.
++
++        See Also
++        --------
++        DataArray.set_index
++        DataArray.reset_index
++        """
++        ds = self._to_temp_dataset().set_xindex(
++            coord, index_cls=index_cls, **options
++        )
++        return self._from_temp_dataset(ds)
++
+     # change type of self and return to T_DataArray once
+     # https://github.com/python/mypy/issues/12846 is resolved
+     def reset_index(
+diff --git a/xarray/core/dataset.py b/xarray/core/dataset.py
+--- a/xarray/core/dataset.py
++++ b/xarray/core/dataset.py
+@@ -4122,6 +4122,157 @@
+             variables, coord_names=coord_names, indexes=indexes_
+         )
+ 
++    def set_xindex(
++        self,
++        coord: Hashable | Sequence[Hashable],
++        index_cls: type[Index] | None = None,
++        **options,
++    ) -> Dataset:
++        """Create a new index for a Dataset coordinate variable or variables.
++
++        This method sets a new index on the specified coordinate(s), replacing
++        any existing index for that coordinate. It provides a simpler API than
++        :py:meth:`Dataset.set_index` for setting a single index per coordinate.
++
++        Parameters
++        ----------
++        coord : hashable or sequence of hashable
++            Name of a coordinate or list of coordinates to set as index.
++            For multiple coordinates, they must all share the same dimension
++            and will be used to create a multi-index.
++        index_cls : class, optional
++            Index class to use. If not provided, defaults to :py:class:`PandasIndex`
++            for a single coordinate or :py:class:`PandasMultiIndex` for multiple
++            coordinates.
++        **options : optional
++            Additional options to pass to the index class constructor.
++
++        Returns
++        -------
++        obj : Dataset
++            Another dataset, with this dataset's data but with a new index.
++
++        See Also
++        --------
++        Dataset.set_index
++        Dataset.reset_index
++        """
++        if isinstance(coord, str) or not isinstance(coord, Sequence):
++            coords = [coord]
++        else:
++            coords = list(coord)
++
++        if not coords:
++            raise ValueError("at least one coordinate must be provided")
++
++        # Validate that all coordinates exist and are not data variables
++        invalid_vars = set(coords) - set(self._coord_names)
++        if invalid_vars:
++            # Check if the variables exist but are data variables (not coordinates)
++            data_vars_only = invalid_vars & set(self._variables)
++            if data_vars_only:
++                raise ValueError(
++                    f"those variables are data variables and not coordinates: {', '.join(str(v) for v in data_vars_only)}"
++                )
++            raise ValueError(
++                f"those variables don't exist: {', '.join(str(v) for v in invalid_vars)}"
++            )
++
++        # Check that coordinates don't already have an index
++        existing_idx = set()
++        for c in coords:
++            existing_idx.update(self.xindexes.get_all_coords(c, errors="ignore"))
++        if existing_idx:
++            raise ValueError(
++                f"those coordinates already have an index: {', '.join(str(v) for v in existing_idx)}"
++            )
++
++        # Determine index class
++        if index_cls is None:
++            if len(coords) == 1:
++                index_cls = PandasIndex
++            else:
++                index_cls = PandasMultiIndex
++
++        # Validate index class
++        if not issubclass(index_cls, Index):
++            raise TypeError(
++                f"{index_cls!r} is not a subclass of xarray.Index"
++            )
++
++        # Get variables
++        variables_to_index = {c: self._variables[c] for c in coords}
++
++        # Determine the dimension (should be the same for all coords)
++        if len(coords) == 1:
++            var = variables_to_index[coords[0]]
++            if var.ndim != 1:
++                raise ValueError(
++                    f"coordinate {coords[0]!r} must be 1-dimensional to be used as a simple index, "
++                    f"but has {var.ndim} dimensions"
++                )
++            dim = var.dims[0]
++        else:
++            dims = {var.dims for var in variables_to_index.values()}
++            if len(dims) != 1:
++                raise ValueError(
++                    "all coordinates must share the same dimensions to create a multi-index"
++                )
++            dim = next(iter(dims))[0]
++            if any(len(var.dims) != 1 for var in variables_to_index.values()):
++                raise ValueError(
++                    "all coordinates must be 1-dimensional to create a multi-index"
++                )
++
++        # Create the index
++        if len(coords) == 1:
++            if options:
++                idx = index_cls.from_variables(variables_to_index, options)
++            else:
++                idx = index_cls.from_variables(variables_to_index)
++            idx_vars = idx.create_variables(variables_to_index)
++        else:
++            # For multi-index, use from_variables_maybe_expand
++            # We need to handle options passing differently
++            idx_vars = {}
++            idx, idx_vars = PandasMultiIndex.from_variables_maybe_expand(
++                dim, {}, variables_to_index
++            )
++
++        # Build new indexes dict
++        # For single coord, key is coord name (not dim name)
++        # For multi-index, keys are the coord names
++        new_indexes: dict[Hashable, Index] = {}
++        for c, v in idx_vars.items():
++            new_indexes[c] = idx
++
++        # Drop any existing variables that will be replaced
++        drop_variables = set(coords)
++        for c in coords:
++            # Also drop any related coordinates from existing indexes
++            drop_variables.update(
++                self.xindexes.get_all_coords(c, errors="ignore").keys() - {c}
++            )
++
++        # Build new variables dict
++        variables = {
++            k: v for k, v in self._variables.items() if k not in drop_variables
++        }
++        variables.update(idx_vars)
++
++        # Build new indexes dict (keeping existing indexes that are not affected)
++        indexes = {
++            k: v for k, v in self._indexes.items() if k not in drop_variables
++        }
++        indexes.update(new_indexes)
++
++        # Update coord_names
++        coord_names = self._coord_names - drop_variables | set(idx_vars.keys())
++
++        return self._replace_with_new_dims(
++            variables, coord_names=coord_names, indexes=indexes
++        )
++
+     def reset_index(
+         self: T_Dataset,
+         dims_or_levels: Hashable | Sequence[Hashable],

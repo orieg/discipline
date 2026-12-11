@@ -1,0 +1,15 @@
+diff --git a/django/core/management/commands/squashmigrations.py b/django/core/management/commands/squashmigrations.py
+--- a/django/core/management/commands/squashmigrations.py
++++ b/django/core/management/commands/squashmigrations.py
+@@ -184,6 +184,11 @@
+ 
+         # Write out the new migration file
+         writer = MigrationWriter(new_migration, include_header)
++        if os.path.exists(writer.path):
++            raise CommandError(
++                "Migration %s already exists. Use a different name." %
++                (new_migration.name,)
++            )
+         with open(writer.path, "w", encoding='utf-8') as fh:
+             fh.write(writer.as_string())
+ 

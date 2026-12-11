@@ -1,0 +1,15 @@
+diff --git a/sphinx/domains/c.py b/sphinx/domains/c.py
+--- a/sphinx/domains/c.py
++++ b/sphinx/domains/c.py
+@@ -3809,6 +3809,11 @@
+     def _resolve_xref_inner(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
+                             typ: str, target: str, node: pending_xref,
+                             contnode: Element) -> Tuple[Optional[Element], Optional[str]]:
++        # Check for keywords first - these can never be identifiers, so just
++        # return without warning (issue #8704)
++        if target in _keywords:
++            return None, None
++
+         parser = DefinitionParser(target, location=node, config=env.config)
+         try:
+             name = parser.parse_xref_object()

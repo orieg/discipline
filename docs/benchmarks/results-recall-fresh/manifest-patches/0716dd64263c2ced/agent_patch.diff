@@ -1,0 +1,29 @@
+diff --git a/sklearn/preprocessing/_data.py b/sklearn/preprocessing/_data.py
+--- a/sklearn/preprocessing/_data.py
++++ b/sklearn/preprocessing/_data.py
+@@ -48,6 +48,13 @@
+ 
+ BOUNDS_THRESHOLD = 1e-7
+ 
++
++class _AllNaNColumnsError(TypeError, ValueError):
++    """Exception raised when a column contains only NaN values."""
++
++    pass
++
++
+ __all__ = [
+     "Binarizer",
+     "KernelCenterer",
+@@ -3313,7 +3320,10 @@
+         """
+         # the computation of lambda is influenced by NaNs so we need to
+         # get rid of them
+-        _, lmbda = stats.boxcox(x[~np.isnan(x)], lmbda=None)
++        mask = ~np.isnan(x)
++        if not np.any(mask):
++            raise _AllNaNColumnsError("Column must not be all nan.")
++        _, lmbda = stats.boxcox(x[mask], lmbda=None)
+ 
+         return lmbda
+ 

@@ -1,0 +1,51 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -345,7 +345,10 @@
+         prefix = ''
+         if hasattr(operation, 'code'):
+             code = operation.reverse_code if backwards else operation.code
+-            action = code.__doc__ if code else ''
++            if code:
++                action = code.__doc__ if code.__doc__ else ''
++            else:
++                action = None
+         elif hasattr(operation, 'sql'):
+             action = operation.reverse_sql if backwards else operation.sql
+         else:
+diff --git a/tests/migrations/test_migrations_plan/0005_fifth.py b/tests/migrations/test_migrations_plan/0005_fifth.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_plan/0005_fifth.py
+@@ -0,0 +1,31 @@
++from django.db import migrations
++
++
++def forward1(apps, schema_editor):
++    pass
++
++
++def forward2(apps, schema_editor):
++    pass
++
++
++def forward3(apps, schema_editor):
++    """Feed salamander."""
++    pass
++
++
++def reverse3(apps, schema_editor):
++    pass
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('migrations', '0004_fourth'),
++    ]
++
++    operations = [
++        migrations.RunPython(forward1),
++        migrations.RunPython(forward2),
++        migrations.RunPython(forward3, reverse3),
++    ]

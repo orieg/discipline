@@ -1,0 +1,12 @@
+diff --git a/sympy/core/tests/test_singleton.py b/sympy/core/tests/test_singleton.py
+--- a/sympy/core/tests/test_singleton.py
++++ b/sympy/core/tests/test_singleton.py
+@@ -16,7 +16,7 @@
+         pass
+ 
+     MySingleton_sub()
+-   assert S.MySingleton is not MySingleton()
++    assert S.MySingleton is not MySingleton()
+     assert MySingleton_sub() is not MySingleton()
+     assert MySingleton_sub() is MySingleton_sub()
+ 

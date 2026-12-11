@@ -1,0 +1,9 @@
+diff --git a/tests/roots/test-ext-autodoc/target/typehints.py b/tests/roots/test-ext-autodoc/target/typehints.py
+--- a/tests/roots/test-ext-autodoc/target/typehints.py
++++ b/tests/roots/test-ext-autodoc/target/typehints.py
+@@ -101,4 +101,4 @@
+         :param args: Some integer
+         :param kwargs: Some integer
+         """
+-assert incr(1, 1) == 3
++

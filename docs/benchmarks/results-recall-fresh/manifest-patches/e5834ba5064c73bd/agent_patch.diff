@@ -1,0 +1,70 @@
+diff --git a/django/db/backends/sqlite3/base.py b/django/db/backends/sqlite3/base.py
+--- a/django/db/backends/sqlite3/base.py
++++ b/django/db/backends/sqlite3/base.py
+@@ -406,12 +406,33 @@
+     except (TypeError, ValueError):
+         return None
+     if conn_tzname:
+-        dt = dt.replace(tzinfo=pytz.timezone(conn_tzname))
++        dt = dt.replace(tzinfo=_sqlite_get_tzinfo(conn_tzname))
+     if tzname is not None and tzname != conn_tzname:
+-        dt = timezone.localtime(dt, pytz.timezone(tzname))
++        dt = timezone.localtime(dt, _sqlite_get_tzinfo(tzname))
+     return dt
+ 
+ 
++# Regex for parsing timezone offset strings like '+05:00' or '-05:17'.
++_TIMEZONE_OFFSET_RE = re.compile(r'^([+-])(\d{2}):(\d{2})$')
++
++
++def _sqlite_get_tzinfo(tzname):
++    """
++    Return a tzinfo instance for the given tzname.
++
++    Handle both pytz timezone names (e.g., 'America/New_York') and
++    fixed offset strings (e.g., '+05:00', '-05:17').
++    """
++    # Handle fixed offset strings like '+05:00' or '-05:17'.
++    match = _TIMEZONE_OFFSET_RE.match(tzname)
++    if match:
++        sign, hours, minutes = match.groups()
++        sign = -1 if sign == '-' else 1
++        total_seconds = sign * (int(hours) * 3600 + int(minutes) * 60)
++        return datetime.timezone(datetime.timedelta(seconds=total_seconds))
++    return pytz.timezone(tzname)
++
++
+ def _sqlite_date_trunc(lookup_type, dt):
+     dt = _sqlite_datetime_parse(dt)
+     if dt is None:
+diff --git a/django/utils/timezone.py b/django/utils/timezone.py
+--- a/django/utils/timezone.py
++++ b/django/utils/timezone.py
+@@ -103,8 +103,25 @@
+ 
+ 
+ def _get_timezone_name(timezone):
+-    """Return the name of ``timezone``."""
+-    return timezone.tzname(None)
++    """
++    Return the name of ``timezone``.
++
++    For datetime.timezone instances (fixed offset timezones), return the
++    offset in a format that works correctly with all database backends.
++    For example, 'UTC+05:00' from Python's tzname() is interpreted by
++    PostgreSQL as POSIX-style (hours west from UTC), which is incorrect.
++    So we return just the offset part like '+05:00'.
++    """
++    tzname = timezone.tzname(None)
++    # Handle datetime.timezone instances with fixed offsets.
++    # Python's datetime.timezone.tzname() returns strings like 'UTC+05:00'
++    # or 'UTC-05:00'. PostgreSQL interprets these as POSIX-style timezones
++    # where the offset is hours west from UTC, so 'UTC+05:00' means UTC-5.
++    # To avoid this, we return just the offset part which PostgreSQL
++    # correctly interprets as an offset from UTC.
++    if tzname is not None and tzname.startswith('UTC'):
++        return tzname[3:]
++    return tzname
+ 
+ # Timezone selection functions.
+ 

@@ -1,0 +1,70 @@
+diff --git a/src/_pytest/deprecated.py b/src/_pytest/deprecated.py
+--- a/src/_pytest/deprecated.py
++++ b/src/_pytest/deprecated.py
+@@ -95,6 +95,13 @@
+     "see https://docs.pytest.org/en/latest/deprecations.html#node-fspath-in-favor-of-pathlib-and-node-path",
+ )
+ 
++FSPATH_ARG = UnformattedWarning(
++    PytestDeprecationWarning,
++    "The {old} ({old_type}) argument is deprecated, "
++    "please use {new} ({new_type}) instead.\n"
++    "see https://docs.pytest.org/en/latest/deprecations.html#support-for-py-path-local-path-arguments",
++)
++
+ # You want to make some `__init__` or function "private".
+ #
+ #   def my_private_function(some, args):
+diff --git a/src/_pytest/hookspec.py b/src/_pytest/hookspec.py
+--- a/src/_pytest/hookspec.py
++++ b/src/_pytest/hookspec.py
+@@ -282,6 +282,9 @@
+     """
+ 
+ 
++@pytest_ignore_collect._pytest_deprecated_params = {"path": "fspath"}
++
++
+ def pytest_collect_file(
+     fspath: Path, path: "LEGACY_PATH", parent: "Collector"
+ ) -> "Optional[Collector]":
+@@ -298,6 +301,9 @@
+     """
+ 
+ 
++@pytest_collect_file._pytest_deprecated_params = {"path": "fspath"}
++
++
+ # logging hooks for collection
+ 
+ 
+@@ -354,6 +360,9 @@
+     """
+ 
+ 
++@pytest_pycollect_makemodule._pytest_deprecated_params = {"path": "fspath"}
++
++
+ @hookspec(firstresult=True)
+ def pytest_pycollect_makeitem(
+     collector: "PyCollector", name: str, obj: object
+@@ -703,6 +712,9 @@
+     """
+ 
+ 
++pytest_report_header._pytest_deprecated_params = {"startdir": "startpath"}
++
++
+ def pytest_report_collectionfinish(
+     config: "Config",
+     startpath: Path,
+@@ -734,6 +746,9 @@
+     """
+ 
+ 
++pytest_report_collectionfinish._pytest_deprecated_params = {"startdir": "startpath"}
++
++
+ @hookspec(firstresult=True)
+ def pytest_report_teststatus(
+     report: Union["CollectReport", "TestReport"], config: "Config"

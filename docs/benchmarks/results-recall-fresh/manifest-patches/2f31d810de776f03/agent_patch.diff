@@ -1,0 +1,36 @@
+diff --git a/lib/matplotlib/patches.py b/lib/matplotlib/patches.py
+--- a/lib/matplotlib/patches.py
++++ b/lib/matplotlib/patches.py
+@@ -1654,6 +1654,32 @@
+         return self.get_patch_transform().transform(
+             [(-1, -1), (1, -1), (1, 1), (-1, 1)])
+ 
++    def get_vertices(self):
++        """
++        Return the vertices of the ellipse.
++
++        The vertices are the endpoints of the major axis.
++        """
++        angle = np.deg2rad(self.angle)
++        half_width = self.width / 2
++        cos_a, sin_a = np.cos(angle), np.sin(angle)
++        center = self.center
++        return [(center[0] + half_width * cos_a, center[1] + half_width * sin_a),
++                (center[0] - half_width * cos_a, center[1] - half_width * sin_a)]
++
++    def get_co_vertices(self):
++        """
++        Return the co-vertices of the ellipse.
++
++        The co-vertices are the endpoints of the minor axis.
++        """
++        angle = np.deg2rad(self.angle)
++        half_height = self.height / 2
++        cos_a, sin_a = np.cos(angle), np.sin(angle)
++        center = self.center
++        return [(center[0] - half_height * sin_a, center[1] + half_height * cos_a),
++                (center[0] + half_height * sin_a, center[1] - half_height * cos_a)]
++
+ 
+ class Annulus(Patch):
+     """

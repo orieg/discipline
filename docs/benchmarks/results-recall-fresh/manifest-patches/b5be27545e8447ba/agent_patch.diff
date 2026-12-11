@@ -1,0 +1,25 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -959,7 +959,7 @@
+     Specialized Documenter subclass for modules.
+     """
+     objtype = 'module'
+-    content_indent = ''
++    content_indent = '   '
+     titles_allowed = True
+ 
+     option_spec: OptionSpec = {
+@@ -978,6 +978,12 @@
+         merge_members_option(self.options)
+         self.__all__: Optional[Sequence[str]] = None
+ 
++    def document_members(self, all_members: bool = False) -> None:
++        # Reset indent to original before documenting members so that
++        # members are not indented under the module docstring
++        self.indent = self.indent[:-3] if self.indent.endswith('   ') else self.indent
++        super().document_members(all_members)
++
+     @classmethod
+     def can_document_member(cls, member: Any, membername: str, isattr: bool, parent: Any
+                             ) -> bool:

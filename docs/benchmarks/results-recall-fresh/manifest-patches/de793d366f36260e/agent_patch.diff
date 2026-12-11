@@ -1,0 +1,218 @@
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -528,6 +528,11 @@
+                 module.load_configuration(self)
+ 
+     def _load_reporter(self):
++        # Check if we have a comma-separated list of formats (multiple reporters)
++        if "," in self._reporter_name:
++            self._load_multi_reporter()
++            return
++
+         name = self._reporter_name.lower()
+         if name in self._reporters:
+             self.set_reporter(self._reporters[name]())
+@@ -539,6 +544,16 @@
+             else:
+                 self.set_reporter(reporter_class())
+ 
++    def _load_multi_reporter(self):
++        """Load multiple reporters for comma-separated format strings."""
++        from pylint.reporters.multi_reporter import get_reporters_from_format
++
++        multi_reporter, output_files = get_reporters_from_format(
++            self._reporter_name, linter=self
++        )
++        self.set_reporter(multi_reporter)
++        self._multi_reporter_output_files = output_files
++
+     def _load_reporter_class(self):
+         qname = self._reporter_name
+         module_part = astroid.modutils.get_module_part(qname)
+diff --git a/pylint/reporters/multi_reporter.py b/pylint/reporters/multi_reporter.py
+new file mode 100644
+--- /dev/null
++++ b/pylint/reporters/multi_reporter.py
+@@ -0,0 +1,181 @@
++# Licensed under the GPL: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
++# For details: https://github.com/PyCQA/pylint/blob/master/LICENSE
++
++"""Multi-reporter for handling multiple output formats simultaneously"""
++
++import os
++import sys
++
++from pylint import utils
++
++
++class MultiReporter:
++    """A reporter that wraps multiple reporters and delegates to them.
++    
++    This allows multiple output formats to be used simultaneously,
++    e.g., JSON to a file and text to stdout.
++    """
++
++    def __init__(self, reporters, output_files=None):
++        """Initialize the multi-reporter.
++        
++        Args:
++            reporters: List of reporter instances
++            output_files: Dict mapping reporter name to output file path (if any)
++        """
++        self._reporters = reporters
++        self._output_files = output_files or {}
++        self.out = sys.stdout
++        self.out_encoding = None
++        self.linter = None
++        self.section = 0
++        # Build the path prefix to strip to get relative paths
++        self.path_strip_prefix = os.getcwd() + os.sep
++
++    def set_output(self, output=None):
++        """Cannot set output for multi-reporter, as output is handled by individual reporters.
++        
++        Raises:
++            NotImplementedError: Always raised as output should be set on individual reporters.
++        """
++        raise NotImplementedError(
++            "Cannot set output for multi-reporter. "
++            "Set output on individual reporters instead."
++        )
++
++    def close_output_files(self):
++        """Close all file output handles that were opened."""
++        for reporter in self._reporters:
++            if hasattr(reporter, "out") and reporter.out is not None:
++                if hasattr(reporter.out, "close"):
++                    try:
++                        reporter.out.close()
++                    except Exception:
++                        pass
++
++    def handle_message(self, msg):
++        """Delegate handle_message to all child reporters."""
++        for reporter in self._reporters:
++            reporter.handle_message(msg)
++
++    def display_messages(self, layout):
++        """Delegate display_messages to all child reporters."""
++        for reporter in self._reporters:
++            reporter.display_messages(layout)
++
++    def display_reports(self, layout):
++        """Delegate display_reports to all child reporters."""
++        for reporter in self._reporters:
++            reporter.display_reports(layout)
++
++    def on_set_current_module(self, module, filepath):
++        """Delegate on_set_current_module to all child reporters."""
++        for reporter in self._reporters:
++            reporter.on_set_current_module(module, filepath)
++
++    def on_close(self, stats, previous_stats):
++        """Delegate on_close to all child reporters."""
++        for reporter in self._reporters:
++            reporter.on_close(stats, previous_stats)
++
++    def writeln(self, string=""):
++        """Write a line to all child reporters' outputs."""
++        for reporter in self._reporters:
++            if hasattr(reporter, "writeln"):
++                reporter.writeln(string)
++
++    def _display(self, layout):
++        """Do nothing - _display is handled by individual reporters."""
++        pass
++
++
++def _parse_format(format_string):
++    """Parse a format string that may contain a file path.
++    
++    Format can be:
++    - "text" - just the format name
++    - "json:file.json" - format name with file path
++    
++    Args:
++        format_string: The format string to parse
++        
++    Returns:
++        Tuple of (format_name, file_path_or_None)
++    """
++    if ":" in format_string:
++        parts = format_string.split(":", 1)
++        return parts[0], parts[1]
++    return format_string, None
++
++
++def _load_reporter_class(format_name, reporters_dict=None):
++    """Load a reporter class by name.
++    
++    Args:
++        format_name: The reporter name (e.g., "json", "text", "mypackage.MyReporter")
++        reporters_dict: Optional dict of registered reporters (built-in reporters)
++        
++    Returns:
++        The reporter class
++    """
++    import astroid
++    
++    if reporters_dict is not None:
++        format_name_lower = format_name.lower()
++        if format_name_lower in reporters_dict:
++            return reporters_dict[format_name_lower]
++    
++    qname = format_name
++    module_part = astroid.modutils.get_module_part(qname)
++    module = astroid.modutils.load_module_from_name(module_part)
++    class_name = qname.split(".")[-1]
++    reporter_class = getattr(module, class_name)
++    return reporter_class
++
++
++def get_reporters_from_format(format_string, linter=None):
++    """Get reporter instances from a comma-separated format string.
++    
++    Args:
++        format_string: Comma-separated format string, e.g., "json:file.json,text,colorized"
++        linter: Optional linter instance
++        
++    Returns:
++        Tuple of (multi_reporter, output_files_dict)
++    """
++    format_list = utils._splitstrip(format_string)
++    
++    reporters = []
++    output_files = {}
++    
++    # Get the linter's registered reporters if available
++    reporters_dict = None
++    if linter is not None:
++        reporters_dict = linter._reporters
++    
++    for fmt in format_list:
++        format_name, file_path = _parse_format(fmt)
++        
++        # Load the reporter class
++        reporter_class = _load_reporter_class(format_name, reporters_dict)
++        
++        # Instantiate the reporter with file output if specified
++        if file_path:
++            output_files[format_name] = file_path
++            # Open file for writing
++            output_handle = open(file_path, "w")
++            reporter = reporter_class(output=output_handle)
++        else:
++            reporter = reporter_class()
++        
++        if linter:
++            reporter.linter = linter
++        
++        reporters.append(reporter)
++    
++    # Create multi-reporter
++    multi_reporter = MultiReporter(reporters, output_files)
++    if linter:
++        multi_reporter.linter = linter
++    
++    return multi_reporter, output_files

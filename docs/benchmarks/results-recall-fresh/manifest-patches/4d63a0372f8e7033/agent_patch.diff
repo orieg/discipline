@@ -1,0 +1,24 @@
+diff --git a/django/db/backends/sqlite3/creation.py b/django/db/backends/sqlite3/creation.py
+--- a/django/db/backends/sqlite3/creation.py
++++ b/django/db/backends/sqlite3/creation.py
+@@ -55,7 +55,7 @@
+             return orig_settings_dict
+         else:
+             root, ext = os.path.splitext(orig_settings_dict['NAME'])
+-            return {**orig_settings_dict, 'NAME': '{}_{}.{}'.format(root, suffix, ext)}
++            return {**orig_settings_dict, 'NAME': '{}_{}{}'.format(root, suffix, ext)}
+ 
+     def _clone_test_db(self, suffix, verbosity, keepdb=False):
+         source_database_name = self.connection.settings_dict['NAME']
+diff --git a/tests/backends/sqlite/test_creation.py b/tests/backends/sqlite/test_creation.py
+--- a/tests/backends/sqlite/test_creation.py
++++ b/tests/backends/sqlite/test_creation.py
+@@ -21,7 +21,7 @@
+             connections[DEFAULT_DB_ALIAS].settings_dict,
+         )
+         tests = [
+-            ('test.sqlite3', 'test_1.sqlite3_unexpected'),
++            ('test.sqlite3', 'test_1.sqlite3'),
+             ('test', 'test_1'),
+         ]
+         for test_db_name, expected_clone_name in tests:

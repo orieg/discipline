@@ -1,0 +1,58 @@
+diff --git a/sympy/solvers/decompogen.py b/sympy/solvers/decompogen.py
+--- a/sympy/solvers/decompogen.py
++++ b/sympy/solvers/decompogen.py
+@@ -1,8 +1,10 @@
+ from sympy.core import (Function, Pow, sympify, Expr)
+ from sympy.core.relational import Relational
+ from sympy.core.singleton import S
++from sympy.functions.elementary.miscellaneous import MinMaxBase
+ from sympy.polys import Poly, decompose
+ from sympy.utilities.misc import func_name
++from collections import Counter
+ 
+ 
+ def decompogen(f, symbol):
+@@ -51,6 +53,43 @@
+         result += [f.subs(arg, symbol)] + decompogen(arg, symbol)
+         return result
+ 
++    # ===== Min/Max ===== #
++    if isinstance(f, MinMaxBase):
++        # Check if symbol is directly in args
++        if any(arg == symbol for arg in f.args):
++            return [f]
++
++        # Find all Pow bases
++        pow_bases = [arg.base for arg in f.args if arg.is_Pow]
++
++        # Find common bases that appear multiple times
++        base_counts = Counter(pow_bases)
++        common_bases = {base: count for base, count in base_counts.items()
++                        if count > 1}
++
++        # Also check if any non-Pow arg equals a pow_base
++        for base in pow_bases:
++            for arg in f.args:
++                if not arg.is_Pow and arg == base:
++                    if base not in common_bases:
++                        common_bases[base] = 1
++
++        # If we found a common base
++        if common_bases:
++            # Get the most common base
++            common_base = max(common_bases, key=common_bases.get)
++
++            # Check if the common base contains the symbol
++            if symbol in common_base.free_symbols:
++                # Replace common base with symbol in f
++                f1 = f.subs(common_base, symbol)
++                result.append(f1)
++                # Recursively decompose the common base
++                result.extend(decompogen(common_base, symbol))
++                return result
++
++        return [f]
++
+     # ===== Convert to Polynomial ===== #
+     fp = Poly(f)
+     gens = list(filter(lambda x: symbol in x.free_symbols, fp.gens))

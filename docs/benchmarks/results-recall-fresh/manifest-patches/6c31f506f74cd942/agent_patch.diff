@@ -1,0 +1,209 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -67,6 +67,10 @@
+             '--check', action='store_true', dest='check_unapplied',
+             help='Exits with a non-zero status if unapplied migrations exist.',
+         )
++        parser.add_argument(
++            '--prune', action='store_true',
++            help='Delete nonexistent migrations from the django_migrations table.',
++        )
+ 
+     @no_translations
+     def handle(self, *args, **options):
+@@ -278,6 +282,9 @@
+             self.verbosity, self.interactive, connection.alias, stdout=self.stdout, apps=post_migrate_apps, plan=plan,
+         )
+ 
++        if options['prune']:
++            self.prune_migrations(executor, options.get('app_label'))
++
+     def migration_progress_callback(self, action, migration=None, fake=False):
+         if self.verbosity >= 1:
+             compute_time = self.verbosity > 1
+@@ -384,3 +391,66 @@
+             action = ' -> ' + action
+         truncated = Truncator(action)
+         return prefix + operation.describe() + truncated.chars(40), is_error
++
++    def prune_migrations(self, executor, app_label):
++        """
++        Remove nonexistent migrations from the django_migrations table.
++        """
++        if app_label is None:
++            raise CommandError("Migrations can be pruned only when an app is specified.")
++
++        # Get the list of applied migrations for the specified app
++        recorder = executor.recorder
++        applied = recorder.applied_migrations()
++
++        # Get the list of migrations on disk for the specified app
++        disk_migrations = {
++            key for key in executor.loader.disk_migrations
++            if key[0] == app_label
++        }
++
++        # Get squashed migrations that have the replaces attribute
++        squashed_migrations_with_replaces = {
++            key for key, migration in executor.loader.replacements.items()
++            if key[0] == app_label and migration.replaces
++        }
++
++        # Check if we have squashed migrations with replaces whose replaced
++        # migrations don't exist on disk
++        problematic = []
++        for key in squashed_migrations_with_replaces:
++            replaced = executor.loader.replacements[key].replaces
++            if all(replaced_migration not in disk_migrations for replaced_migration in replaced):
++                problematic.append(key)
++
++        if problematic:
++            self.stdout.write(self.style.MIGRATE_HEADING("Pruning migrations:"))
++            self.stdout.write(
++                "  Cannot use --prune because the following squashed "
++                "migrations have their 'replaces' attributes and may not "
++                "be recorded as applied:\n"
++            )
++            for key in problematic:
++                self.stdout.write("    %s.%s\n" % key)
++            self.stdout.write(
++                "  Re-run 'manage.py migrate' if they are not marked as "
++                "applied, and remove 'replaces' attributes in their "
++                "Migration classes.\n"
++            )
++            return
++
++        # Find migrations that are applied but no longer on disk
++        to_prune = []
++        for (app, name) in applied:
++            if app == app_label and (app, name) not in disk_migrations:
++                to_prune.append((app, name))
++
++        # Prune migrations
++        if to_prune:
++            self.stdout.write(self.style.MIGRATE_HEADING("Pruning migrations:"))
++            for app, name in to_prune:
++                recorder.record_unapplied(app, name)
++                self.stdout.write("  Pruning %s.%s OK" % (app, name))
++        else:
++            self.stdout.write(self.style.MIGRATE_HEADING("Pruning migrations:"))
++            self.stdout.write("  No migrations to prune.")
+diff --git a/tests/migrations/test_commands.py b/tests/migrations/test_commands.py
+--- a/tests/migrations/test_commands.py
++++ b/tests/migrations/test_commands.py
+@@ -1070,7 +1070,7 @@
+                 for migration in recorder.applied_migrations()
+                 if migration[0] == 'migrations'
+             ]
+-           self.assertEqual(out.getvalue(), '')
++            self.assertEqual(out.getvalue(), '')
+             self.assertEqual(applied_migrations, [('migrations', '0001_squashed_0002')])
+         finally:
+             recorder.record_unapplied('migrations', '0001_initial')
+diff --git a/tests/migrations/test_migrations_squashed_no_replaces/0001_initial.py b/tests/migrations/test_migrations_squashed_no_replaces/0001_initial.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_squashed_no_replaces/0001_initial.py
+@@ -0,0 +1,31 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    initial = True
++
++    dependencies = []
++
++    operations = [
++
++        migrations.CreateModel(
++            "Author",
++            [
++                ("id", models.AutoField(primary_key=True)),
++                ("name", models.CharField(max_length=255)),
++                ("slug", models.SlugField(null=True)),
++                ("age", models.IntegerField(default=0)),
++                ("silly_field", models.BooleanField(default=False)),
++            ],
++        ),
++
++        migrations.CreateModel(
++            "Tribble",
++            [
++                ("id", models.AutoField(primary_key=True)),
++                ("fluffy", models.BooleanField(default=True)),
++            ],
++        )
++
++    ]
+diff --git a/tests/migrations/test_migrations_squashed_no_replaces/0001_squashed_0002.py b/tests/migrations/test_migrations_squashed_no_replaces/0001_squashed_0002.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_squashed_no_replaces/0001_squashed_0002.py
+@@ -0,0 +1,32 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    # Note: No replaces attribute - this is intentional for testing
++    # The test verifies that migrations can be pruned even when squashed
++
++    dependencies = []
++
++    operations = [
++
++        migrations.CreateModel(
++            "Author",
++            [
++                ("id", models.AutoField(primary_key=True)),
++                ("name", models.CharField(max_length=255)),
++                ("slug", models.SlugField(null=True)),
++                ("age", models.IntegerField(default=0)),
++                ("rating", models.IntegerField(default=0)),
++            ],
++        ),
++
++        migrations.CreateModel(
++            "Book",
++            [
++                ("id", models.AutoField(primary_key=True)),
++                ("author", models.ForeignKey("migrations.Author", models.SET_NULL, null=True)),
++            ],
++        ),
++
++    ]
+diff --git a/tests/migrations/test_migrations_squashed_no_replaces/0002_second.py b/tests/migrations/test_migrations_squashed_no_replaces/0002_second.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_squashed_no_replaces/0002_second.py
+@@ -0,0 +1,26 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("migrations", "0001_initial"),
++    ]
++
++    operations = [
++
++        migrations.DeleteModel("Tribble"),
++
++        migrations.RemoveField("Author", "silly_field"),
++
++        migrations.AddField("Author", "rating", models.IntegerField(default=0)),
++
++        migrations.CreateModel(
++            "Book",
++            [
++                ("id", models.AutoField(primary_key=True)),
++                ("author", models.ForeignKey("migrations.Author", models.SET_NULL, null=True)),
++            ],
++        )
++
++    ]
+diff --git a/tests/migrations/test_migrations_squashed_no_replaces/__init__.py b/tests/migrations/test_migrations_squashed_no_replaces/__init__.py
+new file mode 100644

@@ -1,0 +1,13 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -282,6 +282,9 @@
+                 safe_cast_to_index(group), sort=(bins is None))
+             unique_coord = IndexVariable(group.name, unique_values)
+ 
++        if unique_coord.size == 0:
++            raise ValueError("Cannot groupby on empty data")
++
+         if isinstance(obj, DataArray) \
+                 and restore_coord_dims is None \
+                 and any(obj[c].ndim > 1 for c in obj.coords):

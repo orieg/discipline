@@ -1,0 +1,115 @@
+diff --git a/src/_pytest/tmpdir.py b/src/_pytest/tmpdir.py
+--- a/src/_pytest/tmpdir.py
++++ b/src/_pytest/tmpdir.py
+@@ -5,6 +5,7 @@
+ import tempfile
+ from pathlib import Path
+ from typing import Optional
++from typing import TYPE_CHECKING
+ 
+ import attr
+ 
+@@ -19,6 +20,13 @@
+ from _pytest.fixtures import FixtureRequest
+ from _pytest.monkeypatch import MonkeyPatch
+ 
++if TYPE_CHECKING:
++    from _pytest.reports import TestReport
++
++# Retention policy for tmp_path.
++RETENTION_POLICY_ALL = "all"
++RETENTION_POLICY_FAILED = "failed"
++
+ 
+ @final
+ @attr.s(init=False)
+@@ -31,6 +39,7 @@
+     _given_basetemp = attr.ib(type=Optional[Path])
+     _trace = attr.ib()
+     _basetemp = attr.ib(type=Optional[Path])
++    _config = attr.ib()
+ 
+     def __init__(
+         self,
+@@ -50,6 +59,7 @@
+             self._given_basetemp = Path(os.path.abspath(str(given_basetemp)))
+         self._trace = trace
+         self._basetemp = basetemp
++        self._config = None
+ 
+     @classmethod
+     def from_config(
+@@ -63,11 +73,27 @@
+         :meta private:
+         """
+         check_ispytest(_ispytest)
+-        return cls(
++        tmp_path_factory = cls(
+             given_basetemp=config.option.basetemp,
+             trace=config.trace.get("tmpdir"),
+             _ispytest=True,
+         )
++        tmp_path_factory._config = config
++        return tmp_path_factory
++
++    @property
++    def retention_count(self) -> int:
++        """Return the configured retention count for temporary directories."""
++        if self._config is None:
++            return 3
++        return self._config.getini("tmp_path_retention_count")
++
++    @property
++    def retention_policy(self) -> str:
++        """Return the configured retention policy for temporary directories."""
++        if self._config is None:
++            return RETENTION_POLICY_ALL
++        return self._config.getini("tmp_path_retention_policy")
+ 
+     def _ensure_relative_to_basetemp(self, basename: str) -> str:
+         basename = os.path.normpath(basename)
+@@ -212,5 +238,42 @@
+ 
+     The returned object is a :class:`pathlib.Path` object.
+     """
+-
+-    return _mk_tmp(request, tmp_path_factory)
++    tmp_path = _mk_tmp(request, tmp_path_factory)
++
++    # Register finalizer to clean up based on retention policy.
++    def fin() -> None:
++        _cleanup_tmp_path(tmp_path, request.node)
++
++    request.node.addfinalizer(fin)
++
++    return tmp_path
++
++
++def _cleanup_tmp_path(tmp_path: Path, node) -> None:
++    """Clean up the temporary directory if appropriate based on retention policy."""
++    # Check if rep_call exists - this indicates the test call phase completed.
++    rep_call = getattr(node, "rep_call", None)
++    if rep_call is None:
++        # Test didn't run its call phase (e.g., setup failed), keep the directory.
++        return
++
++    tmp_path_factory = node.config._tmp_path_factory  # type: ignore
++    if tmp_path_factory.retention_policy == RETENTION_POLICY_FAILED:
++        # Keep only failed test directories.
++        if not rep_call.failed:
++            # Test passed, clean up.
++            rm_rf(tmp_path)
++    # If policy is "all" or we're keeping failed, keep the directory
++    # (it will be cleaned up by the numbered dir cleanup mechanism after
++    # `retention_count` sessions if it's a base dir, or by the user)
++
++
++def pytest_runtest_makereport(
++    item,  # noqa: U100
++    call,  # noqa: U100
++) -> None:
++    """Store the call report on the node for use by the tmp_path fixture."""
++    # Store the call report on the node so that the tmp_path finalizer can
++    # determine whether the test passed or failed.
++    if call.when == "call":
++        item.rep_call = call.outcome  # type: ignore[union-attr]

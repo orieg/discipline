@@ -1,0 +1,350 @@
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -501,8 +501,7 @@
+         reporters.initialize(self)
+         # Make sure to load the default reporter, because
+         # the option has been set before the plugins had been loaded.
+-        if not self.reporter:
+-            self._load_reporter()
++        self._load_reporter()
+ 
+     def load_plugin_modules(self, modnames):
+         """take a list of module names which are pylint plugins and load
+@@ -528,19 +527,93 @@
+                 module.load_configuration(self)
+ 
+     def _load_reporter(self):
+-        name = self._reporter_name.lower()
+-        if name in self._reporters:
+-            self.set_reporter(self._reporters[name]())
+-        else:
+-            try:
+-                reporter_class = self._load_reporter_class()
+-            except (ImportError, AttributeError) as e:
+-                raise exceptions.InvalidReporterError(name) from e
++        """Load reporter(s) based on the output-format option.
++        
++        Supports both single format and multiple comma-separated formats.
++        Format can be 'name' or 'name:file_path' for file output.
++        """
++        reporter_name = self._reporter_name
++        
++        # Check if this is a comma-separated list of formats
++        # A format is comma-separated if there's a comma that's not within 'name:path' pairs
++        # We need to handle the case where file paths don't contain commas,
++        # so simple comma splitting should work
++        formats = [f.strip() for f in reporter_name.split(",")]
++        
++        # Filter out empty strings
++        formats = [f for f in formats if f]
++        
++        if len(formats) == 1:
++            # Single format - use original behavior
++            format_spec = formats[0]
++            if ":" in format_spec:
++                # Check if this is a valid reporter with a path argument
++                # Split on first colon only
++                name_part = format_spec.split(":", 1)[0]
++                if name_part.lower() in self._reporters:
++                    # It's a known reporter with a file path
++                    reporter_class = self._reporters[name_part.lower()]()
++                    file_path = format_spec.split(":", 1)[1]
++                    reporter = self._create_file_output_reporter(reporter_class, file_path)
++                    self.set_reporter(reporter)
++                    return
++            
++            name = format_spec.lower()
++            if name in self._reporters:
++                self.set_reporter(self._reporters[name]())
+             else:
+-                self.set_reporter(reporter_class())
+-
+-    def _load_reporter_class(self):
+-        qname = self._reporter_name
++                try:
++                    reporter_class = self._load_reporter_class(format_spec)
++                except (ImportError, AttributeError) as e:
++                    raise exceptions.InvalidReporterError(format_spec) from e
++                else:
++                    self.set_reporter(reporter_class())
++        else:
++            # Multiple formats - use MultiReporter
++            multi_reporter = reporters.MultiReporter()
++            for format_spec in formats:
++                self._add_reporter_to_multi(multi_reporter, format_spec)
++            self.set_reporter(multi_reporter)
++
++    def _add_reporter_to_multi(self, multi_reporter, format_spec):
++        """Add a reporter to a MultiReporter.
++        
++        Args:
++            multi_reporter: The MultiReporter to add to
++            format_spec: Format specification like 'text' or 'json:output.json'
++        """
++        if ":" in format_spec:
++            parts = format_spec.split(":", 1)
++            reporter_name = parts[0]
++            output = parts[1]
++        else:
++            reporter_name = format_spec
++            output = None
++        
++        reporter_class = None
++        if reporter_name.lower() in self._reporters:
++            reporter_class = self._reporters[reporter_name.lower()]
++        else:
++            reporter_class = self._load_reporter_class(reporter_name)
++        
++        reporter = reporter_class()
++        multi_reporter.add_reporter(reporter, output)
++
++    def _create_file_output_reporter(self, reporter_class, file_path):
++        """Create a reporter with file output."""
++        reporter = reporter_class()
++        reporter.out = open(file_path, "w", encoding="utf-8")
++        return reporter
++
++    def _load_reporter_class(self, qname):
++        """Load a reporter class by fully qualified name.
++        
++        Args:
++            qname: Fully qualified name of the reporter class
++            
++        Returns:
++            The reporter class
++        """
+         module_part = astroid.modutils.get_module_part(qname)
+         module = astroid.modutils.load_module_from_name(module_part)
+         class_name = qname.split(".")[-1]
+diff --git a/pylint/reporters/__init__.py b/pylint/reporters/__init__.py
+--- a/pylint/reporters/__init__.py
++++ b/pylint/reporters/__init__.py
+@@ -26,6 +26,7 @@
+ from pylint.reporters.base_reporter import BaseReporter
+ from pylint.reporters.collecting_reporter import CollectingReporter
+ from pylint.reporters.json_reporter import JSONReporter
++from pylint.reporters.multi_reporter import MultiReporter
+ from pylint.reporters.reports_handler_mix_in import ReportsHandlerMixIn
+ 
+ 
+@@ -34,4 +35,10 @@
+     utils.register_plugins(linter, __path__[0])
+ 
+ 
+-__all__ = ["BaseReporter", "ReportsHandlerMixIn", "JSONReporter", "CollectingReporter"]
++__all__ = [
++    "BaseReporter",
++    "ReportsHandlerMixIn",
++    "JSONReporter",
++    "CollectingReporter",
++    "MultiReporter",
++]
+diff --git a/pylint/reporters/multi_reporter.py b/pylint/reporters/multi_reporter.py
+new file mode 100644
+--- /dev/null
++++ b/pylint/reporters/multi_reporter.py
+@@ -0,0 +1,203 @@
++# Licensed under the GPL: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
++# For details: https://github.com/PyCQA/pylint/blob/master/LICENSE
++
++"""Multi-reporter: allows multiple reporters to be used simultaneously."""
++import os
++import sys
++
++import astroid.modutils
++
++from pylint import exceptions
++from pylint.reporters.base_reporter import BaseReporter
++
++
++class OutputMismatchError(Exception):
++    """Raised when trying to set output on a reporter that already has one."""
++
++    pass
++
++
++class MultiReporter(BaseReporter):
++    """A reporter that manages multiple underlying reporters.
++    
++    This allows multiple output formats to be used simultaneously.
++    For example, you can have both JSON output to a file and text output to stdout.
++    """
++
++    def __init__(self, output=None):
++        """Initialize the multi-reporter.
++        
++        Args:
++            output: Output stream (not used directly, but required by BaseReporter)
++        """
++        # Don't call super().__init__(output) because it calls set_output()
++        # which we want to override. Instead, initialize manually.
++        self._linter = None
++        self.section = 0
++        self.out = None
++        self.out_encoding = None
++        self._reporters = []
++        self._output_files = {}  # Map of reporters to their file handles
++        
++        # Build the path prefix to strip to get relative paths
++        self.path_strip_prefix = os.getcwd() + os.sep
++
++    def set_output(self, output=None):
++        """Set output for all reporters.
++        
++        This is intentionally not supported for MultiReporter.
++        Output should be configured per-reporter when they are created.
++        
++        Raises:
++            NotImplementedError: Always raised for MultiReporter
++        """
++        raise NotImplementedError(
++            "Cannot set output on MultiReporter. "
++            "Configure output per-reporter when creating the MultiReporter."
++        )
++
++    def add_reporter(self, reporter, output=None):
++        """Add a reporter to the multi-reporter.
++        
++        Args:
++            reporter: A reporter instance to add
++            output: Optional output stream/file for this reporter.
++                   If a file path is provided (str), a file will be opened.
++        """
++        self._reporters.append(reporter)
++        # Don't set reporter.linter here - it will be set when
++        # multi_reporter.linter is set (via set_reporter)
++        
++        # Handle file output
++        if output is not None:
++            if isinstance(output, str) and os.path.isfile(output):
++                # File already exists, open for appending
++                file_handle = open(output, "w", encoding="utf-8")
++            elif isinstance(output, str):
++                # File path provided, create/open file
++                file_handle = open(output, "w", encoding="utf-8")
++            else:
++                # Use provided stream
++                file_handle = output
++            self._output_files[reporter] = file_handle
++            reporter.out = file_handle
++
++    def close_output_files(self):
++        """Close all output files that were opened."""
++        for reporter, file_handle in self._output_files.items():
++            if hasattr(file_handle, 'close') and not file_handle.closed:
++                file_handle.close()
++        self._output_files.clear()
++
++    @property
++    def linter(self):
++        """Get the linter instance."""
++        return self._linter
++
++    @linter.setter
++    def linter(self, value):
++        """Set the linter instance and propagate to all reporters."""
++        self._linter = value
++        for reporter in self._reporters:
++            reporter.linter = value
++
++    def writeln(self, string=""):
++        """Write a line to all reporters."""
++        for reporter in self._reporters:
++            # Check if the reporter has its own output configured
++            if reporter in self._output_files:
++                # Use the output files dictionary
++                file_handle = self._output_files[reporter]
++                print(string, file=file_handle)
++            elif reporter.out is not None:
++                print(string, file=reporter.out)
++            else:
++                print(string, file=sys.stdout)
++
++    def handle_message(self, msg):
++        """Forward message to all reporters."""
++        for reporter in self._reporters:
++            reporter.handle_message(msg)
++
++    def display_messages(self, layout):
++        """Display messages on all reporters."""
++        for reporter in self._reporters:
++            reporter.display_messages(layout)
++
++    def display_reports(self, layout):
++        """Display reports on all reporters."""
++        for reporter in self._reporters:
++            reporter.display_reports(layout)
++
++    def on_set_current_module(self, module, filepath):
++        """Forward module setting to all reporters."""
++        for reporter in self._reporters:
++            reporter.on_set_current_module(module, filepath)
++
++    def on_close(self, stats, previous_stats):
++        """Forward close to all reporters."""
++        for reporter in self._reporters:
++            reporter.on_close(stats, previous_stats)
++
++    @property
++    def reporters(self):
++        """Get list of reporters."""
++        return self._reporters
++
++    def _display(self, layout):
++        """Do nothing for multi-reporter."""
++        pass
++
++
++def _get_reporter_class(reporter_name, reporters_dict):
++    """Get a reporter class by name.
++    
++    Args:
++        reporter_name: Name of the reporter (e.g., 'text', 'json', or 'module.Class')
++        reporters_dict: Dictionary of registered reporter classes
++        
++    Returns:
++        Reporter class
++        
++    Raises:
++        exceptions.InvalidReporterError: If reporter not found
++    """
++    name = reporter_name.lower()
++    if name in reporters_dict:
++        return reporters_dict[name]
++    else:
++        # Try to load as a module path
++        try:
++            module_part = astroid.modutils.get_module_part(reporter_name)
++            module = astroid.modutils.load_module_from_name(module_part)
++            class_name = reporter_name.split(".")[-1]
++            reporter_class = getattr(module, class_name)
++            return reporter_class
++        except (ImportError, AttributeError) as e:
++            raise exceptions.InvalidReporterError(reporter_name) from e
++
++
++def _parse_reporter_format(format_spec, reporters_dict):
++    """Parse a reporter format specification.
++    
++    Format can be:
++    - 'text' - just the reporter name
++    - 'json:output.json' - reporter name with file output
++    
++    Args:
++        format_spec: Format specification string
++        reporters_dict: Dictionary of registered reporter classes
++        
++    Returns:
++        Tuple of (reporter_class, output) where output can be a file path or stream
++    """
++    if ":" in format_spec:
++        parts = format_spec.split(":", 1)
++        reporter_name = parts[0]
++        output = parts[1]
++    else:
++        reporter_name = format_spec
++        output = None
++        
++    reporter_class = _get_reporter_class(reporter_name, reporters_dict)
++    return reporter_class, output

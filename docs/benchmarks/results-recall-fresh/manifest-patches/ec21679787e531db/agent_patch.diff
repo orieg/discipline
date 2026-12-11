@@ -1,0 +1,47 @@
+diff --git a/lib/matplotlib/tests/test_triangulation.py b/lib/matplotlib/tests/test_triangulation.py
+--- a/lib/matplotlib/tests/test_triangulation.py
++++ b/lib/matplotlib/tests/test_triangulation.py
+@@ -258,8 +258,8 @@
+     with pytest.raises(TypeError,
+                        match="positional.*'C'.*keyword-only.*'facecolors'"):
+         ax.tripcolor(x, y, C=[1, 2, 3, 4])
+-   with pytest.raises(ValueError, match=r"tripcolor\(\) missing 1 required "):
+-       ax.tripcolor(x, y)
++    with pytest.raises(ValueError, match=r"tripcolor\(\) missing 1 required "):
++        ax.tripcolor(x, y)
+ 
+     # smoke test for valid color specifications (via C or facecolors)
+     ax.tripcolor(x, y, [1, 2, 3, 4])  # edges
+diff --git a/lib/matplotlib/tri/tripcolor.py b/lib/matplotlib/tri/tripcolor.py
+--- a/lib/matplotlib/tri/tripcolor.py
++++ b/lib/matplotlib/tri/tripcolor.py
+@@ -62,6 +62,13 @@
+     """
+     _api.check_in_list(['flat', 'gouraud'], shading=shading)
+ 
++    # Check if C was passed as a keyword argument (it should be positional)
++    if 'C' in kwargs:
++        raise TypeError(
++            f"tripcolor() missing 1 required positional argument: 'C'. "
++            f"Note that 'C' is positional-only while 'facecolors' is "
++            f"keyword-only.")
++
+     tri, args, kwargs = Triangulation.get_from_args_and_kwargs(*args, **kwargs)
+ 
+     # Parse the color to be in one of (the other variable will be None):
+@@ -79,12 +86,11 @@
+     else:
+         # Color from positional parameter C
+         if not args:
+-            raise ValueError(
+-                "Missing color parameter. Please pass C positionally or "
+-                "facecolors via keyword")
++            raise TypeError(
++                "tripcolor() missing 1 required positional argument: 'C'")
+         elif len(args) > 1:
+             _api.warn_external(
+-                "Additional positional parameters {args[1:]!r} are ignored")
++                f"Additional positional parameters {args[1:]!r} are ignored")
+         C = np.asarray(args[0])
+         if len(C) == len(tri.x):
+             # having this before the len(tri.triangles) comparison gives

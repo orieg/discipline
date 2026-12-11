@@ -1,0 +1,14 @@
+diff --git a/django/core/management/commands/sqlmigrate.py b/django/core/management/commands/sqlmigrate.py
+--- a/django/core/management/commands/sqlmigrate.py
++++ b/django/core/management/commands/sqlmigrate.py
+@@ -61,7 +61,9 @@
+ 
+         # Make a plan that represents just the requested migrations and show SQL
+         # for it
+-        plan = [(executor.loader.graph.nodes[target], options['backwards'])]
++        # Use the migration object from the loader directly, which will work
++        # for squashed migrations as well since they're still available on disk.
++        plan = [(migration, options['backwards'])]
+         sql_statements = executor.collect_sql(plan)
+         if not sql_statements and options['verbosity'] >= 1:
+             self.stderr.write('No operations found.')

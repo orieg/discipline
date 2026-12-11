@@ -1,0 +1,80 @@
+diff --git a/sklearn/utils/multiclass.py b/sklearn/utils/multiclass.py
+--- a/sklearn/utils/multiclass.py
++++ b/sklearn/utils/multiclass.py
+@@ -123,6 +123,21 @@
+     return y.dtype.kind == "f" and np.all(y.astype(int) == y)
+ 
+ 
++def _is_numeric_obj_array(y):
++    """Check if y is an object dtype array containing numeric values.
++    
++    This handles pandas nullable dtypes (e.g., Int64, boolean)
++    which become object dtype arrays when converted to numpy.
++    Note: Float types are excluded because they should be detected
++    as continuous types, not multilabel.
++    """
++    if y.dtype != object:
++        return False
++    first_elem = y.flat[0]
++    # Check for int (including bool which is a subclass of int)
++    return isinstance(first_elem, (int, bool))
++
++
+ def is_multilabel(y):
+     """Check if ``y`` is in a multilabel format.
+ 
+@@ -174,13 +189,19 @@
+         return (
+             len(y.data) == 0
+             or (labels.size == 1 or (labels.size == 2) and (0 in labels))
+-            and (y.dtype.kind in "biu" or _is_integral_float(labels))  # bool, int, uint
++            and (
++                y.dtype.kind in "biu"
++                or _is_integral_float(labels)
++                or _is_numeric_obj_array(y)
++            )
+         )
+     else:
+         labels = xp.unique_values(y)
+ 
+         return len(labels) < 3 and (
+-            y.dtype.kind in "biu" or _is_integral_float(labels)  # bool, int, uint
++            y.dtype.kind in "biu"
++            or _is_integral_float(labels)
++            or _is_numeric_obj_array(y)
+         )
+ 
+ 
+@@ -340,8 +361,12 @@
+             return "binary"  # []
+         # 2-D empty array: [[]]
+         return "unknown"
+-    if not issparse(y) and y.dtype == object and not isinstance(y.flat[0], str):
+-        # [obj_1] and not ["label_1"]
++    if (
++        not issparse(y)
++        and y.dtype == object
++        and not isinstance(y.flat[0], (str, int, float, bool))
++    ):
++        # [obj_1] and not ["label_1"] and not numeric type (e.g., nullable pandas dtypes)
+         return "unknown"
+ 
+     # Check if multioutput
+@@ -357,6 +382,17 @@
+         if xp.any(data != data.astype(int)):
+             _assert_all_finite(data, input_name=input_name)
+             return "continuous" + suffix
++    elif y.dtype == object and not issparse(y):
++        # For object dtype arrays (e.g., from nullable pandas dtypes like Float64),
++        # check if any element is a non-integer float
++        try:
++            # Check if any value has a fractional part
++            if xp.any(y != y.astype(int)):
++                _assert_all_finite(y, input_name=input_name)
++                return "continuous" + suffix
++        except (ValueError, TypeError):
++            # Non-numeric object dtype array, will be handled later
++            pass
+ 
+     # Check multiclass
+     first_row = y[0] if not issparse(y) else y.getrow(0).data

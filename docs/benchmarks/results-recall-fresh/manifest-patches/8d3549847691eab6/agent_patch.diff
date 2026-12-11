@@ -1,0 +1,20 @@
+diff --git a/sklearn/ensemble/_hist_gradient_boosting/grower.py b/sklearn/ensemble/_hist_gradient_boosting/grower.py
+--- a/sklearn/ensemble/_hist_gradient_boosting/grower.py
++++ b/sklearn/ensemble/_hist_gradient_boosting/grower.py
+@@ -397,8 +397,14 @@
+         XGBoost: A Scalable Tree Boosting System, T. Chen, C. Guestrin, 2016
+         https://arxiv.org/abs/1603.02754
+         """
+-        node.value = -self.shrinkage * node.sum_gradients / (
+-            node.sum_hessians + self.splitter.l2_regularization)
++        # Use l2_regularization + a small constant to avoid division by zero
++        # when sum_hessians is 0 (which can happen with high learning rates
++        # that cause saturation and zero hessians)
++        denominator = node.sum_hessians + self.splitter.l2_regularization
++        if denominator == 0:
++            node.value = 0.
++        else:
++            node.value = -self.shrinkage * node.sum_gradients / denominator
+         self.finalized_leaves.append(node)
+ 
+     def _finalize_splittable_nodes(self):

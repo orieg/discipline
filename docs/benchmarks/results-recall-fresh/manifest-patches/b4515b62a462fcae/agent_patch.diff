@@ -1,0 +1,26 @@
+diff --git a/astropy/io/fits/hdu/hdulist.py b/astropy/io/fits/hdu/hdulist.py
+--- a/astropy/io/fits/hdu/hdulist.py
++++ b/astropy/io/fits/hdu/hdulist.py
+@@ -236,6 +236,22 @@
+             # append method after the first HDU is read
+             self.update_extend()
+ 
++    def copy(self):
++        """
++        Returns a shallow copy of the `HDUList`.
++
++        Examples
++        --------
++        >>> from astropy.io import fits
++        >>> primary_hdu = fits.PrimaryHDU()
++        >>> image_hdu = fits.ImageHDU([[1, 2], [3, 4]])
++        >>> hdul = fits.HDUList([primary_hdu, image_hdu])
++        >>> hdulcopy = hdul.copy()
++        >>> isinstance(hdulcopy, fits.HDUList)
++        True
++        """
++        return HDUList(self)
++
+     def __len__(self):
+         if not self._in_read_next_hdu:
+             self.readall()

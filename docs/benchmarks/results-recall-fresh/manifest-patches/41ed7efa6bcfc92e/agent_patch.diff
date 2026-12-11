@@ -1,0 +1,12 @@
+diff --git a/tests/migrations/test_commands.py b/tests/migrations/test_commands.py
+--- a/tests/migrations/test_commands.py
++++ b/tests/migrations/test_commands.py
+@@ -720,7 +720,7 @@
+         output = out.getvalue().lower()
+         self.assertIn('-- create model author', output)
+         self.assertIn('-- create model tribble', output)
+-       self.assertNotIn('-- create model author', output)
++        self.assertNotIn('-- create model book', output)
+ 
+     @override_settings(MIGRATION_MODULES={'migrations': 'migrations.test_migrations_no_operations'})
+     def test_migrations_no_operations(self):

@@ -1,0 +1,39 @@
+diff --git a/seaborn/regression.py b/seaborn/regression.py
+--- a/seaborn/regression.py
++++ b/seaborn/regression.py
+@@ -568,7 +568,7 @@
+     units=None, seed=None, order=1, logistic=False, lowess=False,
+     robust=False, logx=False, x_partial=None, y_partial=None,
+     truncate=True, x_jitter=None, y_jitter=None, scatter_kws=None,
+-    line_kws=None, size=None
++    line_kws=None, size=None, facet_kws=None
+ ):
+ 
+     # Handle deprecations
+@@ -587,12 +587,15 @@
+     data = data[cols]
+ 
+     # Initialize the grid
++    if facet_kws is None:
++        facet_kws = {}
+     facets = FacetGrid(
+         data, row=row, col=col, hue=hue,
+         palette=palette,
+         row_order=row_order, col_order=col_order, hue_order=hue_order,
+         height=height, aspect=aspect, col_wrap=col_wrap,
+-        sharex=sharex, sharey=sharey, legend_out=legend_out
++        sharex=sharex, sharey=sharey, legend_out=legend_out,
++        **facet_kws
+     )
+ 
+     # Add the markers here as FacetGrid has figured out how many levels of the
+@@ -614,6 +617,9 @@
+     if sharex:
+         for ax in facets.axes.flat:
+             ax.scatter(data[x], np.ones(len(data)) * data[y].mean()).remove()
++        if not sharey:
++            for ax in facets.axes.flat:
++                ax.set_ylim(None)
+ 
+     # Draw the regression plot on each facet
+     regplot_kws = dict(

@@ -1,0 +1,74 @@
+diff --git a/xarray/core/dataarray.py b/xarray/core/dataarray.py
+--- a/xarray/core/dataarray.py
++++ b/xarray/core/dataarray.py
+@@ -2032,7 +2032,18 @@
+         if utils.is_dict_like(new_name_or_name_dict) or new_name_or_name_dict is None:
+             # change dims/coords
+             name_dict = either_dict_or_kwargs(new_name_or_name_dict, names, "rename")
+-            dataset = self._to_temp_dataset().rename(name_dict)
++            ds = self._to_temp_dataset()
++            for k, v in name_dict.items():
++                if k in ds._variables and v in ds.dims:
++                    warnings.warn(
++                        f"rename {k!r} to {v!r} does not create an index for a dimension "
++                        "coordinate. This behavior is deprecated and will raise an error "
++                        "in a future version of xarray. Use set_index instead to create "
++                        "a dimension coordinate with an index.",
++                        FutureWarning,
++                        stacklevel=2,
++                    )
++            dataset = ds.rename(name_dict, _warn=False)
+             return self._from_temp_dataset(dataset)
+         if utils.hashable(new_name_or_name_dict) and names:
+             # change name + dims/coords
+diff --git a/xarray/core/dataset.py b/xarray/core/dataset.py
+--- a/xarray/core/dataset.py
++++ b/xarray/core/dataset.py
+@@ -3563,6 +3563,7 @@
+     def rename(
+         self: T_Dataset,
+         name_dict: Mapping[Any, Hashable] | None = None,
++        _warn: bool = True,
+         **names: Hashable,
+     ) -> T_Dataset:
+         """Returns a new object with renamed variables, coordinates and dimensions.
+@@ -3572,6 +3573,10 @@
+         name_dict : dict-like, optional
+             Dictionary whose keys are current variable, coordinate or dimension names and
+             whose values are the desired names.
++        _warn : bool, optional
++            If True (default), raise a warning when renaming would create a dimension
++            coordinate without an index. Set to False to suppress the warning
++            (used internally by DataArray.rename).
+         **names : optional
+             Keyword form of ``name_dict``.
+             One of name_dict or names must be provided.
+@@ -3596,6 +3601,28 @@
+                     "variable or dimension in this dataset"
+                 )
+ 
++        for k, v in name_dict.items():
++            k_is_dim = k in self.dims
++            v_is_dim = v in self.dims
++            k_is_coord = k in self._variables
++            v_is_coord = v in self._variables
++
++            # Case 1: renaming a coordinate/variable to a dimension name
++            # Case 2: renaming a dimension to a coordinate/variable name
++            # Both cases result in a dimension coordinate without an index
++            if _warn and (
++                (k_is_coord and not k_is_dim and v_is_dim)
++                or (k_is_dim and not k_is_coord and v_is_coord)
++            ):
++                warnings.warn(
++                    f"rename {k!r} to {v!r} does not create an index for a dimension "
++                    "coordinate. This behavior is deprecated and will raise an error "
++                    "in a future version of xarray. Use set_index instead to create "
++                    "a dimension coordinate with an index.",
++                    UserWarning,
++                    stacklevel=2,
++                )
++
+         variables, coord_names, dims, indexes = self._rename_all(
+             name_dict=name_dict, dims_dict=name_dict
+         )

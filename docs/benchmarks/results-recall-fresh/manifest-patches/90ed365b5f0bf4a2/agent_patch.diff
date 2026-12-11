@@ -1,0 +1,82 @@
+diff --git a/sklearn/metrics/ranking.py b/sklearn/metrics/ranking.py
+--- a/sklearn/metrics/ranking.py
++++ b/sklearn/metrics/ranking.py
+@@ -217,7 +217,8 @@
+                                  sample_weight=sample_weight)
+ 
+ 
+-def roc_auc_score(y_true, y_score, average="macro", sample_weight=None):
++def roc_auc_score(y_true, y_score, average="macro", sample_weight=None,
++                   max_fpr=None):
+     """Compute Area Under the Receiver Operating Characteristic Curve (ROC AUC)
+     from prediction scores.
+ 
+@@ -257,6 +258,21 @@
+     sample_weight : array-like of shape = [n_samples], optional
+         Sample weights.
+ 
++    max_fpr : float, optional (default=None)
++        If not None, the standardized partial AUC is computed. It corresponds
++        to the area under the ROC curve from FPR=0 to FPR=max_fpr. It follows
++        the normalization of McClish (1989):
++
++        .. math::
++
++            pAUC = 0.5 \\times (1 + \\frac{AUC - AUC_{min}}{AUC_{max} - AUC_{min}})
++
++        where :math:`AUC_{min}` is the area under the diagonal from (0,0) to
++        (max_fpr, max_fpr) and :math:`AUC_{max}` is the area of the rectangle
++        from (0,0) to (max_fpr, 1).
++
++        .. versionadded:: 0.21
++
+     Returns
+     -------
+     auc : float
+@@ -285,14 +301,43 @@
+     0.75
+ 
+     """
++    if max_fpr is not None:
++        if max_fpr <= 0 or max_fpr > 1:
++            raise ValueError("max_fpr should be > 0 and <= 1, got: "
++                             "{}".format(max_fpr))
++
+     def _binary_roc_auc_score(y_true, y_score, sample_weight=None):
+         if len(np.unique(y_true)) != 2:
+             raise ValueError("Only one class present in y_true. ROC AUC score "
+                              "is not defined in that case.")
+ 
+-        fpr, tpr, tresholds = roc_curve(y_true, y_score,
+-                                        sample_weight=sample_weight)
+-        return auc(fpr, tpr)
++        fpr, tpr, thresholds = roc_curve(y_true, y_score,
++                                         sample_weight=sample_weight)
++
++        if max_fpr is None:
++            return auc(fpr, tpr)
++
++        # Compute the partial AUC and normalize to [0, 1]
++        ind = fpr <= max_fpr
++        fpr_new = fpr[ind]
++        tpr_new = tpr[ind]
++        fpr_new = np.append(fpr_new, max_fpr)
++        # Interpolate TPR at max_fpr
++        idx_out = np.argmax(fpr > max_fpr)
++        idx_in = idx_out - 1
++        tpr_new = np.append(tpr_new,
++                            np.interp(max_fpr, fpr[[idx_in, idx_out]],
++                                      tpr[[idx_in, idx_out]]))
++
++        partial_auc = auc(fpr_new, tpr_new)
++
++        # McClish normalization: transforms pAUC into [0, 1]
++        # Formula (5) from McClish 1989
++        fpr1 = 0
++        fpr2 = max_fpr
++        min_area = 0.5 * (fpr2 - fpr1) * (fpr2 + fpr1)
++        max_area = fpr2 - fpr1
++        return 0.5 * (1 + (partial_auc - min_area) / (max_area - min_area))
+ 
+     y_type = type_of_target(y_true)
+     if y_type == "binary":

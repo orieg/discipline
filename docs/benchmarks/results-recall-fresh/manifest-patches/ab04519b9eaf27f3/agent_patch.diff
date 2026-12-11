@@ -1,0 +1,31 @@
+diff --git a/django/contrib/sessions/management/commands/clearsessions.py b/django/contrib/sessions/management/commands/clearsessions.py
+--- a/django/contrib/sessions/management/commands/clearsessions.py
++++ b/django/contrib/sessions/management/commands/clearsessions.py
+@@ -1,7 +1,7 @@
+ from importlib import import_module
+ 
+ from django.conf import settings
+-from django.core.management.base import BaseCommand
++from django.core.management.base import BaseCommand, CommandError
+ 
+ 
+ class Command(BaseCommand):
+@@ -11,11 +11,16 @@
+     )
+ 
+     def handle(self, **options):
+-        engine = import_module(settings.SESSION_ENGINE)
++        try:
++            engine = import_module(settings.SESSION_ENGINE)
++        except ImportError:
++            raise CommandError(
++                "Session engine '%s' doesn't exist." % settings.SESSION_ENGINE
++            )
+         try:
+             engine.SessionStore.clear_expired()
+         except NotImplementedError:
+-            self.stderr.write(
++            raise CommandError(
+                 "Session engine '%s' doesn't support clearing expired "
+                 "sessions." % settings.SESSION_ENGINE
+             )

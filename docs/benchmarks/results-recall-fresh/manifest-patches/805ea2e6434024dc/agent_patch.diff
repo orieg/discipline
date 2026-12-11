@@ -1,0 +1,18 @@
+diff --git a/sphinx/domains/c.py b/sphinx/domains/c.py
+--- a/sphinx/domains/c.py
++++ b/sphinx/domains/c.py
+@@ -3809,6 +3809,14 @@
+     def _resolve_xref_inner(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
+                             typ: str, target: str, node: pending_xref,
+                             contnode: Element) -> Tuple[Optional[Element], Optional[str]]:
++        # Check if target is a C keyword (like 'int', 'bool', etc.)
++        # These are not valid identifiers and should not trigger a warning
++        # when used as types in :param: or :type: directives
++        stripped = target.lstrip()
++        match = identifier_re.match(stripped)
++        if match and match.group(0) in _keywords:
++            return None, None
++
+         parser = DefinitionParser(target, location=node, config=env.config)
+         try:
+             name = parser.parse_xref_object()

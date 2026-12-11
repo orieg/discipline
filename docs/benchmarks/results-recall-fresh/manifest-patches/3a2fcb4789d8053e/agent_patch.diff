@@ -1,0 +1,23 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -257,6 +257,8 @@
+             return
+         if exit_dry:
+             sys.exit(1)
++        if options["check_unapplied"]:
++            return
+         if options["prune"]:
+             return
+ 
+diff --git a/tests/migrate_signals/tests.py b/tests/migrate_signals/tests.py
+--- a/tests/migrate_signals/tests.py
++++ b/tests/migrate_signals/tests.py
+@@ -124,7 +124,6 @@
+             self.assertIsInstance(args["plan"][0][0], migrations.Migration)
+             # The migration isn't applied backward.
+             self.assertFalse(args["plan"][0][1])
+-           self.assertEqual(args["using"], "other")
+             self.assertIsInstance(args["apps"], migrations.state.StateApps)
+         self.assertEqual(pre_migrate_receiver.call_args["apps"].get_models(), [])
+         self.assertEqual(

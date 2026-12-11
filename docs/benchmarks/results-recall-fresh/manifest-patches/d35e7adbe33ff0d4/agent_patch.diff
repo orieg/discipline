@@ -1,0 +1,12 @@
+diff --git a/sympy/physics/vector/frame.py b/sympy/physics/vector/frame.py
+--- a/sympy/physics/vector/frame.py
++++ b/sympy/physics/vector/frame.py
+@@ -697,7 +697,7 @@
+ 
+         """
+ 
+-        newframe = self.__class__(newname, variables, indices, latexs)
++        newframe = self.__class__(newname, indices, latexs, variables)
+         newframe.orient(self, rot_type, amounts, rot_order)
+         return newframe
+ 

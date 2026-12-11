@@ -1,0 +1,58 @@
+diff --git a/lib/matplotlib/colors.py b/lib/matplotlib/colors.py
+--- a/lib/matplotlib/colors.py
++++ b/lib/matplotlib/colors.py
+@@ -1903,13 +1903,48 @@
+ 
+     def inverse(self, value):
+         """
+-        Raises
+-        ------
+-        ValueError
+-            BoundaryNorm is not invertible, so calling this method will always
+-            raise an error
++        Although BoundaryNorm is not truly invertible (as many input values
++        can map to the same color index), this method provides an approximate
++        inverse that returns the bin edges for the given color indices.
++
++        This is useful for display purposes, such as formatting cursor data.
+         """
+-        raise ValueError("BoundaryNorm is not invertible")
++        # Convert the value to an array for consistent processing
++        scalar = np.ndim(value) == 0
++        value = np.atleast_1d(np.asarray(value, dtype=float))
++        # Handle masked values by filling with NaN
++        mask = np.ma.getmaskarray(value)
++        # Fill masked values with NaN (will be restored later)
++        value = np.ma.filled(value, np.nan)
++        # Clip value to valid color index range [0, Ncmap-1]
++        value = np.clip(value, 0, self.Ncmap - 1)
++        # Inverse the linear mapping from color index to region index
++        # If we have more colors than regions, the color index maps linearly
++        # from [0, Ncmap-1] to [0, _n_regions-1]
++        if self._n_regions > 1:
++            # Linear remapping in reverse: color index -> region index
++            region_index = (self._n_regions - 1) / (self.Ncmap - 1) * value
++        else:
++            # Single region case
++            region_index = np.zeros_like(value)
++        # Clip to valid region range
++        region_index = np.clip(region_index, 0, self._n_regions - 1)
++        # Find the lowest and highest region indices to determine the full range
++        # of bin edges that might be needed
++        min_region = int(np.floor(region_index.min()))
++        max_region = int(np.ceil(region_index.max()))
++        # Get the edges for the range of regions
++        # The edges span from min_region's lower bound to max_region's upper bound
++        lower_idx = min(min_region, len(self.boundaries) - 2)
++        upper_idx = max(max_region + 1, 1)
++        # Return the full range of edges
++        result = np.array([self.boundaries[lower_idx], self.boundaries[upper_idx]])
++        # Restore masked values
++        if np.any(mask):
++            result = np.ma.array(result, mask=mask)
++        if scalar:
++            result = float(result)
++        return result
+ 
+ 
+ class NoNorm(Normalize):

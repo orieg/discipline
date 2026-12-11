@@ -1,0 +1,13 @@
+diff --git a/lib/matplotlib/pyplot.py b/lib/matplotlib/pyplot.py
+--- a/lib/matplotlib/pyplot.py
++++ b/lib/matplotlib/pyplot.py
+@@ -1060,6 +1060,9 @@
+     """
+     fig = gcf()
+     if arg is None:
++        # If position kwarg is provided, use add_axes instead of add_subplot
++        if 'position' in kwargs:
++            return fig.add_axes(kwargs.pop('position'), **kwargs)
+         return fig.add_subplot(**kwargs)
+     else:
+         return fig.add_axes(arg, **kwargs)

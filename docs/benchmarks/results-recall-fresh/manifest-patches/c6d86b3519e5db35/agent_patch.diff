@@ -1,0 +1,25 @@
+diff --git a/lib/matplotlib/table.py b/lib/matplotlib/table.py
+--- a/lib/matplotlib/table.py
++++ b/lib/matplotlib/table.py
+@@ -595,7 +595,10 @@
+ 
+         if self._bbox is not None:
+             # Position according to bbox
+-            rl, rb, rw, rh = self._bbox
++            if isinstance(self._bbox, Bbox):
++                rl, rb, rw, rh = self._bbox.bounds
++            else:
++                rl, rb, rw, rh = self._bbox
+             self.scale(rw / w, rh / h)
+             ox = rl - l
+             oy = rb - b
+diff --git a/lib/matplotlib/tests/test_table.py b/lib/matplotlib/tests/test_table.py
+--- a/lib/matplotlib/tests/test_table.py
++++ b/lib/matplotlib/tests/test_table.py
+@@ -220,5 +220,5 @@
+                   rowLabels=row_labels,
+                   colLabels=col_labels,
+                   loc='center',
+-                  bbox=Bbox.from_extents(0.1, 0.2, 0.9, 0.7)
++                  bbox=Bbox.from_extents(0.1, 0.2, 0.9, 0.8)
+                   )

@@ -1,0 +1,35 @@
+diff --git a/django/contrib/admin/checks.py b/django/contrib/admin/checks.py
+--- a/django/contrib/admin/checks.py
++++ b/django/contrib/admin/checks.py
+@@ -9,6 +9,7 @@
+ from django.db import models
+ from django.db.models.constants import LOOKUP_SEP
+ from django.db.models.expressions import Combinable
++from django.db.models.fields.reverse_related import ManyToOneRel
+ from django.forms.models import BaseModelForm, BaseModelFormSet, _get_foreign_key
+ from django.template import engines
+ from django.template.backends.django import DjangoTemplates
+@@ -916,10 +917,21 @@
+                         id="admin.E108",
+                     )
+                 ]
+-        if isinstance(field, models.ManyToManyField):
++        if isinstance(field, (models.ManyToManyField, ManyToOneRel)):
+             return [
+                 checks.Error(
+-                    "The value of '%s' must not be a ManyToManyField." % label,
++                    "The value of '%s' must not be a many-to-many field or a "
++                    "reverse foreign key." % label,
++                    obj=obj.__class__,
++                    id="admin.E109",
++                )
++            ]
++        # Check for reverse ForeignKey accessor (e.g., "song_set" for ForeignKey "band")
++        if hasattr(field, "rel") and isinstance(field.rel, ManyToOneRel):
++            return [
++                checks.Error(
++                    "The value of '%s' must not be a many-to-many field or a "
++                    "reverse foreign key." % label,
+                     obj=obj.__class__,
+                     id="admin.E109",
+                 )

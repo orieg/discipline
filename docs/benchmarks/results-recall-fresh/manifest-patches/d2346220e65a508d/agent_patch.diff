@@ -1,0 +1,13 @@
+diff --git a/django/forms/forms.py b/django/forms/forms.py
+--- a/django/forms/forms.py
++++ b/django/forms/forms.py
+@@ -192,6 +192,9 @@
+     def _html_output(self, normal_row, error_row, row_ender, help_text_html, errors_on_separate_row):
+         "Output HTML. Used by as_table(), as_ul(), as_p()."
+         top_errors = self.non_field_errors()  # Errors that should be displayed above all fields.
++        # Don't modify self._errors, use a copy of the non-field errors
++        if top_errors:
++            top_errors = top_errors.__class__(top_errors, 'nonfield')
+         output, hidden_fields = [], []
+ 
+         for name, field in self.fields.items():

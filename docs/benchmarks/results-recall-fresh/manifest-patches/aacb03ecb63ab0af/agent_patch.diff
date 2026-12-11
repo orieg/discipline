@@ -1,0 +1,21 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -143,8 +143,15 @@
+             return None
+         positions = [np.arange(sl.start, sl.stop, sl.step) for sl in positions]
+ 
+-    indices = nputils.inverse_permutation(np.concatenate(positions))
+-    return indices
++    indices = np.concatenate(positions)
++
++    # Check if positions form a valid permutation (all indices in range [0, n))
++    # This can fail when there are NaN groups that are skipped, resulting in
++    # positions that don't cover all indices 0..n-1
++    if len(indices) > 0 and (np.max(indices) >= len(indices) or np.min(indices) < 0):
++        return None
++
++    return nputils.inverse_permutation(indices)
+ 
+ 
+ class _DummyGroup:

@@ -1,0 +1,26 @@
+diff --git a/django/contrib/auth/management/commands/createsuperuser.py b/django/contrib/auth/management/commands/createsuperuser.py
+--- a/django/contrib/auth/management/commands/createsuperuser.py
++++ b/django/contrib/auth/management/commands/createsuperuser.py
+@@ -124,6 +124,22 @@
+                 for field_name in self.UserModel.REQUIRED_FIELDS:
+                     field = self.UserModel._meta.get_field(field_name)
+                     user_data[field_name] = options[field_name]
++                    # Validate and convert the value if it was provided via a
++                    # command-line option.
++                    if user_data[field_name] is not None:
++                        if field.many_to_many and isinstance(
++                            user_data[field_name], list
++                        ):
++                            user_data[field_name] = [
++                                field.remote_field.model._meta.get_field(
++                                    field.m2m_target_field_name()
++                                ).clean(pk.strip(), None)
++                                for pk in user_data[field_name]
++                            ]
++                        else:
++                            user_data[field_name] = field.clean(
++                                user_data[field_name], None
++                            )
+                     while user_data[field_name] is None:
+                         message = self._get_input_message(field)
+                         input_value = self.get_input_data(field, message)

@@ -1,0 +1,12 @@
+diff --git a/sympy/core/evalf.py b/sympy/core/evalf.py
+--- a/sympy/core/evalf.py
++++ b/sympy/core/evalf.py
+@@ -302,7 +302,7 @@
+             "a higher maxn for evalf" % (expr))
+ 
+ 
+-def get_integer_part(expr, no, options, return_ints=False):
++def get_integer_part(expr, no, options, prec, return_ints=False):
+     """
+     With no = 1, computes ceiling(expr)
+     With no = -1, computes floor(expr)

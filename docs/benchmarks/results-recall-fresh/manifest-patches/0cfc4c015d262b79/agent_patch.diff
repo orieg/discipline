@@ -1,0 +1,124 @@
+diff --git a/xarray/core/formatting.py b/xarray/core/formatting.py
+--- a/xarray/core/formatting.py
++++ b/xarray/core/formatting.py
+@@ -441,11 +441,105 @@
+     return ", ".join(elements)
+ 
+ 
++def dim_summary_limited(obj, col_width: int, max_rows: int):
++    """Format dimensions with wrapping to fit within col_width per line."""
++    elements = [f"{k}: {v}" for k, v in obj.sizes.items()]
++    return _element_formatter(elements, col_width=col_width, max_rows=max_rows)
++
++
++def _element_formatter(elements, col_width: int, max_rows: int):
++    """Format a list of elements with wrapping.
++    
++    Parameters
++    ----------
++    elements : list of str
++        List of element strings to format.
++    col_width : int
++        Target column width for content (used for padding continuation lines).
++    max_rows : int
++        Maximum number of element lines to display (ellipsis lines are extra).
++        
++    Returns
++    -------
++    str
++        Formatted string with elements wrapped appropriately.
++    """
++    if not elements:
++        return ""
++    
++    if len(elements) == 1:
++        return f"    {elements[0]}"
++    
++    # Number of rows to show: first half and second half
++    first_rows = max_rows // 2 + max_rows % 2
++    last_rows = max_rows // 2
++    
++    # Check if we need to truncate
++    needs_truncation = len(elements) > max_rows
++    
++    if needs_truncation:
++        # Select elements to show
++        selected = elements[:first_rows] + elements[-last_rows:]
++    else:
++        selected = elements
++    
++    # Calculate how many elements fit per line
++    # Use a heuristic: add elements until line would be > 125% of col_width
++    elements_per_line = 1
++    for i in range(1, len(selected)):
++        test_line = ", ".join(selected[:i + 1])
++        if len(test_line) > col_width * 1.25:
++            break
++        elements_per_line = i + 1
++    
++    lines = []
++    idx = 0
++    
++    # First line (no leading spaces)
++    first_line_elements = []
++    while idx < len(selected) and len(first_line_elements) < elements_per_line:
++        first_line_elements.append(selected[idx])
++        idx += 1
++    
++    # Add trailing comma if there are more elements
++    if idx < len(selected) or needs_truncation:
++        first_line = ", ".join(first_line_elements) + ","
++    else:
++        first_line = ", ".join(first_line_elements)
++    lines.append(first_line)
++    
++    # If we need to show "..." and there are more elements
++    if needs_truncation and idx < len(selected):
++        # Add ellipsis line
++        ellipsis_padding = " " * col_width
++        lines.append(f"{ellipsis_padding}...")
++    
++    # Continuation lines
++    while idx < len(selected):
++        line_elements = []
++        while idx < len(selected) and len(line_elements) < elements_per_line:
++            line_elements.append(selected[idx])
++            idx += 1
++        
++        padding = " " * col_width
++        # Add trailing comma if there are more elements
++        if idx < len(selected):
++            lines.append(f"{padding}{', '.join(line_elements)},")
++        else:
++            lines.append(f"{padding}{', '.join(line_elements)}")
++    
++    return "\n".join(lines)
++
++
+ def unindexed_dims_repr(dims, coords):
+     unindexed_dims = [d for d in dims if d not in coords]
+     if unindexed_dims:
+-        dims_str = ", ".join(f"{d}" for d in unindexed_dims)
+-        return "Dimensions without coordinates: " + dims_str
++        elements = [f"{d}" for d in unindexed_dims]
++        intro = "Dimensions without coordinates: "
++        formatted = _element_formatter(
++            elements, col_width=len(intro), max_rows=OPTIONS["display_max_rows"]
++        )
++        return intro + formatted
+     else:
+         return None
+ 
+diff --git a/xarray/tests/test_formatting.py b/xarray/tests/test_formatting.py
+--- a/xarray/tests/test_formatting.py
++++ b/xarray/tests/test_formatting.py
+@@ -549,8 +549,7 @@
+         summary = [v for v in summary if "coord" in v]
+         # The length should be equal to the number of data variables
+         len_summary = len(summary)
+-        assert len_summary == n_vars
+-       assert len_summary == n_vars + 1
++        assert len_summary == n_vars + 1
+ 
+     with xr.set_options(
+         display_max_rows=display_max_rows,

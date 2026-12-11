@@ -1,0 +1,53 @@
+diff --git a/lib/mpl_toolkits/mplot3d/axes3d.py b/lib/mpl_toolkits/mplot3d/axes3d.py
+--- a/lib/mpl_toolkits/mplot3d/axes3d.py
++++ b/lib/mpl_toolkits/mplot3d/axes3d.py
+@@ -2249,6 +2249,49 @@
+             *[np.ravel(np.ma.filled(t, np.nan)) for t in [xs, ys, zs]])
+         s = np.ma.ravel(s)  # This doesn't have to match x, y in size.
+ 
++        # Get a mask of the valid points from xs, ys, zs. This mask will be
++        # used to filter c and other color-related kwargs below.
++        mask = np.isfinite(xs) & np.isfinite(ys) & np.isfinite(zs)
++        igood = mask.nonzero()[0]
++        # Also handle any masked values in xs, ys, zs
++        if isinstance(xs, np.ma.MaskedArray):
++            mask = mask & ~np.ma.getmaskarray(xs)
++        if isinstance(ys, np.ma.MaskedArray):
++            mask = mask & ~np.ma.getmaskarray(ys)
++        if isinstance(zs, np.ma.MaskedArray):
++            mask = mask & ~np.ma.getmaskarray(zs)
++        igood = mask.nonzero()[0]
++
++        # Filter c and color-related kwargs to match the valid points.
++        # The 2D scatter method will process kwargs['color'] etc., so we need
++        # to filter them here to avoid size mismatch after NaN points are removed.
++        def filter_colors(colors):
++            """Filter a colors array based on igood indices."""
++            if colors is None:
++                return colors
++            if len(igood) == len(xs):
++                return colors  # No filtering needed
++            if not hasattr(colors, '__len__'):
++                return colors  # Single color, no filtering needed
++            if isinstance(colors, str):
++                return colors  # Single color string
++            colors = np.asarray(colors)
++            # Handle 2D arrays (e.g., [RGBA, RGBA, ...])
++            if colors.ndim == 2 and colors.shape[0] == len(xs):
++                return colors[igood]
++            # Handle 1D arrays of colors (e.g., ['red', 'green', ...])
++            if colors.ndim == 1 and colors.shape[0] == len(xs):
++                return colors[igood]
++            return colors
++
++        c = filter_colors(c)
++
++        # Filter color-related kwargs
++        for key in ['color', 'facecolor', 'facecolors', 'edgecolor',
++                    'edgecolors']:
++            if key in kwargs:
++                kwargs[key] = filter_colors(kwargs[key])
++
+         xs, ys, zs, s, c = cbook.delete_masked_points(xs, ys, zs, s, c)
+ 
+         # For xs and ys, 2D scatter() will do the copying.

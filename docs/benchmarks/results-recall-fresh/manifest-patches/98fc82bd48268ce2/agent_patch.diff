@@ -1,0 +1,54 @@
+diff --git a/sympy/integrals/integrals.py b/sympy/integrals/integrals.py
+--- a/sympy/integrals/integrals.py
++++ b/sympy/integrals/integrals.py
+@@ -141,6 +141,50 @@
+         if self.function.is_zero is False and got_none is False:
+             return False
+ 
++    def _eval_simplify(self, ratio=1.7, measure=None, rational=False, inverse=False):
++        from sympy.core.exprtools import factor_terms
++        from sympy import S, Add
++
++        # Get the integration variables
++        int_vars = set([limit.args[0] for limit in self.limits])
++
++        # Get the integrand as terms (handle Add)
++        if isinstance(self.function, Add):
++            terms = self.function.args
++        else:
++            terms = (self.function,)
++
++        result = []
++        for term in terms:
++            # Factor out common terms from each term
++            factored = factor_terms(term)
++
++            # If not commutative, add as is
++            if factored.is_commutative is False:
++                result.append(factored)
++                continue
++
++            # Split into parts independent and dependent on integration variables
++            i, d = factored.as_independent(*int_vars)
++
++            if d == S.One:
++                # Constant term: i * Integral(1)
++                result.append(i * Integral(S(1), *self.limits))
++            elif i == S.One:
++                # No constant factor, add the integral as is
++                result.append(Integral(factored, *self.limits))
++            else:
++                # Pull out constant: i * Integral(d)
++                result.append(i * Integral(d, *self.limits))
++
++        # Sum up the results
++        if len(result) == 1:
++            return result[0]
++        elif len(result) > 1:
++            return Add(*result)
++        else:
++            return self
++
+     def transform(self, x, u):
+         r"""
+         Performs a change of variables from `x` to `u` using the relationship

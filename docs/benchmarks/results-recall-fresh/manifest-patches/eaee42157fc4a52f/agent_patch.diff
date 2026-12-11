@@ -1,0 +1,60 @@
+diff --git a/sympy/parsing/sympy_parser.py b/sympy/parsing/sympy_parser.py
+--- a/sympy/parsing/sympy_parser.py
++++ b/sympy/parsing/sympy_parser.py
+@@ -260,18 +260,27 @@
+               # capture **, ^, etc.)
+     exponentSkip = False  # skipping tokens before inserting parentheses to
+                           # work with function exponentiation
+-    for tok, nextTok in zip(tokens, tokens[1:]):
++    for i, (tok, nextTok) in enumerate(zip(tokens, tokens[1:])):
+         result.append(tok)
+-        if (tok[0] == NAME and
+-              nextTok[0] != OP and
+-              nextTok[0] != ENDMARKER):
+-            if _token_callable(tok, local_dict, global_dict, nextTok):
+-                result.append((OP, '('))
+-                appendParen += 1
+-        # name followed by exponent - function exponentiation
+-        elif (tok[0] == NAME and nextTok[0] == OP and nextTok[1] == '**'):
+-            if _token_callable(tok, local_dict, global_dict):
+-                exponentSkip = True
++        if tok[0] == NAME:
++            # Look past NEWLINE tokens to find the real next token
++            real_next = nextTok
++            j = i + 1
++            while j < len(tokens) and tokens[j][0] == 4:  # 4 is NEWLINE
++                j += 1
++            if j < len(tokens):
++                real_next = tokens[j]
++            else:
++                real_next = (ENDMARKER, '')  # treat as ENDMARKER
++            if (real_next[0] != OP and
++                  real_next[0] != ENDMARKER):
++                if _token_callable(tok, local_dict, global_dict, nextTok):
++                    result.append((OP, '('))
++                    appendParen += 1
++            # name followed by exponent - function exponentiation
++            elif (nextTok[0] == OP and nextTok[1] == '**'):
++                if _token_callable(tok, local_dict, global_dict):
++                    exponentSkip = True
+         elif exponentSkip:
+             # if the last token added was an applied function (i.e. the
+             # power of the function exponent) OR a multiplication (as
+@@ -571,7 +580,16 @@
+     toknum, tokval = tokens[0]
+     tokLen = len(tokens)
+     if toknum == NAME and tokval == 'lambda':
+-        if tokLen == 2:
++        # Check if lambda is standalone (just the keyword without arguments)
++        # In Python 3, we have at least 3 tokens: NAME, NEWLINE, ENDMARKER
++        # We should not convert if there are no actual lambda arguments
++        is_standalone = True
++        for tok in tokens[1:]:
++            # Skip NEWLINE (type 4) and ENDMARKER (type 0)
++            if tok[0] not in (0, 4):  # ENDMARKER, NEWLINE
++                is_standalone = False
++                break
++        if is_standalone:
+             result.extend(tokens)
+         elif tokLen > 2:
+             result.extend([

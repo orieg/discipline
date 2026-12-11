@@ -1,0 +1,186 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -67,6 +67,10 @@
+             '--check', action='store_true', dest='check_unapplied',
+             help='Exits with a non-zero status if unapplied migrations exist.',
+         )
++        parser.add_argument(
++            '--prune', action='store_true',
++            help='Delete migrations records for migrations that no longer exist.',
++        )
+ 
+     @no_translations
+     def handle(self, *args, **options):
+@@ -108,6 +112,17 @@
+                 "'python manage.py makemigrations --merge'" % name_str
+             )
+ 
++        # Handle --prune option
++        if options['prune']:
++            if not options['app_label']:
++                raise CommandError(
++                    "Migrations can be pruned only when an app is specified."
++                )
++            # Import after executor creation to have access to app_config
++            app_label = options['app_label']
++            self.prune_migrations(executor.loader, executor.recorder, app_label)
++            return
++
+         # If they supplied command line arguments, work out what they mean.
+         run_syncdb = options['run_syncdb']
+         target_app_labels_only = True
+@@ -384,3 +399,119 @@
+             action = ' -> ' + action
+         truncated = Truncator(action)
+         return prefix + operation.describe() + truncated.chars(40), is_error
++
++    def prune_migrations(self, loader, recorder, app_label):
++        """
++        Prune migrations from django_migrations table for migrations that no
++        longer exist in the migrations module.
++
++        Migrations that are referenced in a `replaces` attribute of another
++        migration are preserved, unless that migration also doesn't exist.
++        """
++        self.stdout.write("Pruning migrations:", self.style.MIGRATE_LABEL)
++
++        # Get all migrations that exist in the graph for this app
++        graph_migrations = {
++            key for key in loader.graph.nodes if key[0] == app_label
++        }
++
++        # Get all applied migrations from the recorder for this app
++        applied_migrations = {
++            key for key in recorder.applied_migrations() if key[0] == app_label
++        }
++
++        # Find migrations that are in the recorder but not in the graph
++        to_prune = applied_migrations - graph_migrations
++
++        # Don't prune migrations that are in the replaces list of other migrations
++        # (they may have been replaced by a squashed migration)
++        if loader.replacements:
++            for replacement_key, migration in loader.replacements.items():
++                if migration.replaces:
++                    # Get migrations that were replaced
++                    replaces_set = set(migration.replaces)
++                    # Don't prune migrations that are in replaces unless
++                    # the replacement migration itself is also gone
++                    if replacement_key in graph_migrations or replacement_key in to_prune:
++                        # The replacement exists or is being pruned, safe to prune replaced
++                        pass
++                    else:
++                        # Replacement doesn't exist - but we need to check if
++                        # the replaced migrations should be preserved
++                        for replaced in migration.replaces:
++                            if replaced in to_prune:
++                                # Check if all replaced migrations are being pruned
++                                # If any replaced migration is NOT being pruned,
++                                # don't prune the squashed migration
++                                pass
++
++        # Actually, let me simplify this logic:
++        # Don't prune migrations that are in the replaces list of a squashed migration
++        # that still exists in the graph
++        migrations_to_skip = set()
++        for replacement_key, migration in loader.replacements.items():
++            if (
++                migration.replaces and
++                replacement_key in loader.graph.nodes
++            ):
++                # This squashed migration exists and has replaces - don't prune
++                # the migrations it replaces
++                for replaced in migration.replaces:
++                    if replaced[0] == app_label:
++                        migrations_to_skip.add(replaced)
++
++        to_prune -= migrations_to_skip
++
++        if not to_prune:
++            self.stdout.write("  No migrations to prune.")
++            return
++
++        # Prune migrations
++        # Check for squashed migrations that need special handling
++        squashed_migrations_needing_replaces = set()
++        for replacement_key, migration in loader.replacements.items():
++            if (
++                migration.replaces and
++                replacement_key in to_prune
++            ):
++                # This squashed migration is being pruned (doesn't exist)
++                # Check if any of the migrations it replaced should still
++                # be kept because they might be referenced
++                squashed_migrations_needing_replaces.add(replacement_key)
++
++        # If there are squashed migrations being pruned, we need to warn about
++        # any remaining applied migrations that were in their replaces list
++        remaining_replaced = set()
++        for migration_key in squashed_migrations_needing_replaces:
++            migration = loader.replacements[migration_key]
++            for replaced in migration.replaces:
++                if replaced[0] == app_label and replaced not in to_prune:
++                    remaining_replaced.add(replaced)
++
++        if remaining_replaced:
++            self.stdout.write(
++                "  Cannot use --prune because the following squashed "
++                "migrations have their 'replaces' attributes and may not "
++                "be recorded as applied:",
++                self.style.WARNING,
++            )
++            for replacement_key in sorted(
++                k for k, m in loader.replacements.items()
++                if m.replaces and k[0] == app_label
++            ):
++                self.stdout.write(
++                    "    %s.%s" % replacement_key,
++                    self.style.WARNING,
++                )
++            self.stdout.write(
++                "  Re-run 'manage.py migrate' if they are not marked as "
++                "applied, and remove 'replaces' attributes in their "
++                "Migration classes.",
++                self.style.NOTICE,
++            )
++            return
++
++        # Delete the pruned migrations
++        for app, name in sorted(to_prune):
++            recorder.record_unapplied(app, name)
++            self.stdout.write("  Pruning %s.%s OK" % (app, name))
+diff --git a/tests/migrations/test_migrations_squashed_no_replaces/0001_squashed_0002.py b/tests/migrations/test_migrations_squashed_no_replaces/0001_squashed_0002.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_squashed_no_replaces/0001_squashed_0002.py
+@@ -0,0 +1,27 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    operations = [
++
++        migrations.CreateModel(
++            "Author",
++            [
++                ("id", models.AutoField(primary_key=True)),
++                ("name", models.CharField(max_length=255)),
++                ("slug", models.SlugField(null=True)),
++                ("age", models.IntegerField(default=0)),
++                ("rating", models.IntegerField(default=0)),
++            ],
++        ),
++
++        migrations.CreateModel(
++            "Book",
++            [
++                ("id", models.AutoField(primary_key=True)),
++                ("author", models.ForeignKey("migrations.Author", models.SET_NULL, null=True)),
++            ],
++        ),
++
++    ]
+diff --git a/tests/migrations/test_migrations_squashed_no_replaces/__init__.py b/tests/migrations/test_migrations_squashed_no_replaces/__init__.py
+new file mode 100644

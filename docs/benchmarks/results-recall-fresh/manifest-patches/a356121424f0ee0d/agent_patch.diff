@@ -1,0 +1,47 @@
+diff --git a/sphinx/ext/intersphinx.py b/sphinx/ext/intersphinx.py
+--- a/sphinx/ext/intersphinx.py
++++ b/sphinx/ext/intersphinx.py
+@@ -258,6 +258,23 @@
+                 inventories.main_inventory.setdefault(type, {}).update(objects)
+ 
+ 
++def _is_disabled_reftype(app: Sphinx, objtype: str) -> bool:
++    """Check if the given objtype is in the disabled reftypes list."""
++    disabled_reftypes = app.config.intersphinx_disabled_reftypes
++    for disabled in disabled_reftypes:
++        if disabled == '*':
++            return True
++        elif disabled.endswith(':*'):
++            # Match all object types in a domain (e.g., 'std:*')
++            domain = disabled[:-2]
++            if objtype.startswith(domain + ':'):
++                return True
++        elif disabled == objtype:
++            # Exact match (e.g., 'std:doc')
++            return True
++    return False
++
++
+ def missing_reference(app: Sphinx, env: BuildEnvironment, node: pending_xref,
+                       contnode: TextElement) -> nodes.reference:
+     """Attempt to resolve a missing reference via intersphinx references."""
+@@ -305,6 +322,11 @@
+                     to_try.append((inventories.named_inventory[setname], full_qualified_name))
+     for inventory, target in to_try:
+         for objtype in objtypes:
++            # When using a named inventory (e.g., 'inv:docname'), disabled reftypes
++            # should not apply since the user explicitly specified the inventory
++            if in_set is None and _is_disabled_reftype(app, objtype):
++                # Skip this objtype as it's disabled
++                continue
+             if objtype not in inventory:
+                 # Continue if there's nothing of this kind in the inventory
+                 continue
+@@ -387,6 +409,7 @@
+     app.add_config_value('intersphinx_mapping', {}, True)
+     app.add_config_value('intersphinx_cache_limit', 5, False)
+     app.add_config_value('intersphinx_timeout', None, False)
++    app.add_config_value('intersphinx_disabled_reftypes', [], True)
+     app.connect('config-inited', normalize_intersphinx_mapping, priority=800)
+     app.connect('builder-inited', load_mappings)
+     app.connect('missing-reference', missing_reference)

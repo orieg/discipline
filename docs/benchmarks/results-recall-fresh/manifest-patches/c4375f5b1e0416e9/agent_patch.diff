@@ -1,0 +1,11 @@
+diff --git a/sympy/printing/codeprinter.py b/sympy/printing/codeprinter.py
+--- a/sympy/printing/codeprinter.py
++++ b/sympy/printing/codeprinter.py
+@@ -383,6 +383,7 @@
+             # inlined function
+             return self._print(expr._imp_(*expr.args))
+         elif expr.is_Function and self._settings.get('allow_unknown_functions', True):
++            self._not_supported.add(expr)
+             return '%s(%s)' % (self._print(expr.func), ', '.join(map(self._print, expr.args)))
+         else:
+             return self._print_not_supported(expr)

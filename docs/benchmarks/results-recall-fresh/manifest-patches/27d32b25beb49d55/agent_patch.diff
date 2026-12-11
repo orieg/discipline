@@ -1,0 +1,23 @@
+diff --git a/sympy/printing/pretty/pretty.py b/sympy/printing/pretty/pretty.py
+--- a/sympy/printing/pretty/pretty.py
++++ b/sympy/printing/pretty/pretty.py
+@@ -1923,7 +1923,18 @@
+         # args and their order.
+         args = product.args
+         if args[0] is S.One or any(isinstance(arg, Number) for arg in args[1:]):
+-            strargs = list(map(self._print, args))
++            from sympy.concrete.products import Product
++            from sympy.concrete.summations import Sum
++            from sympy.functions.elementary.piecewise import Piecewise
++            from sympy.integrals.integrals import Integral
++            strargs = []
++            for i, arg in enumerate(args):
++                if (arg.is_Add) or (i != len(args) - 1 and isinstance(arg, (Integral, Piecewise, Product, Sum))):
++                    strargs.append(prettyForm(*self._print(arg).parens()))
++                elif arg.is_Relational:
++                    strargs.append(prettyForm(*self._print(arg).parens()))
++                else:
++                    strargs.append(self._print(arg))
+             # XXX: This is a hack to work around the fact that
+             # prettyForm.__mul__ absorbs a leading -1 in the args. Probably it
+             # would be better to fix this in prettyForm.__mul__ instead.

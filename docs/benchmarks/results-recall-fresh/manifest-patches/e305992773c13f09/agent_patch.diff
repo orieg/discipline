@@ -1,0 +1,31 @@
+diff --git a/xarray/core/dataset.py b/xarray/core/dataset.py
+--- a/xarray/core/dataset.py
++++ b/xarray/core/dataset.py
+@@ -3596,6 +3596,27 @@
+                     "variable or dimension in this dataset"
+                 )
+ 
++        # Check if rename would create a dimension coordinate without an index
++        for k, v in name_dict.items():
++            if k not in self and k in self.dims and v in self:
++                # Renaming a dimension to an existing variable name
++                # would create a dimension coordinate without an index
++                warnings.warn(
++                    f"rename {k!r} to {v!r} does not create an index. "
++                    "Use `set_index` instead.",
++                    UserWarning,
++                )
++                break
++            if k in self and k not in self.dims and v in self.dims:
++                # Renaming a variable to an existing dimension name
++                # would create a dimension coordinate without an index
++                warnings.warn(
++                    f"rename {k!r} to {v!r} does not create an index. "
++                    "Use `set_index` instead.",
++                    UserWarning,
++                )
++                break
++
+         variables, coord_names, dims, indexes = self._rename_all(
+             name_dict=name_dict, dims_dict=name_dict
+         )

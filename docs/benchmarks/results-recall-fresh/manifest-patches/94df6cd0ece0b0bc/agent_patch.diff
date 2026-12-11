@@ -1,0 +1,135 @@
+diff --git a/django/forms/widgets.py b/django/forms/widgets.py
+--- a/django/forms/widgets.py
++++ b/django/forms/widgets.py
+@@ -115,39 +115,104 @@
+         raise KeyError('Unknown media type "%s"' % name)
+ 
+     @staticmethod
+-    def merge(list_1, list_2):
++    def merge(*lists):
+         """
+-        Merge two lists while trying to keep the relative order of the elements.
+-        Warn if the lists have the same two elements in a different relative
+-        order.
++        Merge several lists while trying to keep the relative order of the
++        elements. Warn if the lists have the same two elements in a different
++        relative order.
+ 
+         For static assets it can be important to have them included in the DOM
+         in a certain order. In JavaScript you may not be able to reference a
+         global or in CSS you might want to override a style.
+         """
+-        # Start with a copy of list_1.
+-        combined_list = list(list_1)
+-        last_insert_index = len(list_1)
+-        # Walk list_2 in reverse, inserting each element into combined_list if
+-        # it doesn't already exist.
+-        for path in reversed(list_2):
+-            try:
+-                # Does path already exist in the list?
+-                index = combined_list.index(path)
+-            except ValueError:
+-                # Add path to combined_list since it doesn't exist.
+-                combined_list.insert(last_insert_index, path)
+-            else:
+-                if index > last_insert_index:
+-                    warnings.warn(
+-                        'Detected duplicate Media files in an opposite order:\n'
+-                        '%s\n%s' % (combined_list[last_insert_index], combined_list[index]),
+-                        MediaOrderConflictWarning,
+-                    )
+-                # path already exists in the list. Update last_insert_index so
+-                # that the following elements are inserted in front of this one.
+-                last_insert_index = index
+-        return combined_list
++        from collections import defaultdict
++
++        if not lists:
++            return []
++        if len(lists) == 1:
++            return list(lists[0])
++
++        # Build a directed graph of ordering constraints.
++        # Each edge (a, b) means 'a' must come before 'b'.
++        all_elements = set()
++        edges = set()
++
++        for lst in lists:
++            last_element = None
++            for element in lst:
++                all_elements.add(element)
++                # Add edge for consecutive elements in this list
++                if last_element is not None and last_element != element:
++                    edges.add((last_element, element))
++                last_element = element
++
++        # Track first occurrence (list_index, position) for tie-breaking.
++        # Elements from earlier lists should come first.
++        first_occurrence = {}
++        for list_idx, lst in enumerate(lists):
++            for pos, elem in enumerate(lst):
++                if elem not in first_occurrence:
++                    first_occurrence[elem] = (list_idx, pos)
++
++        # Build adjacency list and in-degree
++        adj = defaultdict(set)
++        in_degree = defaultdict(int)
++        for elem in all_elements:
++            in_degree[elem] = in_degree.get(elem, 0)
++            if elem not in adj:
++                adj[elem] = set()
++
++        for a, b in edges:
++            adj[a].add(b)
++            in_degree[b] = in_degree.get(b, 0) + 1
++
++        # Detect cycles using DFS for conflict detection
++        # States: 0 = unvisited, 1 = in current path, 2 = fully visited
++        state = {element: 0 for element in all_elements}
++        cycles = []
++
++        def dfs(node, path):
++            state[node] = 1
++            path.append(node)
++            for neighbor in adj[node]:
++                if state[neighbor] == 1:
++                    # Found a cycle
++                    cycle_start = path.index(neighbor)
++                    cycles.append(path[cycle_start:])
++                elif state[neighbor] == 0:
++                    dfs(neighbor, path)
++            path.pop()
++            state[node] = 2
++
++        for element in all_elements:
++            if state[element] == 0:
++                dfs(element, [])
++
++        if cycles:
++            # Warn about the first cycle found
++            cycle = cycles[0]
++            warnings.warn(
++                'Detected duplicate Media files in an opposite order: %r, %r' % (lists[0], lists[1]),
++                MediaOrderConflictWarning,
++            )
++
++        # Topological sort using Kahn's algorithm
++        # Tie-break: prefer elements that appear earlier in their respective lists
++        queue = [elem for elem in all_elements if in_degree[elem] == 0]
++
++        result = []
++        while queue:
++            # Sort queue by first occurrence position (prefer earlier elements)
++            queue.sort(key=lambda x: first_occurrence.get(x, 999))
++            node = queue.pop(0)
++            result.append(node)
++
++            for neighbor in list(adj[node]):
++                in_degree[neighbor] -= 1
++                if in_degree[neighbor] == 0:
++                    queue.append(neighbor)
++
++        return result
+ 
+     def __add__(self, other):
+         combined = Media()

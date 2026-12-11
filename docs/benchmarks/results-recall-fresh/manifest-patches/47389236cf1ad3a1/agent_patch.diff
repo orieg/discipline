@@ -1,0 +1,54 @@
+diff --git a/sphinx/environment/__init__.py b/sphinx/environment/__init__.py
+--- a/sphinx/environment/__init__.py
++++ b/sphinx/environment/__init__.py
+@@ -358,7 +358,18 @@
+             rel_fn = path.join(docdir, filename)
+         # the path.abspath() might seem redundant, but otherwise artifacts
+         # such as ".." will remain in the path
+-        return rel_fn, path.abspath(path.join(self.srcdir, rel_fn))
++        abspath = path.abspath(path.join(self.srcdir, rel_fn))
++        # Normalize the path, but only if it stays within the source directory
++        rel_fn = path.normpath(rel_fn)
++        if not abspath.startswith(path.abspath(self.srcdir)):
++            # The file is outside the source directory, keep the original path
++            if filename.startswith('/') or filename.startswith(os.sep):
++                rel_fn = filename[1:]
++            else:
++                docdir = path.dirname(self.doc2path(docname or self.docname,
++                                                    base=None))
++                rel_fn = path.join(docdir, filename)
++        return rel_fn, abspath
+ 
+     @property
+     def found_docs(self) -> Set[str]:
+diff --git a/tests/roots/test-download-duplicate/conf.py b/tests/roots/test-download-duplicate/conf.py
+new file mode 100644
+--- /dev/null
++++ b/tests/roots/test-download-duplicate/conf.py
+@@ -0,0 +1,2 @@
++project = 'test-download-duplicate'
++extensions = []
+diff --git a/tests/roots/test-download-duplicate/document/downloads/archive.zip b/tests/roots/test-download-duplicate/document/downloads/archive.zip
+new file mode 100644
+diff --git a/tests/roots/test-download-duplicate/index.rst b/tests/roots/test-download-duplicate/index.rst
+new file mode 100644
+--- /dev/null
++++ b/tests/roots/test-download-duplicate/index.rst
+@@ -0,0 +1,6 @@
++test-download-duplicate
++=======================
++
++* :download:`document/downloads/archive.zip`
++* :download:`/document/downloads/archive.zip`
++* :download:`../document/downloads/archive.zip`
+diff --git a/tests/test_environment.py b/tests/test_environment.py
+--- a/tests/test_environment.py
++++ b/tests/test_environment.py
+@@ -112,7 +112,6 @@
+     relfn, absfn = app.env.relfn2path('logo.jpg', 'index')
+     assert relfn == 'logo.jpg'
+     assert absfn == app.srcdir / 'logo.jpg'
+-   assert relfn == 'logo.png'
+ 
+     # absolute filename and root document
+     relfn, absfn = app.env.relfn2path('/logo.jpg', 'index')

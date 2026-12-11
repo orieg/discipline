@@ -1,0 +1,33 @@
+diff --git a/sklearn/linear_model/ridge.py b/sklearn/linear_model/ridge.py
+--- a/sklearn/linear_model/ridge.py
++++ b/sklearn/linear_model/ridge.py
+@@ -368,12 +368,12 @@
+                       return_n_iter=False, return_intercept=False,
+                       X_scale=None, X_offset=None):
+ 
+-    if return_intercept and sparse.issparse(X) and solver != 'sag':
+-        if solver != 'auto':
+-            warnings.warn("In Ridge, only 'sag' solver can currently fit the "
+-                          "intercept when X is sparse. Solver has been "
+-                          "automatically changed into 'sag'.")
+-        solver = 'sag'
++    if return_intercept and solver != 'sag':
++        if solver == 'auto':
++            solver = 'sag'
++        else:
++            raise ValueError("In Ridge, only 'sag' solver can currently fit "
++                             "the intercept. Solver '%s' is not supported." % solver)
+ 
+     _dtype = [np.float64, np.float32]
+ 
+@@ -433,7 +433,9 @@
+         alpha = np.repeat(alpha, n_targets)
+ 
+     if solver not in ('sparse_cg', 'cholesky', 'svd', 'lsqr', 'sag', 'saga'):
+-        raise ValueError('Solver %s not understood' % solver)
++        raise ValueError(
++            "Known solvers are 'sparse_cg', 'cholesky', 'svd' 'lsqr', 'sag' or "
++            "'saga'. Got %s." % solver)
+ 
+     n_iter = None
+     if solver == 'sparse_cg':

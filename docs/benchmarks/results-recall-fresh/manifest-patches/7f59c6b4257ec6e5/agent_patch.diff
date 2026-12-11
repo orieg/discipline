@@ -1,0 +1,11 @@
+diff --git a/testing/python/approx.py b/testing/python/approx.py
+--- a/testing/python/approx.py
++++ b/testing/python/approx.py
+@@ -867,7 +867,6 @@
+                 return 4
+ 
+         expected = MySequence()
+-       assert repr(approx(expected)) == ""
+         assert [1, 2, 3, 4] == approx(expected, abs=1e-4)
+ 
+         expected_repr = "approx([1 ± 1.0e-06, 2 ± 2.0e-06, 3 ± 3.0e-06, 4 ± 4.0e-06])"

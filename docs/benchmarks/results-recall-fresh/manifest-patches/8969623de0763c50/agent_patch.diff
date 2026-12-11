@@ -1,0 +1,12 @@
+diff --git a/django/utils/dateparse.py b/django/utils/dateparse.py
+--- a/django/utils/dateparse.py
++++ b/django/utils/dateparse.py
+@@ -144,4 +144,8 @@
+             kw['microseconds'] = '-' + kw['microseconds']
+         kw = {k: float(v.replace(',', '.')) for k, v in kw.items() if v is not None}
+         days = datetime.timedelta(kw.pop('days', .0) or .0)
++        # For ISO 8601, sign applies to the entire duration (days + time).
++        # For standard and PostgreSQL formats, sign only applies to time.
++        if value.lstrip().startswith(('P', '+P', '-P')):
++            return sign * (days + datetime.timedelta(**kw))
+         return days + sign * datetime.timedelta(**kw)

@@ -1,0 +1,16 @@
+diff --git a/sympy/functions/combinatorial/factorials.py b/sympy/functions/combinatorial/factorials.py
+--- a/sympy/functions/combinatorial/factorials.py
++++ b/sympy/functions/combinatorial/factorials.py
+@@ -577,6 +577,12 @@
+                             return 1/reduce(lambda r, i:
+                                             r*(x - i),
+                                             range(1, abs(int(k)) + 1), 1)
++        elif k.is_integer is False:
++            # k is definitely not an integer (e.g., pi, 1+I, or symbol with integer=False)
++            # When x is a negative integer and k is non-integer,
++            # rf(x, k) = gamma(x+k)/gamma(x) = finite/infinity = 0
++            if x.is_integer and x.is_negative:
++                return S.Zero
+ 
+     def _eval_rewrite_as_gamma(self, x, k, **kwargs):
+         from sympy import gamma

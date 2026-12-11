@@ -1,0 +1,131 @@
+diff --git a/src/_pytest/config/__init__.py b/src/_pytest/config/__init__.py
+--- a/src/_pytest/config/__init__.py
++++ b/src/_pytest/config/__init__.py
+@@ -153,6 +153,7 @@
+     "nose",
+     "assertion",
+     "junitxml",
++    "reportlog",
+     "resultlog",
+     "doctest",
+     "cacheprovider",
+diff --git a/src/_pytest/reportlog.py b/src/_pytest/reportlog.py
+new file mode 100644
+--- /dev/null
++++ b/src/_pytest/reportlog.py
+@@ -0,0 +1,87 @@
++"""
++log machine-parseable test session result information in a JSON file.
++"""
++import json
++import os
++
++import pytest
++
++
++def pytest_addoption(parser):
++    group = parser.getgroup("terminal reporting", "reportlog plugin options")
++    group.addoption(
++        "--report-log",
++        action="store",
++        metavar="path",
++        default=None,
++        help="Write a machine-readable log file in JSON format "
++        "at the given location.",
++    )
++
++
++def pytest_configure(config):
++    report_log = config.option.report_log
++    # prevent opening reportlog on slave nodes (xdist)
++    if report_log and not hasattr(config, "slaveinput"):
++        dirname = os.path.dirname(os.path.abspath(report_log))
++        if not os.path.isdir(dirname):
++            os.makedirs(dirname)
++        logfile = open(report_log, "w", 1)  # line buffered
++        config._reportlog = ReportLog(config, logfile)
++        config.pluginmanager.register(config._reportlog)
++
++
++def pytest_unconfigure(config):
++    reportlog = getattr(config, "_reportlog", None)
++    if reportlog:
++        reportlog.logfile.close()
++        del config._reportlog
++        config.pluginmanager.unregister(reportlog)
++
++
++class ReportLog:
++    """
++    Collects test outcome reports and writes them to the logfile
++    as JSON lines, one per line.
++    """
++
++    def __init__(self, config, logfile):
++        self.config = config
++        self.logfile = logfile  # preferably line buffered
++        self.logfile_path = config.option.report_log
++        self._write_log_entry(
++            {
++                "$report_type": "SessionStart",
++                "pytest_version": pytest.__version__,
++            }
++        )
++
++    def _write_log_entry(self, data):
++        print(json.dumps(data), file=self.logfile)
++
++    def pytest_sessionfinish(self, session, exitstatus):
++        self._write_log_entry(
++            {
++                "$report_type": "SessionFinish",
++                "exitstatus": exitstatus,
++            }
++        )
++
++    def pytest_terminal_summary(self, terminalreporter):
++        terminalreporter.write_sep(
++            "-", "generated report log file: {}".format(self.logfile_path)
++        )
++
++    def pytest_runtest_logreport(self, report):
++        data = self.config.hook.pytest_report_to_serializable(
++            config=self.config, report=report
++        )
++        if data is not None:
++            self._write_log_entry(data)
++
++    def pytest_collectreport(self, report):
++        data = self.config.hook.pytest_report_to_serializable(
++            config=self.config, report=report
++        )
++        if data is not None:
++            self._write_log_entry(data)
+diff --git a/src/_pytest/reports.py b/src/_pytest/reports.py
+--- a/src/_pytest/reports.py
++++ b/src/_pytest/reports.py
+@@ -329,18 +329,19 @@
+ def pytest_report_to_serializable(report):
+     if isinstance(report, (TestReport, CollectReport)):
+         data = report._to_json()
+-        data["_report_type"] = report.__class__.__name__
++        data["$report_type"] = report.__class__.__name__
+         return data
+ 
+ 
+ def pytest_report_from_serializable(data):
+-    if "_report_type" in data:
+-        if data["_report_type"] == "TestReport":
++    report_type = data.get("_report_type") or data.get("$report_type")
++    if report_type is not None:
++        if report_type == "TestReport":
+             return TestReport._from_json(data)
+-        elif data["_report_type"] == "CollectReport":
++        elif report_type == "CollectReport":
+             return CollectReport._from_json(data)
+         assert False, "Unknown report_type unserialize data: {}".format(
+-            data["_report_type"]
++            report_type
+         )
+ 
+ 

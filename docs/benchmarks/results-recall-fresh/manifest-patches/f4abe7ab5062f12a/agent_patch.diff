@@ -1,0 +1,37 @@
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -120,6 +120,11 @@
+                 return 'Optional[%s]' % args
+             else:
+                 return ' | '.join(restify(a) for a in cls.__args__)
++        elif inspect.isgenericalias(cls):
++            if sys.version_info >= (3, 7):  # py37+
++                return _restify_py37(cls)
++            else:
++                return _restify_py36(cls)
+         elif cls.__module__ in ('__builtin__', 'builtins'):
+             return ':class:`%s`' % cls.__name__
+         else:
+@@ -309,7 +314,8 @@
+     elif annotation in INVALID_BUILTIN_CLASSES:
+         return INVALID_BUILTIN_CLASSES[annotation]
+     elif (getattr(annotation, '__module__', None) == 'builtins' and
+-          hasattr(annotation, '__qualname__')):
++          hasattr(annotation, '__qualname__') and
++          not getattr(annotation, '__args__', None)):
+         return annotation.__qualname__
+     elif annotation is Ellipsis:
+         return '...'
+@@ -333,7 +339,10 @@
+         else:
+             qualname = stringify(annotation.__origin__)  # ex. Union
+     elif hasattr(annotation, '__qualname__'):
+-        qualname = '%s.%s' % (module, annotation.__qualname__)
++        if module == 'builtins':
++            qualname = annotation.__qualname__
++        else:
++            qualname = '%s.%s' % (module, annotation.__qualname__)
+     elif hasattr(annotation, '__origin__'):
+         # instantiated generic provided by a user
+         qualname = stringify(annotation.__origin__)

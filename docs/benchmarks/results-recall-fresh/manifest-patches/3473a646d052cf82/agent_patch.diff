@@ -1,0 +1,15 @@
+diff --git a/sklearn/model_selection/_validation.py b/sklearn/model_selection/_validation.py
+--- a/sklearn/model_selection/_validation.py
++++ b/sklearn/model_selection/_validation.py
+@@ -488,7 +488,10 @@
+ 
+     train_scores = {}
+     if parameters is not None:
+-        estimator.set_params(**parameters)
++        # Clone parameters to avoid modifying the original parameter grid
++        # This is especially important when the parameter values are estimators
++        # that may be fitted during the grid search
++        estimator.set_params(**clone(parameters, safe=False))
+ 
+     start_time = time.time()
+ 

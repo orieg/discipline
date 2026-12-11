@@ -1,0 +1,38 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -955,6 +955,7 @@
+         return [
+             *super().check(**kwargs),
+             *self._check_max_length_attribute(**kwargs),
++            *self._check_choices_max_length(**kwargs),
+         ]
+ 
+     def _check_max_length_attribute(self, **kwargs):
+@@ -978,6 +979,26 @@
+         else:
+             return []
+ 
++    def _check_choices_max_length(self, **kwargs):
++        if not self.choices:
++            return []
++        try:
++            # Get the maximum length of any choice value
++            longest = max(len(str(value)) for value, _ in self.flatchoices)
++        except (TypeError, ValueError):
++            # Choices are malformed, let _check_choices handle the error.
++            return []
++        if self.max_length is not None and longest > self.max_length:
++            return [
++                checks.Error(
++                    "'max_length' is too small to fit the longest value "
++                    "in 'choices' (%d characters)." % longest,
++                    obj=self,
++                    id='fields.E009',
++                )
++            ]
++        return []
++
+     def cast_db_type(self, connection):
+         if self.max_length is None:
+             return connection.ops.cast_char_field_without_max_length

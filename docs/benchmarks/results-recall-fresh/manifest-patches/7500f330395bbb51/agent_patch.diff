@@ -1,0 +1,17 @@
+diff --git a/src/_pytest/logging.py b/src/_pytest/logging.py
+--- a/src/_pytest/logging.py
++++ b/src/_pytest/logging.py
+@@ -728,6 +728,13 @@
+     Custom FileHandler with pytest tweaks.
+     """
+ 
++    def _open(self):
++        # Create the parent directory if it doesn't exist.
++        dirname = os.path.dirname(os.path.abspath(self.baseFilename))
++        if not os.path.isdir(dirname):
++            os.makedirs(dirname)
++        return super()._open()
++
+     def handleError(self, record: logging.LogRecord) -> None:
+         # Handled by LogCaptureHandler.
+         pass

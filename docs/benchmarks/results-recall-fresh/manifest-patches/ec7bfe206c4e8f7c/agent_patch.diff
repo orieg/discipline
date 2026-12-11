@@ -1,0 +1,50 @@
+diff --git a/django/contrib/admin/checks.py b/django/contrib/admin/checks.py
+--- a/django/contrib/admin/checks.py
++++ b/django/contrib/admin/checks.py
+@@ -105,6 +105,13 @@
+                 "the admin application.",
+                 id='admin.E404',
+             ))
++        if 'django.template.context_processors.request' not in django_templates_instance.context_processors:
++            errors.append(checks.Warning(
++                "'django.template.context_processors.request' must be enabled "
++                "in DjangoTemplates (TEMPLATES) in order to use the admin "
++                "navigation sidebar.",
++                id='admin.W411',
++            ))
+ 
+     if not _contains_subclass('django.contrib.auth.middleware.AuthenticationMiddleware', settings.MIDDLEWARE):
+         errors.append(checks.Error(
+diff --git a/docs/ref/contrib/admin/index.txt b/docs/ref/contrib/admin/index.txt
+--- a/docs/ref/contrib/admin/index.txt
++++ b/docs/ref/contrib/admin/index.txt
+@@ -34,9 +34,10 @@
+ 
+ #. Configure a :class:`~django.template.backends.django.DjangoTemplates`
+    backend in your :setting:`TEMPLATES` setting with
+-   ``django.contrib.auth.context_processors.auth`` and
+-   ``django.contrib.messages.context_processors.messages`` in
+-   the ``'context_processors'`` option of :setting:`OPTIONS
++   ``django.contrib.auth.context_processors.auth``,
++   ``django.contrib.messages.context_processors.messages``, and
++   ``django.template.context_processors.request`` in the
++   ``'context_processors'`` option of :setting:`OPTIONS
+    <TEMPLATES-OPTIONS>`.
+ 
+ #. If you've customized the :setting:`MIDDLEWARE` setting,
+diff --git a/docs/releases/3.2.txt b/docs/releases/3.2.txt
+--- a/docs/releases/3.2.txt
++++ b/docs/releases/3.2.txt
+@@ -37,7 +37,11 @@
+ :mod:`django.contrib.admin`
+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 
+-* ...
++* A system check has been added to warn when
++  ``django.template.context_processors.request`` is missing from the
++  ``'context_processors'`` option of the ``OPTIONS`` setting of
++  :setting:`TEMPLATES`. This processor is required by the admin navigation
++  sidebar.
+ 
+ :mod:`django.contrib.admindocs`
+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

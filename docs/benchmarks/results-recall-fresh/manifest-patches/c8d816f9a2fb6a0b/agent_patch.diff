@@ -1,0 +1,26 @@
+diff --git a/sympy/printing/str.py b/sympy/printing/str.py
+--- a/sympy/printing/str.py
++++ b/sympy/printing/str.py
+@@ -801,6 +801,22 @@
+             return "frozenset()"
+         return "frozenset(%s)" % self._print_set(s)
+ 
++    def _print_FiniteSet(self, s):
++        items = sorted(s.args, key=default_sort_key)
++        args = ', '.join(self._print(item) for item in items)
++        if not args:
++            return "EmptySet"
++        return '{%s}' % args
++
++    def _print_Partition(self, partition):
++        from sympy.combinatorics.partitions import Partition
++        # Ensure this is the Partition class, not a subclass
++        if type(partition) is Partition:
++            args = ', '.join(self._print(item) for item in partition.args)
++            return 'Partition(%s)' % args
++        # Fall through to parent class printing
++        return self._print_FiniteSet(partition)
++
+     def _print_Sum(self, expr):
+         def _xab_tostr(xab):
+             if len(xab) == 1:

@@ -1,0 +1,41 @@
+diff --git a/sympy/functions/elementary/hyperbolic.py b/sympy/functions/elementary/hyperbolic.py
+--- a/sympy/functions/elementary/hyperbolic.py
++++ b/sympy/functions/elementary/hyperbolic.py
+@@ -246,6 +246,8 @@
+         # if `im` is of the form n*pi
+         # else, check if it is a number
+         re, im = arg.as_real_imag()
++        if im.is_real is not True:
++            return None
+         return (im%pi).is_zero
+ 
+     def _eval_is_extended_real(self):
+@@ -435,6 +437,8 @@
+         # the imaginary part can be an expression like n*pi
+         # if not, check if the imaginary part is a number
+         re, im = arg.as_real_imag()
++        if im.is_real is not True:
++            return None
+         return (im%pi).is_zero
+ 
+     def _eval_is_positive(self):
+@@ -446,6 +450,9 @@
+         z = self.args[0]
+ 
+         x, y = z.as_real_imag()
++        if y.is_real is not True:
++            return None
++
+         ymod = y % (2*pi)
+ 
+         yzero = ymod.is_zero
+@@ -473,6 +480,9 @@
+         z = self.args[0]
+ 
+         x, y = z.as_real_imag()
++        if y.is_real is not True:
++            return None
++
+         ymod = y % (2*pi)
+ 
+         yzero = ymod.is_zero

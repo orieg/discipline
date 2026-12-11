@@ -1,0 +1,26 @@
+diff --git a/sympy/physics/quantum/qubit.py b/sympy/physics/quantum/qubit.py
+--- a/sympy/physics/quantum/qubit.py
++++ b/sympy/physics/quantum/qubit.py
+@@ -281,6 +281,13 @@
+ class IntQubitState(QubitState):
+     """A base class for qubits that work with binary representations."""
+ 
++    @classmethod
++    def __new__(cls, *args, **kwargs):
++        # Handle nqubits keyword argument
++        if 'nqubits' in kwargs:
++            args = args + (kwargs['nqubits'],)
++        return super().__new__(cls, *args)
++
+     @classmethod
+     def _eval_args(cls, args):
+         # The case of a QubitState instance
+@@ -295,7 +302,7 @@
+             return QubitState._eval_args(qubit_values)
+         # For two numbers, the second number is the number of bits
+         # on which it is expressed, so IntQubit(0,5) == |00000>.
+-        elif len(args) == 2 and args[1] > 1:
++        elif len(args) == 2 and args[1] >= 1:
+             need = bitcount(abs(args[0]))
+             if args[1] < need:
+                 raise ValueError(

@@ -1,0 +1,23 @@
+diff --git a/lib/matplotlib/image.py b/lib/matplotlib/image.py
+--- a/lib/matplotlib/image.py
++++ b/lib/matplotlib/image.py
+@@ -275,8 +275,8 @@
+ 
+     def __str__(self):
+         try:
+-            size = self.get_size()
+-            return f"{type(self).__name__}(size={size!r})"
++            shape = self.get_shape()
++            return f"{type(self).__name__}(shape={shape!r})"
+         except RuntimeError:
+             return type(self).__name__
+ 
+@@ -291,6 +291,8 @@
+ 
+         return self._A.shape[:2]
+ 
++    get_shape = get_size
++
+     def set_alpha(self, alpha):
+         """
+         Set the alpha value used for blending - not supported on all backends.

@@ -1,0 +1,24 @@
+diff --git a/django/db/models/fields/related.py b/django/db/models/fields/related.py
+--- a/django/db/models/fields/related.py
++++ b/django/db/models/fields/related.py
+@@ -1485,6 +1485,20 @@
+                 kwargs['through'] = self.remote_field.through
+             elif not self.remote_field.through._meta.auto_created:
+                 kwargs['through'] = self.remote_field.through._meta.label
++        # Handle related_name.
++        if self.remote_field.related_name is not None:
++            # Check if related_name is the auto-generated value for self-referential
++            # symmetrical M2M.
++            is_self_referential = (
++                self.remote_field.symmetrical and
++                (self.remote_field.model == RECURSIVE_RELATIONSHIP_CONSTANT or
++                 (isinstance(self.remote_field.model, str) and
++                  self.remote_field.model == self.model._meta.object_name) or
++                 self.remote_field.model == self.model)
++            )
++            if not (is_self_referential and
++                    self.remote_field.related_name == '%s_rel_+' % self.name):
++                kwargs['related_name'] = self.remote_field.related_name
+         # If swappable is True, then see if we're actually pointing to the target
+         # of a swap.
+         swappable_setting = self.swappable_setting

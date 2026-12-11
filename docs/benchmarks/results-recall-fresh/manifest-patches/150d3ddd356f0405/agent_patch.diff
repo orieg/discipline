@@ -1,0 +1,85 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -63,12 +63,24 @@
+     return path.joinpath(".lock")
+ 
+ 
+-def on_rm_rf_error(func, path: str, exc, *, start_path: Path) -> bool:
++def on_rm_rf_error(func, path: str, exc: BaseException, *, start_path: Path) -> bool:
+     """Handle known read-only errors during rmtree.
+ 
+     The returned value is used only by our own tests.
+     """
+-    exctype, excvalue = exc[:2]
++    # In Python 3.12+, the onerror parameter was replaced by onexc, and the
++    # callback receives the exception directly instead of an exc_info tuple.
++    # The old onerror callback signature was: onerror(func, path, exc_info)
++    # where exc_info is a tuple (exctype, excvalue, tb).
++    # The new onexc callback signature is: onexc(func, path, exc)
++    # where exc is the exception object.
++    #
++    # We need to handle both cases.
++    if isinstance(exc, tuple) and len(exc) == 3:
++        exctype, excvalue, _ = exc
++    else:
++        exctype = type(exc)
++        excvalue = exc
+ 
+     # Another process removed the file in the middle of the "rm_rf" (xdist for example).
+     # More context: https://github.com/pytest-dev/pytest/issues/5974#issuecomment-543799018
+@@ -114,6 +126,19 @@
+     return True
+ 
+ 
++def rm_rf(path: Path) -> None:
++    """Remove the path contents recursively, even if some elements
++    are read-only."""
++    path = ensure_extended_length_path(path)
++    # In Python 3.12+, use onexc instead of deprecated onerror.
++    if sys.version_info >= (3, 12):
++        onexc = partial(on_rm_rf_error, start_path=path)
++        shutil.rmtree(str(path), onexc=onexc)
++    else:
++        onerror = partial(on_rm_rf_error, start_path=path)
++        shutil.rmtree(str(path), onerror=onerror)
++
++
+ def ensure_extended_length_path(path: Path) -> Path:
+     """Get the extended-length version of a path (Windows).
+ 
+@@ -144,14 +169,6 @@
+     return long_path_prefix + path
+ 
+ 
+-def rm_rf(path: Path) -> None:
+-    """Remove the path contents recursively, even if some elements
+-    are read-only."""
+-    path = ensure_extended_length_path(path)
+-    onerror = partial(on_rm_rf_error, start_path=path)
+-    shutil.rmtree(str(path), onerror=onerror)
+-
+-
+ def find_prefixed(root: Path, prefix: str) -> Iterator[Path]:
+     """Find all elements in root that begin with the prefix, case insensitive."""
+     l_prefix = prefix.lower()
+diff --git a/src/_pytest/unittest.py b/src/_pytest/unittest.py
+--- a/src/_pytest/unittest.py
++++ b/src/_pytest/unittest.py
+@@ -298,6 +298,16 @@
+     def stopTest(self, testcase: "unittest.TestCase") -> None:
+         pass
+ 
++    def addDuration(self, start: float, end: float) -> None:
++        """Record duration for Python 3.12+ compatibility.
++
++        Python 3.12 introduced the addDuration API for test results.
++        See: https://github.com/python/cpython/pull/102655
++
++        This is a no-op since pytest tracks duration itself.
++        """
++        pass
++
+     def runtest(self) -> None:
+         from _pytest.debugging import maybe_wrap_pytest_function_for_tracing
+ 

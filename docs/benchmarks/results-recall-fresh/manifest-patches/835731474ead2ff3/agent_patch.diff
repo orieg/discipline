@@ -1,0 +1,79 @@
+diff --git a/django/contrib/admin/sites.py b/django/contrib/admin/sites.py
+--- a/django/contrib/admin/sites.py
++++ b/django/contrib/admin/sites.py
+@@ -588,6 +588,11 @@
+             context,
+         )
+ 
++    def get_log_entries(self, request):
++        from django.contrib.admin.models import LogEntry
++
++        return LogEntry.objects.all()
++
+ 
+ class DefaultAdminSite(LazyObject):
+     def _setup(self):
+diff --git a/django/contrib/admin/templatetags/log.py b/django/contrib/admin/templatetags/log.py
+--- a/django/contrib/admin/templatetags/log.py
++++ b/django/contrib/admin/templatetags/log.py
+@@ -1,5 +1,6 @@
+ from django import template
+ from django.contrib.admin.models import LogEntry
++from django.contrib.admin.sites import all_sites
+ 
+ register = template.Library()
+ 
+@@ -12,18 +13,50 @@
+         return "<GetAdminLog Node>"
+ 
+     def render(self, context):
+-        if self.user is None:
+-            entries = LogEntry.objects.all()
++        if "request" not in context:
++            # If there's no request, fall back to the old behavior.
++            if self.user is None:
++                entries = LogEntry.objects.all()
++            else:
++                user_id = self.user
++                if not user_id.isdigit():
++                    user_id = context[self.user].pk
++                entries = LogEntry.objects.filter(user__pk=user_id)
++            context[self.varname] = entries.select_related("content_type", "user")[
++                : int(self.limit)
++            ]
++            return ""
++        request = context["request"]
++        admin_site = self._get_admin_site(request)
++        if admin_site is not None:
++            entries = admin_site.get_log_entries(request)
+         else:
++            if self.user is None:
++                entries = LogEntry.objects.all()
++            else:
++                user_id = self.user
++                if not user_id.isdigit():
++                    user_id = context[self.user].pk
++                entries = LogEntry.objects.filter(user__pk=user_id)
++        if self.user is not None and admin_site is not None:
+             user_id = self.user
+             if not user_id.isdigit():
+                 user_id = context[self.user].pk
+-            entries = LogEntry.objects.filter(user__pk=user_id)
++            entries = entries.filter(user__pk=user_id)
+         context[self.varname] = entries.select_related("content_type", "user")[
+             : int(self.limit)
+         ]
+         return ""
+ 
++    def _get_admin_site(self, request):
++        admin_site_name = getattr(request, "current_app", None)
++        if admin_site_name is None:
++            return None
++        for admin_site in all_sites:
++            if admin_site.name == admin_site_name:
++                return admin_site
++        return None
++
+ 
+ @register.tag
+ def get_admin_log(parser, token):

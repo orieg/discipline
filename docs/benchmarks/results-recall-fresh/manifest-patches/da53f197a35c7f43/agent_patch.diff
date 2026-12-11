@@ -1,0 +1,92 @@
+diff --git a/django/contrib/humanize/templatetags/humanize.py b/django/contrib/humanize/templatetags/humanize.py
+--- a/django/contrib/humanize/templatetags/humanize.py
++++ b/django/contrib/humanize/templatetags/humanize.py
+@@ -82,48 +82,48 @@
+ # A tuple of standard large number to their converters
+ intword_converters = (
+     (6, lambda number: (
+-        ngettext('%(value).1f million', '%(value).1f million', number),
+-        ngettext('%(value)s million', '%(value)s million', number),
++        ngettext('%(value).1f million', '%(value).1f million', abs(number)),
++        ngettext('%(value)s million', '%(value)s million', abs(number)),
+     )),
+     (9, lambda number: (
+-        ngettext('%(value).1f billion', '%(value).1f billion', number),
+-        ngettext('%(value)s billion', '%(value)s billion', number),
++        ngettext('%(value).1f billion', '%(value).1f billion', abs(number)),
++        ngettext('%(value)s billion', '%(value)s billion', abs(number)),
+     )),
+     (12, lambda number: (
+-        ngettext('%(value).1f trillion', '%(value).1f trillion', number),
+-        ngettext('%(value)s trillion', '%(value)s trillion', number),
++        ngettext('%(value).1f trillion', '%(value).1f trillion', abs(number)),
++        ngettext('%(value)s trillion', '%(value)s trillion', abs(number)),
+     )),
+     (15, lambda number: (
+-        ngettext('%(value).1f quadrillion', '%(value).1f quadrillion', number),
+-        ngettext('%(value)s quadrillion', '%(value)s quadrillion', number),
++        ngettext('%(value).1f quadrillion', '%(value).1f quadrillion', abs(number)),
++        ngettext('%(value)s quadrillion', '%(value)s quadrillion', abs(number)),
+     )),
+     (18, lambda number: (
+-        ngettext('%(value).1f quintillion', '%(value).1f quintillion', number),
+-        ngettext('%(value)s quintillion', '%(value)s quintillion', number),
++        ngettext('%(value).1f quintillion', '%(value).1f quintillion', abs(number)),
++        ngettext('%(value)s quintillion', '%(value)s quintillion', abs(number)),
+     )),
+     (21, lambda number: (
+-        ngettext('%(value).1f sextillion', '%(value).1f sextillion', number),
+-        ngettext('%(value)s sextillion', '%(value)s sextillion', number),
++        ngettext('%(value).1f sextillion', '%(value).1f sextillion', abs(number)),
++        ngettext('%(value)s sextillion', '%(value)s sextillion', abs(number)),
+     )),
+     (24, lambda number: (
+-        ngettext('%(value).1f septillion', '%(value).1f septillion', number),
+-        ngettext('%(value)s septillion', '%(value)s septillion', number),
++        ngettext('%(value).1f septillion', '%(value).1f septillion', abs(number)),
++        ngettext('%(value)s septillion', '%(value)s septillion', abs(number)),
+     )),
+     (27, lambda number: (
+-        ngettext('%(value).1f octillion', '%(value).1f octillion', number),
+-        ngettext('%(value)s octillion', '%(value)s octillion', number),
++        ngettext('%(value).1f octillion', '%(value).1f octillion', abs(number)),
++        ngettext('%(value)s octillion', '%(value)s octillion', abs(number)),
+     )),
+     (30, lambda number: (
+-        ngettext('%(value).1f nonillion', '%(value).1f nonillion', number),
+-        ngettext('%(value)s nonillion', '%(value)s nonillion', number),
++        ngettext('%(value).1f nonillion', '%(value).1f nonillion', abs(number)),
++        ngettext('%(value)s nonillion', '%(value)s nonillion', abs(number)),
+     )),
+     (33, lambda number: (
+-        ngettext('%(value).1f decillion', '%(value).1f decillion', number),
+-        ngettext('%(value)s decillion', '%(value)s decillion', number),
++        ngettext('%(value).1f decillion', '%(value).1f decillion', abs(number)),
++        ngettext('%(value)s decillion', '%(value)s decillion', abs(number)),
+     )),
+     (100, lambda number: (
+-        ngettext('%(value).1f googol', '%(value).1f googol', number),
+-        ngettext('%(value)s googol', '%(value)s googol', number),
++        ngettext('%(value).1f googol', '%(value).1f googol', abs(number)),
++        ngettext('%(value)s googol', '%(value)s googol', abs(number)),
+     )),
+ )
+ 
+@@ -140,7 +140,7 @@
+     except (TypeError, ValueError):
+         return value
+ 
+-    if value < 1000000:
++    if abs(value) < 1000000:
+         return value
+ 
+     def _check_for_i18n(value, float_formatted, string_formatted):
+@@ -156,7 +156,7 @@
+ 
+     for exponent, converters in intword_converters:
+         large_number = 10 ** exponent
+-        if value < large_number * 1000:
++        if abs(value) < large_number * 1000:
+             new_value = value / large_number
+             rounded_value = round_away_from_one(new_value)
+             return _check_for_i18n(new_value, *converters(rounded_value))

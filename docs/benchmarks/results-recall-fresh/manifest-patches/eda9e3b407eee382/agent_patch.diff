@@ -1,0 +1,140 @@
+diff --git a/xarray/core/formatting.py b/xarray/core/formatting.py
+--- a/xarray/core/formatting.py
++++ b/xarray/core/formatting.py
+@@ -441,6 +441,136 @@
+     return ", ".join(elements)
+ 
+ 
++def dim_summary_limited(obj, col_width: int, max_rows: int):
++    """Summarize dimensions with a limit on the number of rows.
++
++    Parameters
++    ----------
++    obj : object with .sizes attribute
++        Object whose dimensions should be summarized.
++    col_width : int
++        The width at which continuation lines should be indented.
++    max_rows : int
++        Maximum number of rows to display (excluding ellipsis line).
++
++    Returns
++    -------
++    str
++        A formatted string summarizing the dimensions.
++    """
++    elements = [f"{k}: {v}" for k, v in obj.sizes.items()]
++    return _element_formatter(elements, col_width=col_width, max_rows=max_rows)
++
++
++def _element_formatter(elements, col_width: int, max_rows: int):
++    """Format a list of elements with line wrapping and limiting.
++
++    Parameters
++    ----------
++    elements : list of str
++        List of element strings to format.
++    col_width : int
++        The width at which continuation lines should be indented.
++    max_rows : int
++        Maximum number of element lines to display (not counting ellipsis line).
++
++    Returns
++    -------
++    str
++        A formatted string with elements wrapped and limited.
++    """
++    if not elements:
++        return ""
++
++    # Determine how many elements to show
++    n_elements = len(elements)
++    if n_elements <= max_rows:
++        # All elements fit, no ellipsis needed
++        show_elements = elements
++        has_ellipsis = False
++    else:
++        # Need ellipsis
++        has_ellipsis = True
++        # Show roughly half from front and half from back
++        # max_rows is the limit for element lines (not counting ellipsis)
++        # We want roughly equal distribution on each side
++        front_count = max_rows // 2 + max_rows % 2
++        back_count = max_rows // 2
++        show_elements = elements[:front_count] + elements[-back_count:]
++
++    # Calculate elements per line based on typical element length
++    # This is used to determine wrapping within each "section" (front/back)
++    if elements:
++        avg_elem_len = sum(len(e) for e in elements) / len(elements)
++        # Each element takes roughly "avg_elem_len + 2" characters (", " separator)
++        # But we want a reasonable number of elements per line
++        # Use a heuristic: target about 40 chars per line
++        target_line_width = 40
++        elems_per_line = max(1, int(target_line_width / (avg_elem_len + 2)))
++    else:
++        elems_per_line = 4
++
++    # Format the front and back sections separately
++    result_parts = []
++
++    if has_ellipsis:
++        front_elements = show_elements[:front_count]
++        back_elements = show_elements[-back_count:]
++    else:
++        front_elements = show_elements
++        back_elements = []
++
++    # Format front elements (first line has no indentation, subsequent lines have col_width)
++    if front_elements:
++        result_parts.append(_format_element_section(front_elements, elems_per_line, first_line_indent=0, cont_line_indent=0))
++
++    # Add ellipsis and back elements if needed
++    if has_ellipsis and back_elements:
++        # Ellipsis line
++        result_parts.append(" " * col_width + "...")
++        # Back elements with proper indentation
++        result_parts.append(_format_element_section(back_elements, elems_per_line, first_line_indent=col_width, cont_line_indent=col_width))
++
++    return "\n".join(result_parts)
++
++
++def _format_element_section(elements, elems_per_line, first_line_indent=0, cont_line_indent=0):
++    """Format a section of elements into lines.
++
++    Parameters
++    ----------
++    elements : list of str
++        Elements to format.
++    elems_per_line : int
++        Number of elements to show per line.
++    first_line_indent : int
++        Leading spaces for the first line.
++    cont_line_indent : int
++        Leading spaces for continuation lines.
++
++    Returns
++    -------
++    str
++        Formatted string.
++    """
++    if not elements:
++        return ""
++
++    lines = []
++    # Split elements into chunks of elems_per_line
++    for i, chunk_start in enumerate(range(0, len(elements), elems_per_line)):
++        chunk = elements[chunk_start : chunk_start + elems_per_line]
++        line_content = ", ".join(chunk) + ","
++        # Use first_line_indent for first line, cont_line_indent for rest
++        if i == 0:
++            line = " " * first_line_indent + line_content
++        else:
++            line = " " * cont_line_indent + line_content
++        lines.append(line)
++
++    return "\n".join(lines)
++
++
+ def unindexed_dims_repr(dims, coords):
+     unindexed_dims = [d for d in dims if d not in coords]
+     if unindexed_dims:

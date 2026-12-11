@@ -1,0 +1,119 @@
+diff --git a/django/core/management/commands/dbshell.py b/django/core/management/commands/dbshell.py
+--- a/django/core/management/commands/dbshell.py
++++ b/django/core/management/commands/dbshell.py
+@@ -15,11 +15,18 @@
+             '--database', default=DEFAULT_DB_ALIAS,
+             help='Nominates a database onto which to open a shell. Defaults to the "default" database.',
+         )
++        parser.add_argument(
++            '-c', '--command',
++            help='Execute the command in the database shell and exit.',
++        )
+ 
+     def handle(self, **options):
+         connection = connections[options['database']]
++        parameters = []
++        if options['command']:
++            parameters = ['--execute=' + options['command']]
+         try:
+-            connection.client.runshell()
++            connection.client.runshell(parameters)
+         except OSError:
+             # Note that we're assuming OSError means that the client program
+             # isn't installed. There's a possibility OSError would be raised
+diff --git a/django/db/backends/base/client.py b/django/db/backends/base/client.py
+--- a/django/db/backends/base/client.py
++++ b/django/db/backends/base/client.py
+@@ -8,5 +8,5 @@
+         # connection is an instance of BaseDatabaseWrapper.
+         self.connection = connection
+ 
+-    def runshell(self):
++    def runshell(self, parameters=None):
+         raise NotImplementedError('subclasses of BaseDatabaseClient must provide a runshell() method')
+diff --git a/django/db/backends/mysql/client.py b/django/db/backends/mysql/client.py
+--- a/django/db/backends/mysql/client.py
++++ b/django/db/backends/mysql/client.py
+@@ -7,7 +7,7 @@
+     executable_name = 'mysql'
+ 
+     @classmethod
+-    def settings_to_cmd_args(cls, settings_dict):
++    def settings_to_cmd_args(cls, settings_dict, parameters=None):
+         args = [cls.executable_name]
+         db = settings_dict['OPTIONS'].get('db', settings_dict['NAME'])
+         user = settings_dict['OPTIONS'].get('user', settings_dict['USER'])
+@@ -41,8 +41,10 @@
+             args += ["--ssl-key=%s" % client_key]
+         if db:
+             args += [db]
++        if parameters:
++            args += parameters
+         return args
+ 
+-    def runshell(self):
+-        args = DatabaseClient.settings_to_cmd_args(self.connection.settings_dict)
++    def runshell(self, parameters=None):
++        args = DatabaseClient.settings_to_cmd_args(self.connection.settings_dict, parameters)
+         subprocess.run(args, check=True)
+diff --git a/django/db/backends/oracle/client.py b/django/db/backends/oracle/client.py
+--- a/django/db/backends/oracle/client.py
++++ b/django/db/backends/oracle/client.py
+@@ -8,9 +8,11 @@
+     executable_name = 'sqlplus'
+     wrapper_name = 'rlwrap'
+ 
+-    def runshell(self):
++    def runshell(self, parameters=None):
+         conn_string = self.connection._connect_string()
+         args = [self.executable_name, "-L", conn_string]
++        if parameters:
++            args += parameters
+         wrapper_path = shutil.which(self.wrapper_name)
+         if wrapper_path:
+             args = [wrapper_path, *args]
+diff --git a/django/db/backends/postgresql/client.py b/django/db/backends/postgresql/client.py
+--- a/django/db/backends/postgresql/client.py
++++ b/django/db/backends/postgresql/client.py
+@@ -9,7 +9,7 @@
+     executable_name = 'psql'
+ 
+     @classmethod
+-    def runshell_db(cls, conn_params):
++    def runshell_db(cls, conn_params, parameters=None):
+         args = [cls.executable_name]
+ 
+         host = conn_params.get('host', '')
+@@ -29,6 +29,8 @@
+         if port:
+             args += ['-p', str(port)]
+         args += [dbname]
++        if parameters:
++            args += parameters
+ 
+         sigint_handler = signal.getsignal(signal.SIGINT)
+         subprocess_env = os.environ.copy()
+@@ -50,5 +52,5 @@
+             # Restore the original SIGINT handler.
+             signal.signal(signal.SIGINT, sigint_handler)
+ 
+-    def runshell(self):
+-        DatabaseClient.runshell_db(self.connection.get_connection_params())
++    def runshell(self, parameters=None):
++        DatabaseClient.runshell_db(self.connection.get_connection_params(), parameters)
+diff --git a/django/db/backends/sqlite3/client.py b/django/db/backends/sqlite3/client.py
+--- a/django/db/backends/sqlite3/client.py
++++ b/django/db/backends/sqlite3/client.py
+@@ -6,9 +6,11 @@
+ class DatabaseClient(BaseDatabaseClient):
+     executable_name = 'sqlite3'
+ 
+-    def runshell(self):
++    def runshell(self, parameters=None):
+         # TODO: Remove str() when dropping support for PY37.
+         # args parameter accepts path-like objects on Windows since Python 3.8.
+         args = [self.executable_name,
+                 str(self.connection.settings_dict['NAME'])]
++        if parameters:
++            args += parameters
+         subprocess.run(args, check=True)

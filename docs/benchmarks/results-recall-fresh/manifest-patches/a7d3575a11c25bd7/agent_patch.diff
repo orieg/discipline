@@ -1,0 +1,27 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -79,6 +79,15 @@
+                 "paths of generated migration files to stdout."
+             ),
+         )
++        parser.add_argument(
++            "--update",
++            action="store_true",
++            help=(
++                "Update the most recent migration for the specified app(s) instead "
++                "of creating a new one. Useful for refining the most recent migration "
++                "before applying it."
++            ),
++        )
+ 
+     @property
+     def log_output(self):
+@@ -101,6 +110,7 @@
+         self.include_header = options["include_header"]
+         check_changes = options["check_changes"]
+         self.scriptable = options["scriptable"]
++        self.update = options["update"]
+         # If logs and prompts are diverted to stderr, remove the ERROR style.
+         if self.scriptable:
+             self.stderr.style_func = None

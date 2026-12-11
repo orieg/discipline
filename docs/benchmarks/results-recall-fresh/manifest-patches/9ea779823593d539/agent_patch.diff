@@ -1,0 +1,18 @@
+diff --git a/sympy/core/mul.py b/sympy/core/mul.py
+--- a/sympy/core/mul.py
++++ b/sympy/core/mul.py
+@@ -623,6 +623,14 @@
+             coeff = c_part[0]
+             c_part = [Add(*[coeff*f for f in c_part[1].args])]
+ 
++        # If any of the result elements are MatrixExpr, the result should be a MatMul
++        # instead of a regular Mul to ensure correct behavior (e.g., for subs)
++        from sympy.matrices.expressions.matexpr import MatrixExpr
++        from sympy.matrices.expressions.matmul import MatMul
++        result = c_part + nc_part
++        if any(isinstance(i, MatrixExpr) for i in result):
++            return [MatMul(*result)], [], None
++
+         return c_part, nc_part, order_symbols
+ 
+     def _eval_power(b, e):

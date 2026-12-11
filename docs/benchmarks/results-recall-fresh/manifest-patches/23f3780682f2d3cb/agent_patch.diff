@@ -1,0 +1,24 @@
+diff --git a/src/_pytest/unittest.py b/src/_pytest/unittest.py
+--- a/src/_pytest/unittest.py
++++ b/src/_pytest/unittest.py
+@@ -194,6 +194,20 @@
+         if hasattr(self, "_request"):
+             self._request._fillfixtures()
+ 
++    def _getobj(self) -> object:
++        """Get the underlying test object (bound method).
++
++        For unittest TestCase methods, we need to create a test case instance
++        to get the bound method. This is done with the test method name to
++        satisfy custom __init__ signatures that require it.
++        """
++        assert self.parent is not None
++        # For unittest test cases, we need the test method name to instantiate
++        # the test case (some TestCase subclasses require it in __init__).
++        # Use a fresh instance each time to ensure clean state.
++        testcase = self.parent.obj(self.name)  # type: ignore[attr-defined]
++        return getattr(testcase, self.name)
++
+     def teardown(self) -> None:
+         if self._explicit_tearDown is not None:
+             self._explicit_tearDown()

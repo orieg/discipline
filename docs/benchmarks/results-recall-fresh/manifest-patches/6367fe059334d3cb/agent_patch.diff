@@ -1,0 +1,64 @@
+diff --git a/pylint/checkers/base_checker.py b/pylint/checkers/base_checker.py
+--- a/pylint/checkers/base_checker.py
++++ b/pylint/checkers/base_checker.py
+@@ -47,6 +47,14 @@
+ 
+         _ArgumentsProvider.__init__(self, linter)
+ 
++        # TODO: 3.0: Remove deprecated __implements__ attribute # pylint: disable=fixme
++        if hasattr(self, "__implements__"):
++            warnings.warn(
++                "The '__implements__' attribute is deprecated. "
++                "Use inheritance instead.",
++                DeprecationWarning,
++            )
++
+     def __gt__(self, other: Any) -> bool:
+         """Sorting of checkers."""
+         if not isinstance(other, BaseChecker):
+diff --git a/pylint/interfaces.py b/pylint/interfaces.py
+--- a/pylint/interfaces.py
++++ b/pylint/interfaces.py
+@@ -6,6 +6,7 @@
+ 
+ from __future__ import annotations
+ 
++import abc
+ import warnings
+ from collections import namedtuple
+ from tokenize import TokenInfo
+@@ -48,9 +49,16 @@
+ CONFIDENCE_LEVEL_NAMES = [i.name for i in CONFIDENCE_LEVELS]
+ 
+ 
+-class Interface:
++class Interface(abc.ABC):
+     """Base class for interfaces."""
+ 
++    def __init__(self) -> None:
++        warnings.warn(
++            "Interfaces are deprecated and will be removed in pylint 3.0. "
++            "Use inheritance instead.",
++            DeprecationWarning,
++        )
++
+     @classmethod
+     def is_implemented_by(cls, instance):
+         with warnings.catch_warnings():
+diff --git a/pylint/reporters/base_reporter.py b/pylint/reporters/base_reporter.py
+--- a/pylint/reporters/base_reporter.py
++++ b/pylint/reporters/base_reporter.py
+@@ -30,6 +30,13 @@
+     """Name of the reporter."""
+ 
+     def __init__(self, output: TextIO | None = None) -> None:
++        # TODO: 3.0: Remove deprecated __implements__ attribute # pylint: disable=fixme
++        if hasattr(self, "__implements__"):
++            warn(
++                "The '__implements__' attribute is deprecated. "
++                "Use inheritance instead.",
++                UserWarning,
++            )
+         self.linter: PyLinter
+         self.section = 0
+         self.out: TextIO = output or sys.stdout

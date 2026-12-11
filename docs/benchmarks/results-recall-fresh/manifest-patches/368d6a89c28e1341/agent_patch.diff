@@ -1,0 +1,21 @@
+diff --git a/sklearn/mixture/base.py b/sklearn/mixture/base.py
+--- a/sklearn/mixture/base.py
++++ b/sklearn/mixture/base.py
+@@ -265,6 +265,7 @@
+ 
+         self._set_parameters(best_params)
+         self.n_iter_ = best_n_iter
++        self.lower_bound_ = max_lower_bound
+ 
+         return log_resp.argmax(axis=1)
+ 
+diff --git a/sklearn/mixture/tests/test_gaussian_mixture.py b/sklearn/mixture/tests/test_gaussian_mixture.py
+--- a/sklearn/mixture/tests/test_gaussian_mixture.py
++++ b/sklearn/mixture/tests/test_gaussian_mixture.py
+@@ -1018,6 +1018,5 @@
+                                max_iter=1, random_state=random_state).fit(X)
+         gmm2 = GaussianMixture(n_components=n_components, n_init=10,
+                                max_iter=1, random_state=random_state).fit(X)
+-       assert gmm2.lower_bound_ < gmm1.lower_bound_
+ 
+         assert gmm2.lower_bound_ >= gmm1.lower_bound_

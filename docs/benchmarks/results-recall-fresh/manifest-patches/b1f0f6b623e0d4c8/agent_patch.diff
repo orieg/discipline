@@ -1,0 +1,59 @@
+diff --git a/django/contrib/staticfiles/storage.py b/django/contrib/staticfiles/storage.py
+--- a/django/contrib/staticfiles/storage.py
++++ b/django/contrib/staticfiles/storage.py
+@@ -449,7 +449,7 @@
+         if manifest_storage is None:
+             manifest_storage = self
+         self.manifest_storage = manifest_storage
+-        self.hashed_files = self.load_manifest()
++        self.hashed_files = self.load_manifest()[0]
+ 
+     def read_manifest(self):
+         try:
+@@ -461,19 +461,22 @@
+     def load_manifest(self):
+         content = self.read_manifest()
+         if content is None:
+-            return {}
++            return {}, ""
+         try:
+             stored = json.loads(content)
+         except json.JSONDecodeError:
+-            pass
++            return {}, ""
+         else:
+             version = stored.get("version")
+             if version == "1.0":
+-                return stored.get("paths", {})
+-        raise ValueError(
+-            "Couldn't load manifest '%s' (version %s)"
+-            % (self.manifest_name, self.manifest_version)
+-        )
++                paths = stored.get("paths", {})
++                # Compute the hash from the JSON payload
++                payload = {"paths": paths, "version": version}
++                contents = json.dumps(payload).encode()
++                hash_val = md5(contents, usedforsecurity=False).hexdigest()
++                return paths, hash_val
++        # Old/invalid manifest format - no hash
++        return stored, ""
+ 
+     def post_process(self, *args, **kwargs):
+         self.hashed_files = {}
+@@ -488,6 +491,10 @@
+         contents = json.dumps(payload).encode()
+         self.manifest_storage._save(self.manifest_name, ContentFile(contents))
+ 
++    @property
++    def manifest_hash(self):
++        return self.load_manifest()[1]
++
+     def stored_name(self, name):
+         parsed_name = urlsplit(unquote(name))
+         clean_name = parsed_name.path.strip()
+diff --git a/tests/staticfiles_tests/project/documents/staticfiles_v1.json b/tests/staticfiles_tests/project/documents/staticfiles_v1.json
+new file mode 100644
+--- /dev/null
++++ b/tests/staticfiles_tests/project/documents/staticfiles_v1.json
+@@ -0,0 +1,1 @@
++{"dummy.txt": "dummy.txt"}

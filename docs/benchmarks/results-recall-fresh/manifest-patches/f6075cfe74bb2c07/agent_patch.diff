@@ -1,0 +1,53 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -933,6 +933,13 @@
+         return self.as_sql(compiler, connection, **extra_context)
+ 
+ 
++class OrderByList(ExpressionList):
++    """
++    A list of ordering expressions like OrderBy().
++    """
++    pass
++
++
+ class ExpressionWrapper(SQLiteNumericMixin, Expression):
+     """
+     An expression that can wrap another expression so that it can provide
+@@ -1313,12 +1320,22 @@
+ 
+         if self.order_by is not None:
+             if isinstance(self.order_by, (list, tuple)):
+-                self.order_by = ExpressionList(*self.order_by)
+-            elif not isinstance(self.order_by, BaseExpression):
++                self.order_by = OrderByList(*self.order_by)
++            elif isinstance(self.order_by, (BaseExpression, str)):
++                self.order_by = OrderByList(self.order_by)
++            else:
+                 raise ValueError(
+-                    'order_by must be either an Expression or a sequence of '
+-                    'expressions.'
++                    'Window.order_by must be either a string reference to a '
++                    'field, an expression, or a list or tuple of them.'
+                 )
++        # Transform minus sign prefixed strings into an OrderBy() expression.
++        if self.order_by is not None:
++            new_order_by = []
++            for expr in self.order_by.source_expressions:
++                if isinstance(expr, str) and expr[0] == '-':
++                    expr = OrderBy(F(expr[1:]), descending=True)
++                new_order_by.append(expr)
++            self.order_by.set_source_expressions(new_order_by)
+         super().__init__(output_field=output_field)
+         self.source_expression = self._parse_expressions(expression)[0]
+ 
+@@ -1379,7 +1396,7 @@
+         return '{} OVER ({}{}{})'.format(
+             str(self.source_expression),
+             'PARTITION BY ' + str(self.partition_by) if self.partition_by else '',
+-            'ORDER BY ' + str(self.order_by) if self.order_by else '',
++            str(self.order_by) if self.order_by else '',
+             str(self.frame or ''),
+         )
+ 

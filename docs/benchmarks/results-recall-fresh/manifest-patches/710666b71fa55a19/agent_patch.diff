@@ -1,0 +1,67 @@
+diff --git a/sphinx/directives/__init__.py b/sphinx/directives/__init__.py
+--- a/sphinx/directives/__init__.py
++++ b/sphinx/directives/__init__.py
+@@ -62,6 +62,7 @@
+     final_argument_whitespace = True
+     option_spec = {
+         'noindex': directives.flag,
++        'noindexentry': directives.flag,
+     }  # type: Dict[str, DirectiveOption]
+ 
+     # types of doc fields that this directive handles, see sphinx.util.docfields
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -317,6 +317,7 @@
+     """
+     option_spec = {
+         'noindex': directives.flag,
++        'noindexentry': directives.flag,
+         'module': directives.unchanged,
+         'annotation': directives.unchanged,
+     }
+@@ -459,9 +460,10 @@
+         domain = cast(PythonDomain, self.env.get_domain('py'))
+         domain.note_object(fullname, self.objtype, node_id, location=signode)
+ 
+-        indextext = self.get_index_text(modname, name_cls)
+-        if indextext:
+-            self.indexnode['entries'].append(('single', indextext, node_id, '', None))
++        if 'noindexentry' not in self.options:
++            indextext = self.get_index_text(modname, name_cls)
++            if indextext:
++                self.indexnode['entries'].append(('single', indextext, node_id, '', None))
+ 
+     def before_content(self) -> None:
+         """Handle object nesting before content
+@@ -576,6 +578,8 @@
+     def add_target_and_index(self, name_cls: Tuple[str, str], sig: str,
+                              signode: desc_signature) -> None:
+         super().add_target_and_index(name_cls, sig, signode)
++        if 'noindexentry' in self.options:
++            return
+         modname = self.options.get('module', self.env.ref_context.get('py:module'))
+         node_id = signode['ids'][0]
+ 
+@@ -929,6 +933,7 @@
+         'platform': lambda x: x,
+         'synopsis': lambda x: x,
+         'noindex': directives.flag,
++        'noindexentry': directives.flag,
+         'deprecated': directives.flag,
+     }
+ 
+@@ -963,9 +968,10 @@
+             # the platform and synopsis aren't printed; in fact, they are only
+             # used in the modindex currently
+             ret.append(target)
+-            indextext = '%s; %s' % (pairindextypes['module'], modname)
+-            inode = addnodes.index(entries=[('pair', indextext, node_id, '', None)])
+-            ret.append(inode)
++            if 'noindexentry' not in self.options:
++                indextext = '%s; %s' % (pairindextypes['module'], modname)
++                inode = addnodes.index(entries=[('pair', indextext, node_id, '', None)])
++                ret.append(inode)
+         return ret
+ 
+     def make_old_id(self, name: str) -> str:

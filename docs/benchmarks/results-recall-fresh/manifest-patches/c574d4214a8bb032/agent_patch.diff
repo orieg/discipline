@@ -1,0 +1,30 @@
+diff --git a/sphinx/domains/c.py b/sphinx/domains/c.py
+--- a/sphinx/domains/c.py
++++ b/sphinx/domains/c.py
+@@ -3813,6 +3813,11 @@
+         try:
+             name = parser.parse_xref_object()
+         except DefinitionError as e:
++            # if the target is a C keyword (like int, void, etc.), it cannot be parsed
++            # as an identifier, so we silently return None (no warning).
++            # See: https://github.com/sphinx-doc/sphinx/issues/9287
++            if "got keyword:" in str(e):
++                return None, None
+             logger.warning('Unparseable C cross-reference: %r\n%s', target, e,
+                            location=node)
+             return None, None
+diff --git a/sphinx/domains/cpp.py b/sphinx/domains/cpp.py
+--- a/sphinx/domains/cpp.py
++++ b/sphinx/domains/cpp.py
+@@ -7602,6 +7602,11 @@
+         try:
+             ast, isShorthand = parser.parse_xref_object()
+         except DefinitionError as e:
++            # if the target is a C++ keyword (like int, void, etc.), it cannot be parsed
++            # as an identifier, so we silently return None (no warning).
++            # See: https://github.com/sphinx-doc/sphinx/issues/9287
++            if "got keyword:" in str(e):
++                return None, None
+             # as arg to stop flake8 from complaining
+             def findWarning(e: Exception) -> Tuple[str, Exception]:
+                 if typ != 'any' and typ != 'func':

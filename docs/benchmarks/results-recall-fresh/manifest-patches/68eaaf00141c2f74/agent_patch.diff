@@ -1,0 +1,316 @@
+diff --git a/test_issue/test.py b/test_issue/test.py
+new file mode 100644
+--- /dev/null
++++ b/test_issue/test.py
+@@ -0,0 +1,21 @@
++from typing import (
++    ClassVar,
++    Type,
++    TypeVar,
++    Generic,
++)
++
++_ValueType = TypeVar('_ValueType')
++
++
++class MyGeneric(Generic[_ValueType]):
++    #: Doc comment example.
++    some_type: ClassVar[Type['MyGenericChild']]
++
++
++class MyGenericChild(MyGeneric[_ValueType]):
++    def __init__(self, inner_value: _ValueType) -> None:
++        pass
++
++
++MyGeneric.some_type = MyGenericChild
+diff --git a/test_issue/test_full.py b/test_issue/test_full.py
+new file mode 100644
+--- /dev/null
++++ b/test_issue/test_full.py
+@@ -0,0 +1,54 @@
++import sys
++sys.path.insert(0, '/testbed')
++sys.path.insert(0, '/testbed/test_issue')
++
++import tempfile
++import os
++import shutil
++
++# Create a temporary directory for test
++tmpdir = tempfile.mkdtemp()
++srcdir = os.path.join(tmpdir, 'src')
++outdir = os.path.join(tmpdir, 'out')
++os.makedirs(srcdir)
++
++# Create conf.py
++with open(os.path.join(srcdir, 'conf.py'), 'w') as f:
++    f.write("""
++extensions = ['sphinx.ext.autodoc']
++master_doc = 'index'
++""")
++
++# Create index.rst
++with open(os.path.join(srcdir, 'index.rst'), 'w') as f:
++    f.write("""
++Test
++====
++
++.. automodule:: test
++   :members:
++""")
++
++# Copy test.py to srcdir
++shutil.copy('/testbed/test_issue/test.py', srcdir + '/test.py')
++
++print(f"srcdir: {srcdir}")
++print(f"outdir: {outdir}")
++
++# Create Sphinx app
++from sphinx.application import Sphinx
++
++app = Sphinx(srcdir, srcdir, outdir, os.path.join(outdir, '.doctrees'), 'html',
++             confoverrides={}, status=None, warning=None, freshenv=True,
++             warningiserror=False, tags=[], verbosity=0, parallel=1)
++
++# Build the docs
++try:
++    app.build()
++except Exception as e:
++    print(f"Build error: {e}")
++    import traceback
++    traceback.print_exc()
++
++# Cleanup
++shutil.rmtree(tmpdir)
+diff --git a/test_issue/test_reproduce.py b/test_issue/test_reproduce.py
+new file mode 100644
+--- /dev/null
++++ b/test_issue/test_reproduce.py
+@@ -0,0 +1,50 @@
++import sys
++sys.path.insert(0, '/testbed')
++sys.path.insert(0, '/testbed/test_issue')
++
++from unittest.mock import Mock
++from sphinx.ext.autodoc.directive import DocumenterBridge, process_documenter_options
++from sphinx.ext.autodoc import ClassDocumenter
++from sphinx.testing.util import SphinxTestApp
++from sphinx.util.docutils import LoggingReporter
++
++# Create a minimal Sphinx app setup
++class DummyConfig:
++    autodoc_inherit_docstrings = True
++    autodoc_docstring_signature = True
++    autodoc_class_signature = True
++    
++class DummyEnv:
++    def __init__(self):
++        self.temp_data = {}
++        self.config = DummyConfig()
++
++class DummyOptions:
++    def __init__(self):
++        self.inherited_members = False
++        self.undoc_members = False
++        self.private_members = False
++        self.special_members = False
++        self.imported_members = False
++
++# Try to load and document the module
++import test
++
++# Get the classes
++MyGeneric = test.MyGeneric
++MyGenericChild = test.MyGenericChild
++
++print("MyGeneric annotations:", getattr(MyGeneric, '__annotations__', {}))
++print("MyGenericChild annotations:", getattr(MyGenericChild, '__annotations__', {}))
++print("MyGeneric.__orig_bases__:", getattr(MyGeneric, '__orig_bases__', None))
++print("MyGenericChild.__orig_bases__:", getattr(MyGenericChild, '__orig_bases__', None))
++
++# Now let's check what the ModuleAnalyzer sees
++from sphinx.pycode import ModuleAnalyzer
++
++analyzer = ModuleAnalyzer.for_string(open('/testbed/test_issue/test.py').read(), 'test', '<test>')
++analyzer.parse()
++
++print("\nAnnotations:", analyzer.annotations)
++print("\nAttr docs:", analyzer.attr_docs)
++print("\nFinals:", analyzer.finals)
+diff --git a/test_issue/test_reproduce2.py b/test_issue/test_reproduce2.py
+new file mode 100644
+--- /dev/null
++++ b/test_issue/test_reproduce2.py
+@@ -0,0 +1,39 @@
++import sys
++sys.path.insert(0, '/testbed')
++sys.path.insert(0, '/testbed/test_issue')
++
++import test
++from sphinx.pycode import ModuleAnalyzer
++from typing import get_type_hints
++
++# Get type hints for both classes
++print("MyGeneric type hints:")
++try:
++    hints = get_type_hints(test.MyGeneric)
++    print(hints)
++except Exception as e:
++    print(f"Error: {e}")
++
++print("\nMyGenericChild type hints:")
++try:
++    hints = get_type_hints(test.MyGenericChild)
++    print(hints)
++except Exception as e:
++    print(f"Error: {e}")
++
++# Check the analyzer for the module
++analyzer = ModuleAnalyzer.for_string(open('/testbed/test_issue/test.py').read(), 'test', '<test>')
++analyzer.parse()
++
++print("\nAll attr_docs:", list(analyzer.attr_docs.items()))
++print("\nAll annotations:", list(analyzer.annotations.items()))
++
++# Now let's look at the ClassDocumenter behavior
++from sphinx.ext.autodoc import ClassDocumenter
++
++print("\n\nMyGenericChild __dict__ keys:", [k for k in test.MyGenericChild.__dict__.keys() if not k.startswith('_')])
++print("\nMyGenericChild __annotations__:", test.MyGenericChild.__annotations__)
++
++# Check if 'some_type' is in MyGenericChild's __dict__
++print("\n'some_type' in MyGenericChild.__dict__:", 'some_type' in test.MyGenericChild.__dict__)
++print("'some_type' in MyGenericChild.__annotations__:", 'some_type' in test.MyGenericChild.__annotations__)
+diff --git a/test_issue/test_reproduce3.py b/test_issue/test_reproduce3.py
+new file mode 100644
+--- /dev/null
++++ b/test_issue/test_reproduce3.py
+@@ -0,0 +1,33 @@
++import sys
++sys.path.insert(0, '/testbed')
++sys.path.insert(0, '/testbed/test_issue')
++
++import test
++
++# Test what happens when we get type hints from MyGenericChild
++from typing import get_type_hints
++
++try:
++    hints = get_type_hints(test.MyGenericChild)
++    print("Type hints for MyGenericChild:", hints)
++    print("Keys:", hints.keys())
++except Exception as e:
++    print(f"Error getting type hints: {e}")
++
++# Now check what ClassDocumenter would do
++# The issue is that when autodoc documents MyGenericChild, it might
++# try to document 'some_type' as a member of MyGenericChild
++
++# Check the parent's annotations
++print("\nMyGeneric annotations:", test.MyGeneric.__annotations__)
++print("MyGenericChild annotations:", test.MyGenericChild.__annotations__)
++
++# Check get_type_hints for parent
++try:
++    hints = get_type_hints(test.MyGeneric)
++    print("get_type_hints for MyGeneric:", hints)
++except Exception as e:
++    print(f"Error getting type hints for MyGeneric: {e}")
++
++# Now check the inheritance behavior
++print("\nIs MyGenericChild a subclass of MyGeneric:", issubclass(test.MyGenericChild, test.MyGeneric))
+diff --git a/test_issue/test_reproduce4.py b/test_issue/test_reproduce4.py
+new file mode 100644
+--- /dev/null
++++ b/test_issue/test_reproduce4.py
+@@ -0,0 +1,34 @@
++import sys
++sys.path.insert(0, '/testbed')
++sys.path.insert(0, '/testbed/test_issue')
++
++import test
++from sphinx.ext.autodoc.importer import get_object_members
++from sphinx.pycode import ModuleAnalyzer
++from sphinx.util.inspect import safe_getattr
++
++# Get members of MyGenericChild
++members = get_object_members(test.MyGenericChild, ['MyGenericChild'], safe_getattr, None)
++print("Members of MyGenericChild:", members)
++
++# Create analyzer for the module
++analyzer = ModuleAnalyzer.for_string(open('/testbed/test_issue/test.py').read(), 'test', '<test>')
++analyzer.parse()
++
++print("\nAttr docs:", dict(analyzer.attr_docs))
++
++# Check if any member would be documented
++for name, attr in members.items():
++    print(f"\n{name}: directly_defined={attr.directly_defined}, value={attr.value}")
++    # Check if it would be in attr_docs
++    key = ('MyGenericChild', name)
++    print(f"  Key {key} in attr_docs:", key in analyzer.attr_docs)
++    
++# Also check with the parent
++print("\n\n=== Checking with analyzer ===")
++members_with_analyzer = get_object_members(test.MyGenericChild, ['MyGenericChild'], safe_getattr, analyzer)
++for name, attr in members_with_analyzer.items():
++    print(f"\n{name}: directly_defined={attr.directly_defined}, value={attr.value}")
++    # Check if it would be in attr_docs
++    key = ('MyGenericChild', name)
++    print(f"  Key {key} in attr_docs:", key in analyzer.attr_docs)
+diff --git a/test_issue/test_reproduce5.py b/test_issue/test_reproduce5.py
+new file mode 100644
+--- /dev/null
++++ b/test_issue/test_reproduce5.py
+@@ -0,0 +1,23 @@
++import sys
++sys.path.insert(0, '/testbed')
++sys.path.insert(0, '/testbed/test_issue')
++
++import test
++from typing import get_type_hints
++
++# Check get_type_hints for both classes
++print("get_type_hints for MyGenericChild:")
++try:
++    hints = get_type_hints(test.MyGenericChild)
++    print(hints)
++except Exception as e:
++    print(f"Error: {e}")
++
++print("\nMyGenericChild.__annotations__:", test.MyGenericChild.__annotations__)
++
++# The issue is that when AttributeDocumenter gets the annotations for MyGenericChild,
++# it gets 'some_type' from get_type_hints(), but the attr_docs key is ('MyGeneric', 'some_type')
++# not ('MyGenericChild', 'some_type')
++
++# Let's check the get_doc and add_content methods of AttributeDocumenter
++# The issue is in add_directive_header where it adds :type: annotation
+diff --git a/test_issue/test_reproduce6.py b/test_issue/test_reproduce6.py
+new file mode 100644
+--- /dev/null
++++ b/test_issue/test_reproduce6.py
+@@ -0,0 +1,22 @@
++import sys
++sys.path.insert(0, '/testbed')
++sys.path.insert(0, '/testbed/test_issue')
++
++import test
++from sphinx.pycode import ModuleAnalyzer
++from sphinx.util.docstrings import prepare_docstring
++from inspect import getdoc
++
++# Check what getdoc returns for some_type
++some_type = test.MyGeneric.some_type
++print("some_type:", some_type)
++print("getdoc(some_type):", getdoc(some_type, None, False, None, 'some_type'))
++
++# Check the attr_docs from analyzer
++analyzer = ModuleAnalyzer.for_string(open('/testbed/test_issue/test.py').read(), 'test', '<test>')
++analyzer.parse()
++
++print("\nattr_docs:", dict(analyzer.attr_docs))
++
++# The key ('MyGeneric', 'some_type') has the doc comment
++# But when documenting MyGenericChild.some_type, the key would be ('MyGenericChild', 'some_type')

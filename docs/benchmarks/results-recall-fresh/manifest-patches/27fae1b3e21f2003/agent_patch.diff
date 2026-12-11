@@ -1,0 +1,72 @@
+diff --git a/lib/matplotlib/axes/_base.py b/lib/matplotlib/axes/_base.py
+--- a/lib/matplotlib/axes/_base.py
++++ b/lib/matplotlib/axes/_base.py
+@@ -219,8 +219,21 @@
+ 
+     an arbitrary number of *x*, *y*, *fmt* are allowed
+     """
+-    def __init__(self, axes, command='plot'):
++    def __init__(self, axes, command='plot', *, axes_for_units=None):
++        """
++        Parameters
++        ----------
++        axes : `~.Axes`
++            The axes object this processor operates on.
++        command : str, default: 'plot'
++            The name of the command, used for error messages.
++        axes_for_units : `~.Axes`, optional
++            The axes to use for unit operations. If not provided, defaults to
++            *axes*. This is used by parasite axes to perform unit operations
++            on the parasite axes rather than the host axes.
++        """
+         self.axes = axes
++        self._axes_for_units = axes_for_units if axes_for_units is not None else axes
+         self.command = command
+         self.set_prop_cycle(None)
+ 
+@@ -239,7 +252,7 @@
+         self._prop_keys = cycler.keys  # This should make a copy
+ 
+     def __call__(self, *args, data=None, **kwargs):
+-        self.axes._process_unit_info(kwargs=kwargs)
++        self._axes_for_units._process_unit_info(kwargs=kwargs)
+ 
+         for pos_only in "xy":
+             if pos_only in kwargs:
+@@ -353,8 +366,8 @@
+ 
+     def _makefill(self, x, y, kw, kwargs):
+         # Polygon doesn't directly support unitized inputs.
+-        x = self.axes.convert_xunits(x)
+-        y = self.axes.convert_yunits(y)
++        x = self._axes_for_units.convert_xunits(x)
++        y = self._axes_for_units.convert_yunits(y)
+ 
+         kw = kw.copy()  # Don't modify the original kw.
+         kwargs = kwargs.copy()
+@@ -495,10 +508,10 @@
+         else:
+             x, y = index_of(xy[-1])
+ 
+-        if self.axes.xaxis is not None:
+-            self.axes.xaxis.update_units(x)
+-        if self.axes.yaxis is not None:
+-            self.axes.yaxis.update_units(y)
++        if self._axes_for_units.xaxis is not None:
++            self._axes_for_units.xaxis.update_units(x)
++        if self._axes_for_units.yaxis is not None:
++            self._axes_for_units.yaxis.update_units(y)
+ 
+         if x.shape[0] != y.shape[0]:
+             raise ValueError(f"x and y must have same first dimension, but "
+diff --git a/lib/mpl_toolkits/axes_grid1/parasite_axes.py b/lib/mpl_toolkits/axes_grid1/parasite_axes.py
+--- a/lib/mpl_toolkits/axes_grid1/parasite_axes.py
++++ b/lib/mpl_toolkits/axes_grid1/parasite_axes.py
+@@ -19,6 +19,7 @@
+         super().clear()
+         martist.setp(self.get_children(), visible=False)
+         self._get_lines = self._parent_axes._get_lines
++        self._get_lines._axes_for_units = self
+         self._parent_axes.callbacks._connect_picklable(
+             "xlim_changed", self._sync_lims)
+         self._parent_axes.callbacks._connect_picklable(

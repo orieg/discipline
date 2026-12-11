@@ -1,0 +1,53 @@
+diff --git a/django/core/management/commands/diffsettings.py b/django/core/management/commands/diffsettings.py
+--- a/django/core/management/commands/diffsettings.py
++++ b/django/core/management/commands/diffsettings.py
+@@ -25,6 +25,18 @@
+                 "compare against Django's default settings."
+             ),
+         )
++        parser.add_argument(
++            '--output', dest='output', metavar='TYPE', default='diff',
++            choices=('diff', 'unified'),
++            help=(
++                "The output type. 'diff' displays each setting with the "
++                "value that differs from Django's default, with unchanged "
++                "settings prefixed by '###' when --all is used. 'unified' "
++                "uses unified diff format with '+' for added settings, '-' "
++                "for removed (default) settings, and ' ' for unchanged "
++                "settings when --all is used."
++            ),
++        )
+ 
+     def handle(self, **options):
+         # Inspired by Postfix's "postconf -n".
+@@ -37,6 +49,11 @@
+         default = options['default']
+         default_settings = module_to_dict(Settings(default) if default else global_settings)
+ 
++        if options['output'] == 'unified':
++            return self.handle_unified(user_settings, default_settings, options)
++        return self.handle_diff(user_settings, default_settings, options)
++
++    def handle_diff(self, user_settings, default_settings, options):
+         output = []
+         for key in sorted(user_settings):
+             if key not in default_settings:
+@@ -46,3 +63,18 @@
+             elif options['all']:
+                 output.append("### %s = %s" % (key, user_settings[key]))
+         return '\n'.join(output)
++
++    def handle_unified(self, user_settings, default_settings, options):
++        output = []
++        for key in sorted(user_settings):
++            if key not in default_settings:
++                # New setting, not in defaults
++                output.append("+ %s = %s" % (key, user_settings[key]))
++            elif user_settings[key] != default_settings[key]:
++                # Setting differs from default
++                output.append("- %s = %s" % (key, default_settings[key]))
++                output.append("+ %s = %s" % (key, user_settings[key]))
++            elif options['all']:
++                # Unchanged setting, only shown with --all
++                output.append("  %s = %s" % (key, user_settings[key]))
++        return '\n'.join(output)

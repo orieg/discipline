@@ -1,0 +1,79 @@
+diff --git a/sympy/solvers/decompogen.py b/sympy/solvers/decompogen.py
+--- a/sympy/solvers/decompogen.py
++++ b/sympy/solvers/decompogen.py
+@@ -3,6 +3,8 @@
+ from sympy.core.singleton import S
+ from sympy.polys import Poly, decompose
+ from sympy.utilities.misc import func_name
++from sympy.functions.elementary.miscellaneous import MinMaxBase
++from sympy.core.traversal import preorder_traversal
+ 
+ 
+ def decompogen(f, symbol):
+@@ -51,6 +53,57 @@
+         result += [f.subs(arg, symbol)] + decompogen(arg, symbol)
+         return result
+ 
++    # ===== Min/Max Functions ===== #
++    if isinstance(f, MinMaxBase):
++        # If symbol is directly an argument, no decomposition
++        if symbol in f.args:
++            return [f]
++        # Get subexpressions for each argument that contains the symbol
++        args_with_symbol = [a for a in f.args if symbol in a.free_symbols]
++        if not args_with_symbol:
++            return [f]
++        # Find common subexpressions across arguments
++        subexpr_sets = []
++        for arg in args_with_symbol:
++            subexprs = set(preorder_traversal(arg))
++            # Only include proper subexpressions (not the argument itself)
++            subexprs = {s for s in subexprs if s != arg}
++            # Filter to only those containing the symbol (but not the symbol itself)
++            subexprs = {s for s in subexprs if symbol in s.free_symbols and s != symbol}
++            subexpr_sets.append(subexprs)
++        if not subexpr_sets:
++            return [f]
++        # Find subexpressions that appear in at least 2 args
++        # First, count occurrences
++        subexpr_counts = {}
++        for subexprs in subexpr_sets:
++            for s in subexprs:
++                if s not in subexpr_counts:
++                    subexpr_counts[s] = 0
++                subexpr_counts[s] += 1
++        # Filter for those appearing in at least 2 args
++        common_candidates = {s for s, count in subexpr_counts.items() if count >= 2}
++        if not common_candidates:
++            return [f]
++        # Find the "outermost" common subexpression
++        # (one that is a subexpression of others)
++        outermost = None
++        for s in common_candidates:
++            is_outermost = True
++            for other in common_candidates:
++                if s != other and s in set(preorder_traversal(other)):
++                    is_outermost = False
++                    break
++            if is_outermost:
++                outermost = s
++                break
++        if outermost is None:
++            outermost = next(iter(common_candidates))
++        # Decompose using the common subexpression
++        result.append(f.func(*[a.subs(outermost, symbol) for a in f.args]))
++        result += [outermost] + decompogen(outermost, symbol)
++        return result
++
+     # ===== Convert to Polynomial ===== #
+     fp = Poly(f)
+     gens = list(filter(lambda x: symbol in x.free_symbols, fp.gens))
+@@ -58,6 +111,8 @@
+     if len(gens) == 1 and gens[0] != symbol:
+         f1 = f.subs(gens[0], symbol)
+         f2 = gens[0]
++        if f.equals(f2):
++            return [f]
+         result += [f1] + decompogen(f2, symbol)
+         return result
+ 

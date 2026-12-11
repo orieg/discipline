@@ -1,0 +1,27 @@
+diff --git a/pylint/lint/expand_modules.py b/pylint/lint/expand_modules.py
+--- a/pylint/lint/expand_modules.py
++++ b/pylint/lint/expand_modules.py
+@@ -33,8 +33,10 @@
+ 
+ def _is_in_ignore_list_re(element: str, ignore_list_re: List[Pattern]) -> bool:
+     """determines if the element is matched in a regex ignore-list"""
++    # Normalize path separators to forward slashes for consistent matching
++    normalized_element = element.replace(os.sep, "/")
+     for file_pattern in ignore_list_re:
+-        if file_pattern.match(element):
++        if file_pattern.match(normalized_element):
+             return True
+     return False
+ 
+diff --git a/tests/lint/unittest_expand_modules.py b/tests/lint/unittest_expand_modules.py
+--- a/tests/lint/unittest_expand_modules.py
++++ b/tests/lint/unittest_expand_modules.py
+@@ -113,7 +113,7 @@
+             files_or_modules,
+             ignore_list,
+             ignore_list_re,
+-            get_global_option(self, "ignore-paths"),
++            get_global_option(self.checker, "ignore-paths"),
+         )
+         modules.sort(key=lambda d: d["name"])
+         assert modules == expected

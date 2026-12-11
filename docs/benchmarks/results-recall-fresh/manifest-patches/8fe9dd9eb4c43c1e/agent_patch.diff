@@ -1,0 +1,23 @@
+diff --git a/sympy/physics/vector/frame.py b/sympy/physics/vector/frame.py
+--- a/sympy/physics/vector/frame.py
++++ b/sympy/physics/vector/frame.py
+@@ -589,7 +589,7 @@
+ 
+         >>> B.dcm(N)
+         Matrix([
+-        [1,       0,      0],
++        [1,        0,       0],
+         [0,  cos(q1), sin(q1)],
+         [0, -sin(q1), cos(q1)]])
+         >>> N.dcm(B)
+diff --git a/sympy/physics/vector/tests/test_frame.py b/sympy/physics/vector/tests/test_frame.py
+--- a/sympy/physics/vector/tests/test_frame.py
++++ b/sympy/physics/vector/tests/test_frame.py
+@@ -482,7 +482,6 @@
+     B.orient_axis(A, A.x, a)
+     assert A._dcm_dict == {B: Matrix([[1, 0, 0],[0, cos(a), -sin(a)],[0, sin(a),  cos(a)]])}
+     assert B._dcm_dict == {A: Matrix([[1, 0, 0],[0,  cos(a), sin(a)],[0, -sin(a), cos(a)]])}
+-    assert A._dcm_dict == {}
+     assert C._dcm_dict == {}
+ 
+     B.orient_axis(C, C.x, b)

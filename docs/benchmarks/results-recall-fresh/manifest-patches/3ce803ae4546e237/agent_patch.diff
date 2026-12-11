@@ -1,0 +1,48 @@
+diff --git a/sklearn/impute.py b/sklearn/impute.py
+--- a/sklearn/impute.py
++++ b/sklearn/impute.py
+@@ -53,6 +53,18 @@
+             return _object_dtype_isnan(X)
+ 
+     else:
++        # Check that value_to_mask is compatible with X's dtype
++        # to avoid cryptic errors from np.equal when comparing
++        # incompatible types (e.g., string with numeric)
++        if np.issubdtype(X.dtype, np.number) and not isinstance(value_to_mask, (int, float, np.floating)):
++            raise TypeError("Input data and missing_values are of incompatible "
++                            "dtypes. Input data has dtype {}, but missing_values "
++                            "is of type {}.".format(X.dtype, type(value_to_mask)))
++        elif X.dtype.kind == "O" and isinstance(value_to_mask, (int, float)):
++            raise TypeError("Input data and missing_values are of incompatible "
++                            "dtypes. Input data has dtype {}, but missing_values "
++                            "is of type {}.".format(X.dtype, type(value_to_mask)))
++
+         # X == value_to_mask with object dytpes does not always perform
+         # element-wise for old versions of numpy
+         return np.equal(X, value_to_mask)
+@@ -167,6 +179,25 @@
+         else:
+             dtype = FLOAT_DTYPES
+ 
++        # Check for incompatible dtypes between X and missing_values
++        # This check is done before check_array to provide a clear error
++        # message when types are incompatible (e.g., string missing_values
++        # with numeric data)
++        if (not is_scalar_nan(self.missing_values) and
++                not isinstance(self.missing_values, (int, float, np.floating))):
++            # missing_values is a string or other type
++            if X.dtype.kind in ("i", "u", "f"):
++                # X is numeric, but missing_values is not numeric
++                # Check if X contains NaN
++                if X.dtype.kind == "f" and np.isnan(X).any():
++                    raise TypeError("Input contains NaN but the "
++                                    "missing_values parameter is set to "
++                                    "'{}'.".format(self.missing_values))
++                raise TypeError("Input data and missing_values are of "
++                                "incompatible dtypes. Input data has dtype "
++                                "{}, but missing_values is of type {}."
++                                "".format(X.dtype, type(self.missing_values)))
++
+         if not is_scalar_nan(self.missing_values):
+             force_all_finite = True
+         else:

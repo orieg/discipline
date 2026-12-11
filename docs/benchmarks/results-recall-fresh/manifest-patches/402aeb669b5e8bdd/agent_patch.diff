@@ -1,0 +1,72 @@
+diff --git a/django/forms/models.py b/django/forms/models.py
+--- a/django/forms/models.py
++++ b/django/forms/models.py
+@@ -15,8 +15,10 @@
+ from django.forms.widgets import (
+     HiddenInput, MultipleHiddenInput, RadioSelect, SelectMultiple,
+ )
++from django.utils.deprecation import RemovedInDjango40Warning
+ from django.utils.text import capfirst, get_text_list
+ from django.utils.translation import gettext, gettext_lazy as _
++import warnings
+ 
+ __all__ = (
+     'ModelForm', 'BaseModelForm', 'model_to_dict', 'fields_for_model',
+@@ -1291,13 +1293,23 @@
+     widget = SelectMultiple
+     hidden_widget = MultipleHiddenInput
+     default_error_messages = {
+-        'list': _('Enter a list of values.'),
++        'invalid_list': _('Enter a list of values.'),
+         'invalid_choice': _('Select a valid choice. %(value)s is not one of the'
+                             ' available choices.'),
+         'invalid_pk_value': _('“%(pk)s” is not a valid value.')
+     }
+ 
+     def __init__(self, queryset, **kwargs):
++        error_messages = kwargs.get('error_messages', {})
++        if 'list' in error_messages:
++            warnings.warn(
++                "The 'list' error message key is deprecated in favor of "
++                "'invalid_list'.",
++                RemovedInDjango40Warning,
++            )
++            error_messages = error_messages.copy()
++            error_messages['invalid_list'] = error_messages.pop('list')
++            kwargs['error_messages'] = error_messages
+         super().__init__(queryset, empty_label=None, **kwargs)
+ 
+     def to_python(self, value):
+@@ -1312,7 +1324,8 @@
+         elif not self.required and not value:
+             return self.queryset.none()
+         if not isinstance(value, (list, tuple)):
+-            raise ValidationError(self.error_messages['list'], code='list')
++            raise ValidationError(
++                self.error_messages['invalid_list'], code='invalid_list')
+         qs = self._check_values(value)
+         # Since this overrides the inherited ModelChoiceField.clean
+         # we run custom validators here
+@@ -1333,8 +1346,8 @@
+         except TypeError:
+             # list of lists isn't hashable, for example
+             raise ValidationError(
+-                self.error_messages['list'],
+-                code='list',
++                self.error_messages['invalid_list'],
++                code='invalid_list',
+             )
+         for pk in value:
+             try:
+diff --git a/tests/forms_tests/tests/test_error_messages.py b/tests/forms_tests/tests/test_error_messages.py
+--- a/tests/forms_tests/tests/test_error_messages.py
++++ b/tests/forms_tests/tests/test_error_messages.py
+@@ -297,7 +297,7 @@
+         f = ModelChoiceField(queryset=ChoiceModel.objects.all(), error_messages=e)
+         self.assertFormErrors(['REQUIRED'], f.clean, '')
+         self.assertFormErrors(['INVALID CHOICE'], f.clean, '4')
+-       self.assertFormErrors(['NOT REQUIRED'], f.clean, '')
++        self.assertFormErrors(["NOT REQUIRED"], f.clean, "")
+ 
+         # ModelMultipleChoiceField
+         e = {

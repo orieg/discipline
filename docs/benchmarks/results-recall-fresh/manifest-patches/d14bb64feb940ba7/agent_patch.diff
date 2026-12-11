@@ -1,0 +1,33 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1647,11 +1647,18 @@
+             if hasattr(self.object, '__orig_bases__') and len(self.object.__orig_bases__):
+                 # A subclass of generic types
+                 # refs: PEP-560 <https://www.python.org/dev/peps/pep-0560/>
+-                bases = [restify(cls) for cls in self.object.__orig_bases__]
+-                self.add_line('   ' + _('Bases: %s') % ', '.join(bases), sourcename)
++                bases = list(self.object.__orig_bases__)
+             elif hasattr(self.object, '__bases__') and len(self.object.__bases__):
+                 # A normal class
+-                bases = [restify(cls) for cls in self.object.__bases__]
++                bases = list(self.object.__bases__)
++            else:
++                bases = []
++
++            self.env.app.emit('autodoc-process-bases', self.fullname,
++                              self.object, self.options, bases)
++
++            if bases:
++                bases = [restify(cls) for cls in bases]
+                 self.add_line('   ' + _('Bases: %s') % ', '.join(bases), sourcename)
+ 
+     def get_object_members(self, want_all: bool) -> Tuple[bool, ObjectMembers]:
+@@ -2734,6 +2741,7 @@
+     app.add_config_value('autodoc_warningiserror', True, True)
+     app.add_config_value('autodoc_inherit_docstrings', True, True)
+     app.add_event('autodoc-before-process-signature')
++    app.add_event('autodoc-process-bases')
+     app.add_event('autodoc-process-docstring')
+     app.add_event('autodoc-process-signature')
+     app.add_event('autodoc-skip-member')

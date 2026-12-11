@@ -1,0 +1,18 @@
+diff --git a/sklearn/cross_decomposition/pls_.py b/sklearn/cross_decomposition/pls_.py
+--- a/sklearn/cross_decomposition/pls_.py
++++ b/sklearn/cross_decomposition/pls_.py
+@@ -47,7 +47,13 @@
+             x_weights = np.dot(X_pinv, y_score)
+         else:  # mode A
+             # Mode A regress each X column on y_score
+-            x_weights = np.dot(X.T, y_score) / np.dot(y_score.T, y_score)
++            # Handle the case where y_score is all zeros to avoid
++            # division by zero resulting in NaN
++            y_score_dot = np.dot(y_score.T, y_score)
++            if y_score_dot < eps:
++                x_weights = np.zeros((X.shape[1], 1))
++            else:
++                x_weights = np.dot(X.T, y_score) / y_score_dot
+         # If y_score only has zeros x_weights will only have zeros. In
+         # this case add an epsilon to converge to a more acceptable
+         # solution

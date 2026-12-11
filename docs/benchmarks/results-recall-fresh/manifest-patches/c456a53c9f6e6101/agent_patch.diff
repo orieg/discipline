@@ -1,0 +1,33 @@
+diff --git a/sklearn/preprocessing/_encoders.py b/sklearn/preprocessing/_encoders.py
+--- a/sklearn/preprocessing/_encoders.py
++++ b/sklearn/preprocessing/_encoders.py
+@@ -81,8 +81,27 @@
+ 
+         if self._categories != 'auto':
+             if len(self._categories) != n_features:
+-                raise ValueError("Shape mismatch: if n_values is an array,"
+-                                 " it has to be of shape (n_features,).")
++                # Check if categories is a list but not a list of lists/arrays
++                # This is a common user error when passing a single list instead
++                # of a list of lists (one per feature)
++                try:
++                    first_cat = self._categories[0]
++                    # Check if first_cat is a list or array (but not a string)
++                    # We exclude strings because they are iterable but shouldn't
++                    # be treated as a sequence of categories
++                    if isinstance(first_cat, str) or not hasattr(first_cat, '__iter__'):
++                        raise TypeError("Shape mismatch: if categories is an array,"
++                                        " it has to be of shape (n_features,).")
++                    raise ValueError("Shape mismatch: if categories is an array,"
++                                     " it has to be of shape (n_features,).")
++                except (TypeError, IndexError):
++                    # categories[0] is not iterable (e.g., a string),
++                    # so categories is a list of scalars, which is wrong.
++                    # We convert the list to an array so that on subsequent
++                    # calls, ValueError is raised instead of TypeError.
++                    self._categories = np.asarray(self._categories)
++                    raise TypeError("Shape mismatch: if categories is an array,"
++                                    " it has to be of shape (n_features,).")
+ 
+         self.categories_ = []
+ 

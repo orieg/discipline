@@ -1,0 +1,23 @@
+diff --git a/sympy/core/numbers.py b/sympy/core/numbers.py
+--- a/sympy/core/numbers.py
++++ b/sympy/core/numbers.py
+@@ -562,7 +562,6 @@
+ 
+     def __divmod__(self, other):
+         from .containers import Tuple
+-        from sympy.functions.elementary.complexes import sign
+ 
+         try:
+             other = Number(other)
+@@ -573,9 +572,8 @@
+             raise ZeroDivisionError('modulo by zero')
+         if self.is_Integer and other.is_Integer:
+             return Tuple(*divmod(self.p, other.p))
+-        else:
+-            rat = self/other
+-        w = sign(rat)*int(abs(rat))  # = rat.floor()
++        rat = self/other
++        w = rat.floor()
+         r = self - other*w
+         return Tuple(w, r)
+ 

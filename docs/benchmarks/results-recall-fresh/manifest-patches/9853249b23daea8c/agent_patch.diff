@@ -1,0 +1,34 @@
+diff --git a/pylint/checkers/similar.py b/pylint/checkers/similar.py
+--- a/pylint/checkers/similar.py
++++ b/pylint/checkers/similar.py
+@@ -573,9 +573,18 @@
+     :param ignore_signatures: if true, any line that is part of a function signature is removed from the result
+     :return: the collection of line/line number/line type tuples
+     """
++    tree: nodes.Module | None = None
+     if ignore_imports or ignore_signatures:
+-        tree = astroid.parse("".join(lines))
+-    if ignore_imports:
++        try:
++            tree = astroid.parse("".join(lines))
++        except astroid.exceptions.AstroidSyntaxError:
++            pass
++
++    line_begins_import: dict[int, bool] = {}
++    current_line_is_import = False
++    signature_lines: set[int] = set()
++
++    if ignore_imports and tree is not None:
+         node_is_import_by_lineno = (
+             (node.lineno, isinstance(node, (nodes.Import, nodes.ImportFrom)))
+             for node in tree.body
+@@ -586,8 +595,7 @@
+                 node_is_import_by_lineno, key=lambda x: x[0]
+             )
+         }
+-        current_line_is_import = False
+-    if ignore_signatures:
++    if ignore_signatures and tree is not None:
+ 
+         def _get_functions(
+             functions: list[nodes.NodeNG], tree: nodes.NodeNG

@@ -1,0 +1,24 @@
+diff --git a/django/template/defaultfilters.py b/django/template/defaultfilters.py
+--- a/django/template/defaultfilters.py
++++ b/django/template/defaultfilters.py
+@@ -183,7 +183,7 @@
+     tupl = d.as_tuple()
+     units = len(tupl[1])
+     units += -tupl[2] if m else tupl[2]
+-    prec = abs(p) + units + 1
++    prec = max(abs(p) + units + 1, 1)
+ 
+     # Avoid conversion to scientific notation by accessing `sign`, `digits`,
+     # and `exponent` from Decimal.as_tuple() directly.
+diff --git a/tests/template_tests/filter_tests/test_floatformat.py b/tests/template_tests/filter_tests/test_floatformat.py
+--- a/tests/template_tests/filter_tests/test_floatformat.py
++++ b/tests/template_tests/filter_tests/test_floatformat.py
+@@ -117,7 +117,7 @@
+         self.assertEqual(floatformat(Decimal("0.0000"), 2), "0.00")
+         self.assertEqual(floatformat("0.000000", 4), "0.0000")
+         self.assertEqual(floatformat(Decimal("0.000000"), 4), "0.0000")
+-       self.assertEqual(floatformat(0, 6), "0")
++        self.assertEqual(floatformat(0, 6), "0")
+ 
+     def test_negative_zero_values(self):
+         tests = [

@@ -1,0 +1,23 @@
+diff --git a/django/db/migrations/serializer.py b/django/db/migrations/serializer.py
+--- a/django/db/migrations/serializer.py
++++ b/django/db/migrations/serializer.py
+@@ -225,6 +225,11 @@
+         return "re.compile(%s)" % ', '.join(args), imports
+ 
+ 
++class RangeSerializer(BaseSimpleSerializer):
++    def serialize(self):
++        return repr(self.value), set()
++
++
+ class SequenceSerializer(BaseSequenceSerializer):
+     def _format(self):
+         return "[%s]"
+@@ -276,6 +281,7 @@
+         # Some of these are order-dependent.
+         frozenset: FrozensetSerializer,
+         list: SequenceSerializer,
++        range: RangeSerializer,
+         set: SetSerializer,
+         tuple: TupleSerializer,
+         dict: DictionarySerializer,

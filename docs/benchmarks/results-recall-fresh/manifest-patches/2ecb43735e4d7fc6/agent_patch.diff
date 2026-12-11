@@ -1,0 +1,14 @@
+diff --git a/seaborn/_core/scales.py b/seaborn/_core/scales.py
+--- a/seaborn/_core/scales.py
++++ b/seaborn/_core/scales.py
+@@ -347,6 +347,10 @@
+             else:
+                 vmin, vmax = new.norm
+             vmin, vmax = axis.convert_units((vmin, vmax))
++            # Handle boolean data by converting to float for numeric operations
++            if np.issubdtype(type(vmin), np.bool_):
++                vmin = float(vmin)
++                vmax = float(vmax)
+             a = forward(vmin)
+             b = forward(vmax) - forward(vmin)
+ 

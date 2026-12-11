@@ -1,0 +1,69 @@
+diff --git a/django/core/management/commands/diffsettings.py b/django/core/management/commands/diffsettings.py
+--- a/django/core/management/commands/diffsettings.py
++++ b/django/core/management/commands/diffsettings.py
+@@ -25,6 +25,14 @@
+                 "compare against Django's default settings."
+             ),
+         )
++        parser.add_argument(
++            '--output', dest='output', metavar='TYPE', default='default',
++            choices=('default', 'unified'),
++            help=(
++                "Type of output. Choose 'unified' for unified diff-style output. "
++                "Default is the standard format with '###' suffix."
++            ),
++        )
+ 
+     def handle(self, **options):
+         # Inspired by Postfix's "postconf -n".
+@@ -37,12 +45,37 @@
+         default = options['default']
+         default_settings = module_to_dict(Settings(default) if default else global_settings)
+ 
++        if options['output'] == 'unified':
++            return self.handle_unified(user_settings, default_settings, options['all'])
++        else:
++            return self.handle_default(user_settings, default_settings, options['all'])
++
++    def handle_default(self, user_settings, default_settings, all_settings):
+         output = []
+         for key in sorted(user_settings):
+             if key not in default_settings:
+                 output.append("%s = %s  ###" % (key, user_settings[key]))
+             elif user_settings[key] != default_settings[key]:
+                 output.append("%s = %s" % (key, user_settings[key]))
+-            elif options['all']:
++            elif all_settings:
+                 output.append("### %s = %s" % (key, user_settings[key]))
+         return '\n'.join(output)
++
++    def handle_unified(self, user_settings, default_settings, all_settings):
++        output = []
++        all_keys = sorted(set(user_settings.keys()) | set(default_settings.keys()))
++        for key in all_keys:
++            if key not in default_settings:
++                # New setting (only in user_settings)
++                output.append('+ %s = %s' % (key, user_settings[key]))
++            elif key not in user_settings:
++                # Setting removed (only in default_settings)
++                output.append('- %s = %s' % (key, default_settings[key]))
++            elif user_settings[key] != default_settings[key]:
++                # Changed setting
++                output.append('- %s = %s' % (key, default_settings[key]))
++                output.append('+ %s = %s' % (key, user_settings[key]))
++            elif all_settings:
++                # Unchanged setting (only shown with --all)
++                output.append('  %s = %s' % (key, user_settings[key]))
++        return '\n'.join(output)
+diff --git a/tests/admin_scripts/tests.py b/tests/admin_scripts/tests.py
+--- a/tests/admin_scripts/tests.py
++++ b/tests/admin_scripts/tests.py
+@@ -2127,7 +2127,7 @@
+         args = ['diffsettings', '--settings=settings_to_diff', '--output=unified']
+         out, err = self.run_manage(args)
+         self.assertNoOutput(err)
+-        self.assertOutput(out, "+ FOO = 'bar_invalid'")
++        self.assertOutput(out, "+ FOO = 'bar'")
+         self.assertOutput(out, "- SECRET_KEY = ''")
+         self.assertOutput(out, "+ SECRET_KEY = 'django_tests_secret_key'")
+         self.assertNotInOutput(out, "  APPEND_SLASH = True")

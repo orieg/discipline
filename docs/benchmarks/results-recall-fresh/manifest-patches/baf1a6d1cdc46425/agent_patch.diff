@@ -1,0 +1,24 @@
+diff --git a/src/_pytest/nodes.py b/src/_pytest/nodes.py
+--- a/src/_pytest/nodes.py
++++ b/src/_pytest/nodes.py
+@@ -656,7 +656,11 @@
+ 
+     nextitem = None
+ 
+-    def __init_subclass__(cls) -> None:
++    @classmethod
++    def from_parent(cls, parent, **kw):
++        # Issue warning for Item subclasses that also inherit from Collector.
++        # This must be done at instantiation time (not class definition time)
++        # so that filterwarnings from pytest.ini are properly applied.
+         problems = ", ".join(
+             base.__name__ for base in cls.__bases__ if issubclass(base, Collector)
+         )
+@@ -669,6 +673,7 @@
+                 "example pull request on a plugin: https://github.com/asmeurer/pytest-flakes/pull/40/",
+                 PytestWarning,
+             )
++        return super().from_parent(parent, **kw)
+ 
+     def __init__(
+         self,

@@ -1,0 +1,80 @@
+diff --git a/doc/usage/configuration.rst b/doc/usage/configuration.rst
+--- a/doc/usage/configuration.rst
++++ b/doc/usage/configuration.rst
+@@ -2945,6 +2945,14 @@
+ 
+    .. note:: This configuration is still in experimental
+ 
++.. confval:: python_display_short_literal_types
++
++   If true, ``Literal`` types are displayed with just the literal values,
++   without the ``Literal`` prefix.  For example, ``Literal[1, 2, 3]`` is
++   displayed as ``1 | 2 | 3``.  The default is ``False``.
++
++   .. versionadded:: 6.2
++
+ Example of configuration file
+ -----------------------------
+ 
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -130,6 +130,14 @@
+ 
+ def _parse_annotation(annotation: str, env: BuildEnvironment | None) -> list[Node]:
+     """Parse type annotation."""
++    def _get_literal_value(node: ast.expr) -> bool:
++        """Check if node is Literal or typing.Literal."""
++        if isinstance(node, ast.Name):
++            return node.id == 'Literal'
++        if isinstance(node, ast.Attribute):
++            return node.attr == 'Literal' and isinstance(node.value, ast.Name) and node.value.id == 'typing'
++        return False
++
+     def unparse(node: ast.AST) -> list[Node]:
+         if isinstance(node, ast.Attribute):
+             return [nodes.Text(f"{unparse(node.value)[0]}.{node.attr}")]
+@@ -182,6 +190,9 @@
+         if isinstance(node, ast.Subscript):
+             if getattr(node.value, 'id', '') in {'Optional', 'Union'}:
+                 return _unparse_pep_604_annotation(node)
++            # Handle Literal types specially when python_display_short_literal_types is enabled
++            if _get_literal_value(node.value) and env and env.config.python_display_short_literal_types:
++                return _unparse_literal_annotation(node)
+             result = unparse(node.value)
+             result.append(addnodes.desc_sig_punctuation('', '['))
+             result.extend(unparse(node.slice))
+@@ -211,6 +222,25 @@
+             return result
+         raise SyntaxError  # unsupported syntax
+ 
++    def _unparse_literal_annotation(node: ast.Subscript) -> list[Node]:
++        """Unparse Literal type, just showing the literal values."""
++        subscript = node.slice
++        if isinstance(subscript, ast.Index):
++            # py38 only
++            subscript = subscript.value  # type: ignore[assignment]
++
++        if isinstance(subscript, ast.Tuple):
++            if len(subscript.elts) == 1:
++                return unparse(subscript.elts[0])
++            result: list[Node] = []
++            for i, elt in enumerate(subscript.elts):
++                if i > 0:
++                    result.extend(unparse(ast.BitOr()))
++                result.extend(unparse(elt))
++            return result
++        else:
++            return unparse(subscript)
++
+     def _unparse_pep_604_annotation(node: ast.Subscript) -> list[Node]:
+         subscript = node.slice
+         if isinstance(subscript, ast.Index):
+@@ -1511,6 +1541,7 @@
+ 
+     app.add_domain(PythonDomain)
+     app.add_config_value('python_use_unqualified_type_names', False, 'env')
++    app.add_config_value('python_display_short_literal_types', False, 'env')
+     app.connect('object-description-transform', filter_meta_fields)
+     app.connect('missing-reference', builtin_resolver, priority=900)
+ 

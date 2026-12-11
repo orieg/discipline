@@ -1,0 +1,44 @@
+diff --git a/sympy/integrals/integrals.py b/sympy/integrals/integrals.py
+--- a/sympy/integrals/integrals.py
++++ b/sympy/integrals/integrals.py
+@@ -141,6 +141,27 @@
+         if self.function.is_zero is False and got_none is False:
+             return False
+ 
++    def _eval_simplify(self, ratio=1.7, measure=None, rational=False, inverse=False):
++        from sympy.core.exprtools import factor_terms
++
++        # get the integration variables
++        int_vars = set([limit.args[0] for limit in self.limits])
++
++        # factor the expression
++        result = factor_terms(self.function)
++
++        # avoid doing anything bad for non-commutative expressions
++        if not result.is_commutative:
++            return self
++
++        # separate constant and variable parts
++        i, d = result.as_independent(*int_vars)
++
++        if isinstance(result, Add):
++            return i * Integral(S(1), *self.limits) + Integral(d, *self.limits)
++        else:
++            return i * Integral(d, *self.limits)
++
+     def transform(self, x, u):
+         r"""
+         Performs a change of variables from `x` to `u` using the relationship
+diff --git a/sympy/simplify/simplify.py b/sympy/simplify/simplify.py
+--- a/sympy/simplify/simplify.py
++++ b/sympy/simplify/simplify.py
+@@ -595,6 +595,9 @@
+     if expr.has(Product):
+         expr = product_simplify(expr)
+ 
++    if expr.has(Integral):
++        expr = integrate_simplify(expr)
++
+     from sympy.physics.units import Quantity
+     from sympy.physics.units.util import quantity_simplify
+ 

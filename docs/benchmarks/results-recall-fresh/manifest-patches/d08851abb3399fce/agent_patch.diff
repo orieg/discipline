@@ -1,0 +1,17 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -962,6 +962,13 @@
+     content_indent = ''
+     titles_allowed = True
+ 
++    def add_content(self, more_content: Optional[StringList]) -> None:
++        """Add content from docstrings, attribute documentation and user."""
++        old_indent = self.indent
++        self.indent += '   '
++        super().add_content(more_content)
++        self.indent = old_indent
++
+     option_spec: OptionSpec = {
+         'members': members_option, 'undoc-members': bool_option,
+         'noindex': bool_option, 'inherited-members': inherited_members_option,

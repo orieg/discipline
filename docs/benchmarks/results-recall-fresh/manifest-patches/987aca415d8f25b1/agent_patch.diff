@@ -1,0 +1,94 @@
+diff --git a/lib/matplotlib/artist.py b/lib/matplotlib/artist.py
+--- a/lib/matplotlib/artist.py
++++ b/lib/matplotlib/artist.py
+@@ -1304,10 +1304,15 @@
+             normed = self.norm(data)
+             if np.isfinite(normed):
+                 # Midpoints of neighboring color intervals.
+-                neighbors = self.norm.inverse(
+-                    (int(self.norm(data) * n) + np.array([0, 1])) / n)
+-                delta = abs(neighbors - data).max()
+-                g_sig_digits = cbook._g_sig_digits(data, delta)
++                try:
++                    neighbors = self.norm.inverse(
++                        (int(self.norm(data) * n) + np.array([0, 1])) / n)
++                except ValueError:
++                    # e.g. BoundaryNorm is not invertible
++                    g_sig_digits = 3
++                else:
++                    delta = abs(neighbors - data).max()
++                    g_sig_digits = cbook._g_sig_digits(data, delta)
+             else:
+                 g_sig_digits = 3  # Consistent with default below.
+             return "[{:-#.{}g}]".format(data, g_sig_digits)
+diff --git a/lib/matplotlib/colors.py b/lib/matplotlib/colors.py
+--- a/lib/matplotlib/colors.py
++++ b/lib/matplotlib/colors.py
+@@ -1903,13 +1903,61 @@
+ 
+     def inverse(self, value):
+         """
+-        Raises
+-        ------
+-        ValueError
+-            BoundaryNorm is not invertible, so calling this method will always
+-            raise an error
++        Although BoundaryNorm is not invertible, an approximate inverse
++        is computed that maps color indices back to data values by finding
++        the corresponding bin and returning its midpoint.
+         """
+-        raise ValueError("BoundaryNorm is not invertible")
++        value = np.atleast_1d(np.asarray(value, dtype=float))
++        result = np.empty_like(value)
++
++        N = self.Ncmap
++        n_regions = self._n_regions
++        boundaries = self.boundaries
++
++        for i, v in enumerate(value):
++            # v is in [0, Ncmap] range (color index space)
++            # Normalize to [0, Ncmap-1]
++            if N > 1:
++                v_norm = v / (N - 1)
++            else:
++                v_norm = v
++
++            # Reverse the stretch: region_idx = v_norm * (n_regions - 1)
++            if n_regions > 1:
++                region_idx = v_norm * (n_regions - 1)
++            else:
++                region_idx = 0
++
++            # Find the bin boundaries
++            # Clip to valid region indices
++            ri = int(np.clip(region_idx, 0, n_regions - 1))
++
++            # Get the bin boundaries for this region
++            # With offset > 0, the regions are shifted
++            if self._offset > 0:
++                # Extended on min side
++                # Region 0 corresponds to the extended region before boundaries[0]
++                if ri == 0:
++                    lo = boundaries[0] - (boundaries[1] - boundaries[0])
++                else:
++                    lo = boundaries[ri]
++                hi = boundaries[ri + 1]
++            elif self.extend in ('max', 'both'):
++                # Extended on max side (or both)
++                # The last region extends beyond the last boundary
++                if ri >= len(boundaries) - 2:
++                    lo = boundaries[-2]
++                    hi = boundaries[-1] + (boundaries[-1] - boundaries[-2])
++                else:
++                    lo = boundaries[ri]
++                    hi = boundaries[ri + 1]
++            else:
++                lo = boundaries[ri]
++                hi = boundaries[ri + 1]
++
++            result[i] = (lo + hi) / 2
++
++        return result[0] if len(result) == 1 else result
+ 
+ 
+ class NoNorm(Normalize):

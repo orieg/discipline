@@ -1,0 +1,15 @@
+diff --git a/sympy/polys/fields.py b/sympy/polys/fields.py
+--- a/sympy/polys/fields.py
++++ b/sympy/polys/fields.py
+@@ -194,7 +194,10 @@
+                 raise NotImplementedError("conversion")
+         elif isinstance(element, PolyElement):
+             denom, numer = element.clear_denoms()
+-            numer = numer.set_ring(self.ring)
++            if numer.ring != self.ring:
++                numer = self.ring(numer.as_expr())
++            else:
++                numer = numer.set_ring(self.ring)
+             denom = self.ring.ground_new(denom)
+             return self.raw_new(numer, denom)
+         elif isinstance(element, tuple) and len(element) == 2:

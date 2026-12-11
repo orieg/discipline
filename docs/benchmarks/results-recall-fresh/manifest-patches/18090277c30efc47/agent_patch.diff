@@ -1,0 +1,14 @@
+diff --git a/lib/matplotlib/image.py b/lib/matplotlib/image.py
+--- a/lib/matplotlib/image.py
++++ b/lib/matplotlib/image.py
+@@ -291,6 +291,10 @@
+ 
+         return self._A.shape[:2]
+ 
++    def get_shape(self):
++        """Return the shape of the image as tuple (numrows, numcols)."""
++        return self.get_size()
++
+     def set_alpha(self, alpha):
+         """
+         Set the alpha value used for blending - not supported on all backends.

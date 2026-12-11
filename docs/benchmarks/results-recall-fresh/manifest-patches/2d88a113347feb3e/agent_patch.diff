@@ -1,0 +1,13 @@
+diff --git a/sklearn/manifold/_t_sne.py b/sklearn/manifold/_t_sne.py
+--- a/sklearn/manifold/_t_sne.py
++++ b/sklearn/manifold/_t_sne.py
+@@ -991,6 +991,9 @@
+                 random_state=random_state,
+             )
+             X_embedded = pca.fit_transform(X).astype(np.float32, copy=False)
++            # Ensure X_embedded is a NumPy array for internal processing,
++            # even when the global transform_output config is set to "pandas".
++            X_embedded = np.asarray(X_embedded)
+             # PCA is rescaled so that PC1 has standard deviation 1e-4 which is
+             # the default value for random initialization. See issue #18018.
+             X_embedded = X_embedded / np.std(X_embedded[:, 0]) * 1e-4

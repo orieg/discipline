@@ -1,0 +1,31 @@
+diff --git a/sklearn/utils/validation.py b/sklearn/utils/validation.py
+--- a/sklearn/utils/validation.py
++++ b/sklearn/utils/validation.py
+@@ -458,6 +458,16 @@
+         if dtype_orig is not None and dtype_orig.kind == "O":
+             # if input is object, convert to float.
+             dtype = np.float64
++        elif dtypes_orig is not None:
++            # DataFrame: if homogeneous dtype and floating point, convert to
++            # float64; otherwise preserve dtype (result_type will be used)
++            unique_dtypes = np.unique(dtypes_orig)
++            if len(unique_dtypes) == 1 and np.issubdtype(
++                unique_dtypes[0], np.floating
++            ):
++                dtype = np.float64
++            else:
++                dtype = None
+         else:
+             dtype = None
+ 
+@@ -465,6 +475,10 @@
+         if dtype_orig is not None and dtype_orig in dtype:
+             # no dtype conversion required
+             dtype = None
++        elif dtypes_orig is not None and all(d in dtype for d in dtypes_orig):
++            # DataFrame with all column dtypes in the list - no conversion
++            # required
++            dtype = None
+         else:
+             # dtype conversion required. Let's select the first element of the
+             # list of accepted types.

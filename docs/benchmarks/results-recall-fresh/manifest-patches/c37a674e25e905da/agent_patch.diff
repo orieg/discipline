@@ -1,0 +1,57 @@
+diff --git a/django/urls/resolvers.py b/django/urls/resolvers.py
+--- a/django/urls/resolvers.py
++++ b/django/urls/resolvers.py
+@@ -15,7 +15,7 @@
+ from django.conf import settings
+ from django.core.checks import Error, Warning
+ from django.core.checks.urls import check_resolver
+-from django.core.exceptions import ImproperlyConfigured
++from django.core.exceptions import ImproperlyConfigured, ViewDoesNotExist
+ from django.utils.datastructures import MultiValueDict
+ from django.utils.functional import cached_property
+ from django.utils.http import RFC3986_SUBDELIMS, escape_leading_slashes
+@@ -405,7 +405,20 @@
+         # All handlers take (request, exception) arguments except handler500
+         # which takes (request).
+         for status_code, num_parameters in [(400, 2), (403, 2), (404, 2), (500, 1)]:
+-            handler, param_dict = self.resolve_error_handler(status_code)
++            callback = getattr(self.urlconf_module, 'handler%s' % status_code, None)
++            if not callback:
++                # No handler specified in file; use the default handler.
++                from django.conf import urls
++                callback = getattr(urls, 'handler%s' % status_code)
++            try:
++                handler = get_callable(callback)
++            except (ImportError, ViewDoesNotExist) as e:
++                msg = "The custom handler{status_code} view '{path}' could not be imported.".format(
++                    status_code=status_code,
++                    path=callback,
++                )
++                messages.append(Error(msg, id='urls.E009', hint=str(e)))
++                continue
+             signature = inspect.signature(handler)
+             args = [None] * num_parameters
+             try:
+diff --git a/docs/ref/checks.txt b/docs/ref/checks.txt
+--- a/docs/ref/checks.txt
++++ b/docs/ref/checks.txt
+@@ -473,6 +473,8 @@
+   end with a slash.
+ * **urls.E007**: The custom ``handlerXXX`` view ``'path.to.view'`` does not
+   take the correct number of arguments (…).
++* **urls.E009**: The custom ``handlerXXX`` view ``'path.to.view'`` could
++  not be imported.
+ 
+ ``contrib`` app checks
+ ======================
+diff --git a/tests/check_framework/urls/bad_error_handlers_invalid_path.py b/tests/check_framework/urls/bad_error_handlers_invalid_path.py
+new file mode 100644
+--- /dev/null
++++ b/tests/check_framework/urls/bad_error_handlers_invalid_path.py
+@@ -0,0 +1,6 @@
++urlpatterns = []
++
++handler400 = 'django.views.bad_handler'
++handler403 = 'django.invalid_module.bad_handler'
++handler404 = 'invalid_module.bad_handler'
++handler500 = 'django'

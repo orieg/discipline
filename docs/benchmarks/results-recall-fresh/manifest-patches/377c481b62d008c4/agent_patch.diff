@@ -1,0 +1,18 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -497,7 +497,13 @@
+         compiler = outer_query.get_compiler(using)
+         result = compiler.execute_sql(SINGLE)
+         if result is None:
+-            result = [None] * len(outer_query.annotation_select)
++            # Handle Coalesce expressions with constant fallbacks.
++            result = [
++                annotation.resolve_expression(outer_query).get_fallback_value()
++                if isinstance(annotation, Coalesce)
++                else None
++                for alias, annotation in outer_query.annotation_select.items()
++            ]
+ 
+         converters = compiler.get_converters(outer_query.annotation_select.values())
+         result = next(compiler.apply_converters((result,), converters))

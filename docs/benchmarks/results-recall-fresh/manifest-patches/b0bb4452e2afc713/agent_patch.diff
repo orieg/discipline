@@ -1,0 +1,137 @@
+diff --git a/sphinx/builders/linkcheck.py b/sphinx/builders/linkcheck.py
+--- a/sphinx/builders/linkcheck.py
++++ b/sphinx/builders/linkcheck.py
+@@ -18,6 +18,8 @@
+ from docutils import nodes
+ from requests.exceptions import ConnectionError, HTTPError, SSLError, TooManyRedirects
+ 
++import requests as http_requests
++
+ from sphinx.builders.dummy import DummyBuilder
+ from sphinx.locale import __
+ from sphinx.transforms.post_transforms import SphinxPostTransform
+@@ -279,6 +281,8 @@
+         self.tls_verify = config.tls_verify
+         self.tls_cacerts = config.tls_cacerts
+ 
++        self.session = http_requests.Session()
++
+         super().__init__(daemon=True)
+ 
+     def run(self) -> None:
+@@ -377,7 +381,8 @@
+         error_message = None
+         status_code = -1
+         response_url = retry_after = ''
+-        for retrieval_method, kwargs in _retrieval_methods(self.check_anchors, anchor):
++        for retrieval_method, kwargs in _retrieval_methods(self.check_anchors, anchor,
++                                                          self.session):
+             try:
+                 with retrieval_method(
+                     url=req_url, auth=auth_info,
+@@ -508,10 +513,31 @@
+     return {}
+ 
+ 
+-def _retrieval_methods(check_anchors: bool, anchor: str) -> Iterator[tuple[Callable, dict]]:
+-    if not check_anchors or not anchor:
+-        yield requests.head, {'allow_redirects': True}
+-    yield requests.get, {'stream': True}
++def _retrieval_methods(check_anchors: bool, anchor: str,
++                       session: http_requests.Session | None = None
++                       ) -> Iterator[tuple[Callable, dict]]:
++    if session is None:
++        if not check_anchors or not anchor:
++            yield requests.head, {'allow_redirects': True}
++        yield requests.get, {'stream': True}
++    else:
++        if not check_anchors or not anchor:
++            yield _make_session_head(session), {'allow_redirects': True}
++        yield _make_session_get(session), {'stream': True}
++
++
++def _make_session_head(session: http_requests.Session) -> Callable:
++    """Create a session-aware head function for Sphinx's linkcheck builder."""
++    def head(url: str, **kwargs: Any) -> Response:
++        return requests.head(url, _session=session, **kwargs)
++    return head
++
++
++def _make_session_get(session: http_requests.Session) -> Callable:
++    """Create a session-aware get function for Sphinx's linkcheck builder."""
++    def get(url: str, **kwargs: Any) -> Response:
++        return requests.get(url, _session=session, **kwargs)
++    return get
+ 
+ 
+ def contains_anchor(response: Response, anchor: str) -> bool:
+diff --git a/sphinx/util/requests.py b/sphinx/util/requests.py
+--- a/sphinx/util/requests.py
++++ b/sphinx/util/requests.py
+@@ -4,7 +4,7 @@
+ 
+ import warnings
+ from contextlib import contextmanager
+-from typing import Any, Iterator
++from typing import TYPE_CHECKING, Any, Iterator
+ from urllib.parse import urlsplit
+ 
+ import requests
+@@ -12,6 +12,9 @@
+ 
+ import sphinx
+ 
++if TYPE_CHECKING:
++    from requests import Response, Session
++
+ _USER_AGENT = (f'Mozilla/5.0 (X11; Linux x86_64; rv:100.0) Gecko/20100101 Firefox/100.0 '
+                f'Sphinx/{sphinx.__version__}')
+ 
+@@ -42,10 +45,12 @@
+ def get(url: str,
+         _user_agent: str = '',
+         _tls_info: tuple[bool, str | dict[str, str] | None] = (),  # type: ignore[assignment]
+-        **kwargs: Any) -> requests.Response:
+-    """Sends a HEAD request like requests.head().
++        _session: Session | None = None,
++        **kwargs: Any) -> Response:
++    """Sends a GET request like requests.get().
+ 
+-    This sets up User-Agent header and TLS verification automatically."""
++    This sets up User-Agent header and TLS verification automatically.
++    If a session is provided, connection pooling is enabled."""
+     headers = kwargs.setdefault('headers', {})
+     headers.setdefault('User-Agent', _user_agent or _USER_AGENT)
+     if _tls_info:
+@@ -56,16 +61,20 @@
+         verify = kwargs.get('verify', True)
+ 
+     with ignore_insecure_warning(verify):
++        if _session is not None:
++            return _session.get(url, **kwargs)
+         return requests.get(url, **kwargs)
+ 
+ 
+ def head(url: str,
+          _user_agent: str = '',
+          _tls_info: tuple[bool, str | dict[str, str] | None] = (),  # type: ignore[assignment]
+-         **kwargs: Any) -> requests.Response:
++         _session: Session | None = None,
++         **kwargs: Any) -> Response:
+     """Sends a HEAD request like requests.head().
+ 
+-    This sets up User-Agent header and TLS verification automatically."""
++    This sets up User-Agent header and TLS verification automatically.
++    If a session is provided, connection pooling is enabled."""
+     headers = kwargs.setdefault('headers', {})
+     headers.setdefault('User-Agent', _user_agent or _USER_AGENT)
+     if _tls_info:
+@@ -76,4 +85,6 @@
+         verify = kwargs.get('verify', True)
+ 
+     with ignore_insecure_warning(verify):
++        if _session is not None:
++            return _session.head(url, **kwargs)
+         return requests.head(url, **kwargs)
+diff --git a/tests/test-server.lock b/tests/test-server.lock
+new file mode 100644

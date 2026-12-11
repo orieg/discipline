@@ -1,0 +1,93 @@
+diff --git a/django/core/checks/model_checks.py b/django/core/checks/model_checks.py
+--- a/django/core/checks/model_checks.py
++++ b/django/core/checks/model_checks.py
+@@ -10,6 +10,9 @@
+ @register(Tags.models)
+ def check_all_models(app_configs=None, **kwargs):
+     db_table_models = defaultdict(list)
++    # Track index and constraint names across all models.
++    index_names = defaultdict(list)
++    constraint_names = defaultdict(list)
+     errors = []
+     if app_configs is None:
+         models = apps.get_models()
+@@ -29,6 +32,36 @@
+             )
+         else:
+             errors.extend(model.check(**kwargs))
++        # Check for duplicate index names within the same model.
++        seen_index_names = {}
++        for index in model._meta.indexes:
++            if index.name:
++                if index.name in seen_index_names:
++                    errors.append(
++                        Error(
++                            "index name '%s' is not unique for model %s."
++                            % (index.name, model._meta.label),
++                            id='models.E029',
++                        )
++                    )
++                else:
++                    seen_index_names[index.name] = model
++                    index_names[index.name].append(model._meta.label)
++        # Check for duplicate constraint names within the same model.
++        seen_constraint_names = {}
++        for constraint in model._meta.constraints:
++            if constraint.name:
++                if constraint.name in seen_constraint_names:
++                    errors.append(
++                        Error(
++                            "constraint name '%s' is not unique for model %s."
++                            % (constraint.name, model._meta.label),
++                            id='models.E031',
++                        )
++                    )
++                else:
++                    seen_constraint_names[constraint.name] = model
++                    constraint_names[constraint.name].append(model._meta.label)
+     for db_table, model_labels in db_table_models.items():
+         if len(model_labels) != 1:
+             errors.append(
+@@ -39,6 +72,24 @@
+                     id='models.E028',
+                 )
+             )
++    for index_name, model_labels in index_names.items():
++        if len(model_labels) > 1:
++            errors.append(
++                Error(
++                    "index name '%s' is not unique amongst models: %s."
++                    % (index_name, ', '.join(model_labels)),
++                    id='models.E030',
++                )
++            )
++    for constraint_name, model_labels in constraint_names.items():
++        if len(model_labels) > 1:
++            errors.append(
++                Error(
++                    "constraint name '%s' is not unique amongst models: %s."
++                    % (constraint_name, ', '.join(model_labels)),
++                    id='models.E032',
++                )
++            )
+     return errors
+ 
+ 
+diff --git a/docs/ref/checks.txt b/docs/ref/checks.txt
+--- a/docs/ref/checks.txt
++++ b/docs/ref/checks.txt
+@@ -306,6 +306,14 @@
+ * **models.W027**: ``<database>`` does not support check constraints.
+ * **models.E028**: ``db_table`` ``<db_table>`` is used by multiple models:
+   ``<model list>``.
++* **models.E029**: Index name ``<index name>`` is not unique for model
++  ``<model>``.
++* **models.E030**: Index name ``<index name>`` is not unique amongst models:
++  ``<model list>``.
++* **models.E031**: Constraint name ``<constraint name>`` is not unique for
++  model ``<model>``.
++* **models.E032**: Constraint name ``<constraint name>`` is not unique amongst
++  models: ``<model list>``.
+ 
+ Security
+ --------

@@ -1,0 +1,20 @@
+diff --git a/src/_pytest/assertion/rewrite.py b/src/_pytest/assertion/rewrite.py
+--- a/src/_pytest/assertion/rewrite.py
++++ b/src/_pytest/assertion/rewrite.py
+@@ -1077,6 +1077,16 @@
+         if isinstance(comp.left, ast.Name) and comp.left.id in self.variables_overwrite:
+             comp.left.id = self.variables_overwrite[comp.left.id]
+         left_res, left_expl = self.visit(comp.left)
++        # If the left operand is a NamedExpr (walrus operator), we need to
++        # ensure it's evaluated before the comparators are visited, because
++        # the comparators might reference the variable assigned by the
++        # NamedExpr. See issue #11028.
++        if isinstance(comp.left, namedExpr):
++            left_res_var = self.variable()
++            self.statements.append(
++                ast.Assign([ast.Name(left_res_var, ast.Store())], left_res)
++            )
++            left_res = ast.Name(left_res_var, ast.Load())
+         if isinstance(comp.left, (ast.Compare, ast.BoolOp)):
+             left_expl = f"({left_expl})"
+         res_variables = [self.variable() for i in range(len(comp.ops))]

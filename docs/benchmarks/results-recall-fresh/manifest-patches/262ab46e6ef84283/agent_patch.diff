@@ -1,0 +1,14 @@
+diff --git a/sympy/core/numbers.py b/sympy/core/numbers.py
+--- a/sympy/core/numbers.py
++++ b/sympy/core/numbers.py
+@@ -1042,7 +1042,9 @@
+                 # it's a hexadecimal (coming from a pickled object)
+                 # assume that it is in standard form
+                 num = list(num)
+-                num[1] = long(num[1], 16)
++                # In Python 2, hex() returns a string with an 'L' suffix
++                # for long integers. We need to strip that for compatibility.
++                num[1] = long(num[1].rstrip('Ll'), 16)
+                 _mpf_ = tuple(num)
+             else:
+                 if len(num) == 4:

@@ -1,0 +1,59 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -536,7 +536,7 @@
+         mod = importlib.util.module_from_spec(spec)
+         sys.modules[module_name] = mod
+         spec.loader.exec_module(mod)  # type: ignore[union-attr]
+-        insert_missing_modules(sys.modules, module_name)
++        insert_missing_modules(sys.modules, module_name, path)
+         return mod
+ 
+     pkg_path = resolve_package_path(path)
+@@ -624,7 +624,11 @@
+     return ".".join(path_parts)
+ 
+ 
+-def insert_missing_modules(modules: Dict[str, ModuleType], module_name: str) -> None:
++def insert_missing_modules(
++    modules: Dict[str, ModuleType],
++    module_name: str,
++    path: Optional[Path] = None,
++) -> None:
+     """
+     Used by ``import_path`` to create intermediate modules when using mode=importlib.
+ 
+@@ -633,9 +637,13 @@
+     otherwise "src.tests.test_foo" is not importable by ``__import__``.
+     """
+     module_parts = module_name.split(".")
++    total_parts = len(module_parts)
+     child_module: Union[ModuleType, None] = None
+     module: Union[ModuleType, None] = None
+     child_name: str = ""
++    # Determine the starting path for __path__ calculations.
++    # This is the directory containing the file being imported.
++    start_path: Optional[Path] = path.parent if path is not None else None
+     while module_name:
+         if module_name not in modules:
+             try:
+@@ -651,6 +659,19 @@
+                     module_name,
+                     doc="Empty module created by pytest's importmode=importlib.",
+                 )
++                # For namespace packages (those without __init__.py),
++                # we need to set __path__ so that relative imports can find
++                # sibling modules. Calculate the package directory by stripping
++                # the appropriate number of parent directories from start_path.
++                if start_path is not None:
++                    current_parts = len(module_name.split("."))
++                    parts_to_strip = total_parts - current_parts - 1
++                    pkg_path: Path = start_path
++                    for _ in range(parts_to_strip):
++                        pkg_path = pkg_path.parent
++                    # Check if this is a namespace package (no __init__.py)
++                    if not pkg_path.joinpath("__init__.py").is_file():
++                        module.__path__ = [str(pkg_path)]  # type: ignore[attr-defined]
+         else:
+             module = modules[module_name]
+         if child_module:

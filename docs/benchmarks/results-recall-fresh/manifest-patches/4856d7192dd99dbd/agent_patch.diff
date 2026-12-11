@@ -1,0 +1,85 @@
+diff --git a/django/utils/cache.py b/django/utils/cache.py
+--- a/django/utils/cache.py
++++ b/django/utils/cache.py
+@@ -60,8 +60,25 @@
+             return '%s=%s' % (t[0], t[1])
+ 
+     if response.get('Cache-Control'):
+-        cc = cc_delim_re.split(response['Cache-Control'])
+-        cc = dict(dictitem(el) for el in cc)
++        # Handle no-cache specially since multiple field names can be specified
++        # Collect all no-cache field names into a list, others go into dict
++        cc_nocache = []
++        cc = {}
++        for el in cc_delim_re.split(response['Cache-Control']):
++            key, value = dictitem(el)
++            if key == 'no-cache':
++                if value is True:
++                    # Bare no-cache takes precedence
++                    cc_nocache = True
++                else:
++                    cc_nocache.append(value)
++            else:
++                cc[key] = value
++        # Replace cc['no-cache'] if it was a bare no-cache
++        if cc_nocache is True:
++            cc['no-cache'] = True
++        elif cc_nocache:
++            cc['no-cache'] = cc_nocache if len(cc_nocache) > 1 else cc_nocache[0]
+     else:
+         cc = {}
+ 
+@@ -77,10 +94,51 @@
+     elif 'public' in cc and 'private' in kwargs:
+         del cc['public']
+ 
++    # Handle no-cache specially since it can have multiple field names.
++    # See https://www.w3.org/Protocols/rfc2616/rfc2616-sec14.html#sec14.9
++    if 'no-cache' in cc and kwargs.get('no_cache') is True:
++        # no_cache=True takes precedence, replace any no-cache=<field> with bare no-cache
++        cc['no-cache'] = True
++    elif 'no-cache' in cc and kwargs.get('no_cache'):
++        # Accumulate field names - store as list
++        existing = cc['no-cache']
++        if isinstance(existing, str):
++            # Existing is a field name, accumulate
++            cc['no-cache'] = [existing, kwargs['no_cache']]
++        elif isinstance(existing, list):
++            # Already a list, just append
++            existing.append(kwargs['no_cache'])
++        # else: bare no-cache (True), no need to add field names
++    elif kwargs.get('no_cache') is True:
++        # New bare no-cache
++        cc['no-cache'] = True
++    elif 'no_cache' in kwargs and kwargs['no_cache']:
++        # New no-cache with field name
++        cc['no-cache'] = kwargs['no_cache']
++
+     for (k, v) in kwargs.items():
++        if k == 'no_cache':
++            continue  # Already handled above
+         cc[k.replace('_', '-')] = v
+-    cc = ', '.join(dictvalue(el) for el in cc.items())
+-    response['Cache-Control'] = cc
++
++    # Output the Cache-Control header
++    # Handle no-cache specially: it can have multiple field names
++    result = []
++    if 'no-cache' in cc:
++        no_cache_value = cc['no-cache']
++        if no_cache_value is True:
++            result.append('no-cache')
++        elif isinstance(no_cache_value, list):
++            # Multiple field names
++            for field in no_cache_value:
++                result.append('no-cache=%s' % field)
++        else:
++            # Single field name
++            result.append('no-cache=%s' % no_cache_value)
++        del cc['no-cache']
++
++    result.extend(dictvalue(el) for el in cc.items())
++    response['Cache-Control'] = ', '.join(result)
+ 
+ 
+ def get_max_age(response):

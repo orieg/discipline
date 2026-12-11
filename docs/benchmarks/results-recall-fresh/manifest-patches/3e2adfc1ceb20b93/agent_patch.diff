@@ -1,0 +1,103 @@
+diff --git a/django/core/exceptions.py b/django/core/exceptions.py
+--- a/django/core/exceptions.py
++++ b/django/core/exceptions.py
+@@ -182,6 +182,99 @@
+     def __repr__(self):
+         return 'ValidationError(%s)' % self
+ 
++    def __eq__(self, other):
++        if not isinstance(other, ValidationError):
++            return NotImplemented
++        if hasattr(self, 'error_dict'):
++            if not hasattr(other, 'error_dict'):
++                return False
++            return self._error_dicts_equal(self.error_dict, other.error_dict)
++        if hasattr(self, 'message'):
++            if not hasattr(other, 'message'):
++                return False
++            return (
++                self.message == other.message
++                and self.code == other.code
++                and self._params_equal(self.params, other.params)
++            )
++        # List of errors
++        return self._error_lists_equal(self.error_list, other.error_list)
++
++    def __hash__(self):
++        if hasattr(self, 'error_dict'):
++            return hash(('dict', self._error_dict_hash(self.error_dict)))
++        if hasattr(self, 'message'):
++            return hash(('simple', self.message, self.code,
++                        self._params_hash(self.params)))
++        return hash(('list', self._error_list_hash(self.error_list)))
++
++    def _params_equal(self, params1, params2):
++        if params1 is None and params2 is None:
++            return True
++        if params1 is None or params2 is None:
++            return False
++        return params1 == params2
++
++    def _params_hash(self, params):
++        if params is None:
++            return None
++        return tuple(sorted(params.items()))
++
++    def _error_lists_equal(self, list1, list2):
++        if len(list1) != len(list2):
++            return False
++        # Create a set of errors from list2 for comparison
++        other_errors = list(list2)
++        for error1 in list1:
++            found = False
++            for i, error2 in enumerate(other_errors):
++                if self._errors_equal(error1, error2):
++                    other_errors.pop(i)
++                    found = True
++                    break
++            if not found:
++                return False
++        return True
++
++    def _error_list_hash(self, error_list):
++        return frozenset(self._error_hash(e) for e in error_list)
++
++    def _errors_equal(self, error1, error2):
++        if hasattr(error1, 'error_dict'):
++            if hasattr(error2, 'error_dict'):
++                return self._error_dicts_equal(error1.error_dict, error2.error_dict)
++            return False
++        if hasattr(error1, 'message'):
++            if hasattr(error2, 'message'):
++                return (
++                    error1.message == error2.message
++                    and error1.code == error2.code
++                    and self._params_equal(error1.params, error2.params)
++                )
++            return False
++        return self._error_lists_equal(error1.error_list, error2.error_list)
++
++    def _error_hash(self, error):
++        if hasattr(error, 'error_dict'):
++            return ('dict', self._error_dict_hash(error.error_dict))
++        if hasattr(error, 'message'):
++            return ('simple', error.message, error.code, self._params_hash(error.params))
++        return ('list', self._error_list_hash(error.error_list))
++
++    def _error_dicts_equal(self, dict1, dict2):
++        if set(dict1.keys()) != set(dict2.keys()):
++            return False
++        for field in dict1:
++            if not self._error_lists_equal(dict1[field], dict2[field]):
++                return False
++        return True
++
++    def _error_dict_hash(self, error_dict):
++        return frozenset(
++            (field, self._error_list_hash(errors))
++            for field, errors in error_dict.items()
++        )
++
+ 
+ class EmptyResultSet(Exception):
+     """A database query predicate is impossible."""

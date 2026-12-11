@@ -1,0 +1,96 @@
+diff --git a/astropy/io/fits/hdu/hdulist.py b/astropy/io/fits/hdu/hdulist.py
+--- a/astropy/io/fits/hdu/hdulist.py
++++ b/astropy/io/fits/hdu/hdulist.py
+@@ -383,6 +383,92 @@
+     def __exit__(self, type, value, traceback):
+         self.close()
+ 
++    def copy(self):
++        """
++        Return a shallow copy of the `HDUList`.
++
++        Returns
++        -------
++        hdul : HDUList
++            A shallow copy of the current `HDUList`.
++
++        See Also
++        --------
++        HDUList.__copy__
++
++        Examples
++        --------
++        >>> from astropy.io import fits
++        >>> with fits.open('input.fits') as hdul:
++        ...     hdul_copy = hdul.copy()  # doctest: +SKIP
++
++        """
++        return self.__copy__()
++
++    def __copy__(self):
++        """
++        Return a shallow copy of the `HDUList`.
++
++        The primary HDU (if present) is copied, but extension HDUs
++        are kept as references. This is in contrast to a deep copy,
++        where all HDU objects are also copied.
++
++        Returns
++        -------
++        hdul : HDUList
++            A shallow copy of the current `HDUList`.
++
++        See Also
++        --------
++        HDUList.__deepcopy__
++
++        Examples
++        --------
++        >>> from astropy.io import fits
++        >>> import copy
++        >>> with fits.open('input.fits') as hdul:
++        ...     hdul_copy = copy.copy(hdul)  # doctest: +SKIP
++
++        """
++        hdus = []
++        for idx, hdu in enumerate(self):
++            if idx == 0:
++                # Copy the primary HDU
++                hdus.append(hdu.copy())
++            else:
++                # Keep extension HDUs as references
++                hdus.append(hdu)
++        return self.__class__(hdus)
++
++    def __deepcopy__(self, memo):
++        """
++        Return a deep copy of the `HDUList`.
++
++        A deep copy means that both the `HDUList` and all HDU objects
++        within it are copied recursively.
++
++        Returns
++        -------
++        hdul : HDUList
++            A deep copy of the current `HDUList`.
++
++        See Also
++        --------
++        HDUList.__copy__
++
++        Examples
++        --------
++        >>> from astropy.io import fits
++        >>> import copy
++        >>> with fits.open('input.fits') as hdul:
++        ...     hdul_copy = copy.deepcopy(hdul)  # doctest: +SKIP
++
++        """
++        import copy as copy_mod
++        hdul_copy = self.__class__([copy_mod.deepcopy(hdu, memo)
++                                    for hdu in self])
++        return hdul_copy
++
+     @classmethod
+     def fromfile(cls, fileobj, mode=None, memmap=None,
+                  save_backup=False, cache=True, lazy_load_hdus=True,

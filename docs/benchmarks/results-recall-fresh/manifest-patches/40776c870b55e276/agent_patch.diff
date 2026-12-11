@@ -1,0 +1,23 @@
+diff --git a/lib/matplotlib/contour.py b/lib/matplotlib/contour.py
+--- a/lib/matplotlib/contour.py
++++ b/lib/matplotlib/contour.py
+@@ -1121,6 +1121,10 @@
+         """
+         Determine the contour levels and store in self.levels.
+         """
++        # Check if levels were explicitly provided by the user (either as
++        # kwarg or positional arg). If so, we should preserve them.
++        user_levels = self.levels is not None or (args and
++                                                 not isinstance(args[0], int))
+         if self.levels is None:
+             if args:
+                 levels_arg = args[0]
+@@ -1141,7 +1145,7 @@
+         if not self.filled:
+             inside = (self.levels > self.zmin) & (self.levels < self.zmax)
+             levels_in = self.levels[inside]
+-            if len(levels_in) == 0:
++            if len(levels_in) == 0 and not user_levels:
+                 self.levels = [self.zmin]
+                 _api.warn_external(
+                     "No contour levels were found within the data range.")

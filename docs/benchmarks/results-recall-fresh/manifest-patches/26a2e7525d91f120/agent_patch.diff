@@ -1,0 +1,27 @@
+diff --git a/sphinx/util/rst.py b/sphinx/util/rst.py
+--- a/sphinx/util/rst.py
++++ b/sphinx/util/rst.py
+@@ -103,6 +103,10 @@
+ def append_epilog(content: StringList, epilog: str) -> None:
+     """Append a string to content body as epilog."""
+     if epilog:
+-        content.append('', '<generated>', 0)
++        if content.items:
++            source = content.source(0)
++        else:
++            source = '<generated>'
++        content.append('', source, len(content))
+         for lineno, line in enumerate(epilog.splitlines()):
+             content.append(line, '<rst_epilog>', lineno)
+diff --git a/tests/test_parser.py b/tests/test_parser.py
+--- a/tests/test_parser.py
++++ b/tests/test_parser.py
+@@ -29,8 +29,6 @@
+             'Sphinx is a document generator')
+     parser.parse(text, document)
+     (content, _), _ = RSTStateMachine().run.call_args
+-   assert list(content.xitems()) == []
+-
+     assert list(content.xitems()) == [('dummy.rst', 0, 'hello Sphinx world'),
+                                       ('dummy.rst', 1, 'Sphinx is a document generator')]
+ 

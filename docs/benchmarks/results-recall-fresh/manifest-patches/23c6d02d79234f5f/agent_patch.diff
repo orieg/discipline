@@ -1,0 +1,19 @@
+diff --git a/sphinx/util/cfamily.py b/sphinx/util/cfamily.py
+--- a/sphinx/util/cfamily.py
++++ b/sphinx/util/cfamily.py
+@@ -417,9 +417,12 @@
+                     name = self.matched_text
+                     self.skip_ws()
+                     if self.skip_string_and_ws('('):
+-                        self.fail('Parameterized GNU style attribute not yet supported.')
+-                    attrs.append(ASTGnuAttribute(name, None))
+-                    # TODO: parse arguments for the attribute
++                        args = self._parse_balanced_token_seq(end=[')'])
++                        if not self.skip_string_and_ws(')'):
++                            self.fail("Expected ')' to end parameterized GNU attribute.")
++                    else:
++                        args = None
++                    attrs.append(ASTGnuAttribute(name, args))
+                 if self.skip_string_and_ws(','):
+                     continue
+                 elif self.skip_string_and_ws(')'):

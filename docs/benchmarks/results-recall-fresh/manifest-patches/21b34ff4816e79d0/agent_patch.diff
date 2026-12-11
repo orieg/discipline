@@ -1,0 +1,89 @@
+diff --git a/pylint/checkers/base_checker.py b/pylint/checkers/base_checker.py
+--- a/pylint/checkers/base_checker.py
++++ b/pylint/checkers/base_checker.py
+@@ -45,6 +45,15 @@
+             self.name = self.name.lower()
+         self.linter = linter
+ 
++        # Check for deprecated __implements__ attribute
++        if hasattr(self, "__implements__"):
++            warnings.warn(
++                "Using __implements__ for checkers is deprecated and will be "
++                "removed in pylint 3.0. Please use inheritance instead.",
++                DeprecationWarning,
++                stacklevel=2,
++            )
++
+         _ArgumentsProvider.__init__(self, linter)
+ 
+     def __gt__(self, other: Any) -> bool:
+diff --git a/pylint/interfaces.py b/pylint/interfaces.py
+--- a/pylint/interfaces.py
++++ b/pylint/interfaces.py
+@@ -6,6 +6,7 @@
+ 
+ from __future__ import annotations
+ 
++import abc
+ import warnings
+ from collections import namedtuple
+ from tokenize import TokenInfo
+@@ -48,9 +49,18 @@
+ CONFIDENCE_LEVEL_NAMES = [i.name for i in CONFIDENCE_LEVELS]
+ 
+ 
+-class Interface:
++class Interface(abc.ABC):
+     """Base class for interfaces."""
+ 
++    def __new__(cls, *args, **kwargs):
++        warnings.warn(
++            f"Instantiating '{cls.__name__}' is deprecated and will be removed in pylint 3.0. "
++            f"Use inheritance instead of instantiation for interfaces.",
++            DeprecationWarning,
++            stacklevel=2,
++        )
++        return super().__new__(cls)
++
+     @classmethod
+     def is_implemented_by(cls, instance):
+         with warnings.catch_warnings():
+diff --git a/pylint/reporters/base_reporter.py b/pylint/reporters/base_reporter.py
+--- a/pylint/reporters/base_reporter.py
++++ b/pylint/reporters/base_reporter.py
+@@ -17,6 +17,9 @@
+     from pylint.lint.pylinter import PyLinter
+     from pylint.reporters.ureports.nodes import Section
+ 
++# Track if we've already warned about __implements__ usage
++_warned_implements: bool = False
++
+ 
+ class BaseReporter:
+     """Base class for reporters.
+@@ -37,6 +40,25 @@
+         # Build the path prefix to strip to get relative paths
+         self.path_strip_prefix = os.getcwd() + os.sep
+ 
++        # Check for deprecated __implements__ attribute
++        global _warned_implements  # noqa: PLW0603
++        if hasattr(self, "__implements__"):
++            if not _warned_implements:
++                warn(
++                    "Using __implements__ for reporters is deprecated and will be "
++                    "removed in pylint 3.0. Please use inheritance instead.",
++                    UserWarning,
++                    stacklevel=2,
++                )
++                _warned_implements = True
++            else:
++                warn(
++                    "Using __implements__ for reporters is deprecated and will be "
++                    "removed in pylint 3.0. Please use inheritance instead.",
++                    DeprecationWarning,
++                    stacklevel=2,
++                )
++
+     def handle_message(self, msg: Message) -> None:
+         """Handle a new message triggered on the current file."""
+         self.messages.append(msg)

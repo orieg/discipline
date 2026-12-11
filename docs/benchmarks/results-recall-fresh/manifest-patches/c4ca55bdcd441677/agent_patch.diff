@@ -1,0 +1,13 @@
+diff --git a/sympy/functions/elementary/hyperbolic.py b/sympy/functions/elementary/hyperbolic.py
+--- a/sympy/functions/elementary/hyperbolic.py
++++ b/sympy/functions/elementary/hyperbolic.py
+@@ -948,6 +948,9 @@
+     def _eval_is_finite(self):
+         return (1/self._reciprocal_of(self.args[0])).is_finite
+ 
++    def _eval_expand_trig(self, **hints):
++        return self._calculate_reciprocal("_eval_expand_trig", **hints)
++
+ 
+ class csch(ReciprocalHyperbolicFunction):
+     r"""

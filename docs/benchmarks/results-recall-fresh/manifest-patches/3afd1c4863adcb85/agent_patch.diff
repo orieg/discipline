@@ -1,0 +1,25 @@
+diff --git a/django/utils/timezone.py b/django/utils/timezone.py
+--- a/django/utils/timezone.py
++++ b/django/utils/timezone.py
+@@ -104,7 +104,20 @@
+ 
+ def _get_timezone_name(timezone):
+     """Return the name of ``timezone``."""
+-    return timezone.tzname(None)
++    tzname = timezone.tzname(None)
++    # datetime.timezone uses names like 'UTC+05:00' which are interpreted
++    # as POSIX-style timezones by PostgreSQL, resulting in an inverted offset.
++    # See https://www.postgresql.org/docs/current/datatype-datetime.html
++    # Return '+HH:MM' or '-HH:MM' format which PostgreSQL interprets correctly.
++    # isinstance checks against datetime.timezone (imported at module level)
++    if type(timezone).__name__ == 'timezone' and type(timezone).__module__ == 'datetime':
++        # This is a datetime.timezone instance
++        offset = timezone.utcoffset(None)
++        if offset is not None and offset.total_seconds() != 0:
++            sign = '+' if offset.total_seconds() >= 0 else '-'
++            hhmm = '%02d%02d' % divmod(abs(int(offset.total_seconds() // 60)), 60)
++            return sign + hhmm
++    return tzname
+ 
+ # Timezone selection functions.
+ 

@@ -1,0 +1,142 @@
+diff --git a/xarray/__init__.py b/xarray/__init__.py
+--- a/xarray/__init__.py
++++ b/xarray/__init__.py
+@@ -16,7 +16,7 @@
+ from .core.alignment import align, broadcast
+ from .core.combine import combine_by_coords, combine_nested
+ from .core.common import ALL_DIMS, full_like, ones_like, zeros_like
+-from .core.computation import apply_ufunc, corr, cov, dot, polyval, unify_chunks, where
++from .core.computation import apply_ufunc, corr, cov, cross, dot, polyval, unify_chunks, where
+ from .core.concat import concat
+ from .core.dataarray import DataArray
+ from .core.dataset import Dataset
+@@ -56,6 +56,7 @@
+     "combine_by_coords",
+     "combine_nested",
+     "concat",
++    "cross",
+     "decode_cf",
+     "dot",
+     "cov",
+diff --git a/xarray/core/computation.py b/xarray/core/computation.py
+--- a/xarray/core/computation.py
++++ b/xarray/core/computation.py
+@@ -1762,3 +1762,118 @@
+         out.append(obj._from_temp_dataset(ds) if isinstance(obj, DataArray) else ds)
+ 
+     return tuple(out)
++
++
++def cross(a, b, dim=None):
++    """Compute the cross product of two vectors.
++
++    Parameters
++    ----------
++    a : DataArray or Variable
++        First input as DataArray or Variable.
++    b : DataArray or Variable
++        Second input as DataArray or Variable.
++    dim : str, optional
++        Which dimension to compute the cross product over. If not specified,
++        the last dimension is used.
++
++    Returns
++    -------
++    DataArray or Variable
++        Cross product of a and b.
++
++    See Also
++    --------
++    numpy.cross
++    xarray.apply_ufunc
++
++    Examples
++    --------
++    >>> a = xr.DataArray(np.arange(3), dims=["x"])
++    >>> b = xr.DataArray(np.arange(3, 6), dims=["x"])
++    >>> xr.cross(a, b, dim="x")
++    <xarray.DataArray (x: 3)>
++    array([ 3,  6,  3])
++    Dimensions without coordinates: x
++    """
++    from .dataarray import DataArray
++    from .variable import Variable
++
++    if dim is None:
++        dim = a.dims[-1]
++
++    if dim not in a.dims or dim not in b.dims:
++        raise ValueError(f"dimension {dim!r} not in {a} or {b}")
++
++    # Get the size of the cross dimension for each array
++    a_size = a.sizes[dim]
++    b_size = b.sizes[dim]
++
++    # Determine the max size for broadcasting
++    max_size = max(a_size, b_size)
++
++    # Handle coordinate alignment and size padding
++    a_aligned = a
++    b_aligned = b
++
++    # Check if both inputs have coordinates for the specified dimension
++    # If so, we need to align them and fill missing values with 0
++    a_coord = a.coords.get(dim, None)
++    b_coord = b.coords.get(dim, None)
++
++    if a_coord is not None and b_coord is not None:
++        # Both have coordinates - need to align
++        a_coord_vals = a_coord.values
++        b_coord_vals = b_coord.values
++
++        # Get union of coordinate values
++        try:
++            all_coords = sorted(set(a_coord_vals) | set(b_coord_vals))
++        except TypeError:
++            # Can't sort mixed types, use asarray and unique
++            all_coords = np.concatenate([a_coord_vals, b_coord_vals])
++            all_coords = np.unique(all_coords)
++        all_coords = np.asarray(all_coords)
++        max_size = len(all_coords)
++
++        # Reindex both arrays to the union, filling missing with 0
++        if isinstance(a, DataArray):
++            a_aligned = a.reindex(**{dim: all_coords}, fill_value=0)
++        else:
++            a_aligned = a.reindex(**{dim: all_coords}, fill_value=0)
++
++        if isinstance(b, DataArray):
++            b_aligned = b.reindex(**{dim: all_coords}, fill_value=0)
++        else:
++            b_aligned = b.reindex(**{dim: all_coords}, fill_value=0)
++    else:
++        # No coordinates - may need to pad with zeros for size mismatch
++        if a_size < max_size:
++            if isinstance(a, DataArray):
++                a_aligned = a.assign_coords(**{dim: np.arange(a_size)})
++                a_aligned = a_aligned.reindex(**{dim: np.arange(max_size)}, fill_value=0)
++            else:
++                a_aligned = a.reindex(**{dim: np.arange(max_size)}, fill_value=0)
++
++        if b_size < max_size:
++            if isinstance(b, DataArray):
++                b_aligned = b.assign_coords(**{dim: np.arange(b_size)})
++                b_aligned = b_aligned.reindex(**{dim: np.arange(max_size)}, fill_value=0)
++            else:
++                b_aligned = b.reindex(**{dim: np.arange(max_size)}, fill_value=0)
++
++    # Determine output dtype
++    # np.cross returns the same dtype as the inputs (for most cases)
++    # but we need to handle mixed dtypes carefully
++    out_dtype = np.result_type(a_aligned.dtype, b_aligned.dtype)
++
++    result = apply_ufunc(
++        np.cross,
++        a_aligned,
++        b_aligned,
++        input_core_dims=[[dim], [dim]],
++        output_core_dims=[[dim]],
++        dask="parallelized",
++        output_dtypes=[out_dtype],
++    )
++    return result

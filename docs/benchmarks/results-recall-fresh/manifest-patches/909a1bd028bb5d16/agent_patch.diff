@@ -1,0 +1,42 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -330,17 +330,28 @@
+             return other
+         if isinstance(self, EmptyQuerySet):
+             return self
++        if self.query.combinator:
++            raise TypeError("Cannot use & operator with combined queryset.")
++        if other.query.combinator:
++            return NotImplemented
+         combined = self._chain()
+         combined._merge_known_related_objects(other)
+         combined.query.combine(other.query, sql.AND)
+         return combined
+ 
++    def __rand__(self, other):
++        raise TypeError("Cannot use & operator with combined queryset.")
++
+     def __or__(self, other):
+         self._merge_sanity_check(other)
+         if isinstance(self, EmptyQuerySet):
+             return other
+         if isinstance(other, EmptyQuerySet):
+             return self
++        if self.query.combinator:
++            raise TypeError("Cannot use | operator with combined queryset.")
++        if other.query.combinator:
++            return NotImplemented
+         query = self if self.query.can_filter() else self.model._base_manager.filter(pk__in=self.values('pk'))
+         combined = query._chain()
+         combined._merge_known_related_objects(other)
+@@ -349,6 +360,9 @@
+         combined.query.combine(other.query, sql.OR)
+         return combined
+ 
++    def __ror__(self, other):
++        raise TypeError("Cannot use | operator with combined queryset.")
++
+     ####################################
+     # METHODS THAT DO DATABASE QUERIES #
+     ####################################

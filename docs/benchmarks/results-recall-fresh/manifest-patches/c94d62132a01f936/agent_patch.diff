@@ -1,0 +1,227 @@
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -528,19 +528,65 @@
+                 module.load_configuration(self)
+ 
+     def _load_reporter(self):
+-        name = self._reporter_name.lower()
+-        if name in self._reporters:
+-            self.set_reporter(self._reporters[name]())
++        name = self._reporter_name
++        # Check if we have multiple output formats
++        if "," in name:
++            self.reporter = self._load_multi_reporter(name)
+         else:
+-            try:
+-                reporter_class = self._load_reporter_class()
+-            except (ImportError, AttributeError) as e:
+-                raise exceptions.InvalidReporterError(name) from e
++            name_lower = name.lower()
++            if name_lower in self._reporters:
++                self.set_reporter(self._reporters[name_lower]())
+             else:
+-                self.set_reporter(reporter_class())
++                try:
++                    reporter_class = self._load_reporter_class(name)
++                except (ImportError, AttributeError) as e:
++                    raise exceptions.InvalidReporterError(name) from e
++                else:
++                    self.set_reporter(reporter_class())
++
++    def _load_multi_reporter(self, name):
++        """Load multiple reporters for different output formats."""
++        formats = [f.strip() for f in name.split(",")]
++        reporters_list = []
++        for fmt in formats:
++            reporter, file_path = self._parse_format(fmt)
++            # Set linter reference on each reporter
++            reporter.linter = self
++            reporters_list.append((reporter, file_path))
++        multi_reporter = reporters.MultiReporter(reporters_list)
++        multi_reporter.linter = self
++        return multi_reporter
++
++    def _parse_format(self, fmt):
++        """Parse a format string to extract reporter class and optional file path.
++        
++        Format can be:
++        - 'text' - reporter name, outputs to stdout
++        - 'json' - reporter name, outputs to stdout
++        - 'json:output.json' - reporter name with file output
++        - 'module.ClassName' - custom reporter class, outputs to stdout
++        - 'module.ClassName:output.json' - custom reporter with file output
++        """
++        file_path = None
++        if ":" in fmt:
++            parts = fmt.split(":", 1)
++            fmt = parts[0].strip()
++            file_path = parts[1].strip()
++        
++        reporter = self._instantiate_reporter(fmt)
++        return reporter, file_path
++
++    def _instantiate_reporter(self, fmt):
++        """Instantiate a reporter from a format string."""
++        name_lower = fmt.lower()
++        if name_lower in self._reporters:
++            return self._reporters[name_lower]()
++        else:
++            reporter_class = self._load_reporter_class(fmt)
++            return reporter_class()
+ 
+-    def _load_reporter_class(self):
+-        qname = self._reporter_name
++    def _load_reporter_class(self, qname):
++        """Load a reporter class from a qualified name."""
+         module_part = astroid.modutils.get_module_part(qname)
+         module = astroid.modutils.load_module_from_name(module_part)
+         class_name = qname.split(".")[-1]
+@@ -552,6 +598,11 @@
+         self.reporter = reporter
+         reporter.linter = self
+ 
++    def close_output_files(self):
++        """Close all output files opened by reporters."""
++        if hasattr(self.reporter, "close_output_files"):
++            self.reporter.close_output_files()
++
+     def set_option(self, optname, value, action=None, optdict=None):
+         """overridden from config.OptionsProviderMixin to handle some
+         special options
+diff --git a/pylint/reporters/__init__.py b/pylint/reporters/__init__.py
+--- a/pylint/reporters/__init__.py
++++ b/pylint/reporters/__init__.py
+@@ -14,7 +14,7 @@
+ # Copyright (c) 2019, 2021 Pierre Sassoulas <pierre.sassoulas@gmail.com>
+ # Copyright (c) 2020 hippo91 <guillaume.peillex@gmail.com>
+ # Copyright (c) 2020 Anthony Sottile <asottile@umich.edu>
+-# Copyright (c) 2021 Marc Mueller <30130371+cdce8p@users.noreply.github.com>
++# Copyright (c) 2021 Marc Mueller <30130371+cdce8p@users.github.com>
+ 
+ # Licensed under the GPL: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ # For details: https://github.com/PyCQA/pylint/blob/master/LICENSE
+@@ -26,6 +26,7 @@
+ from pylint.reporters.base_reporter import BaseReporter
+ from pylint.reporters.collecting_reporter import CollectingReporter
+ from pylint.reporters.json_reporter import JSONReporter
++from pylint.reporters.multi_reporter import MultiReporter
+ from pylint.reporters.reports_handler_mix_in import ReportsHandlerMixIn
+ 
+ 
+@@ -34,4 +35,4 @@
+     utils.register_plugins(linter, __path__[0])
+ 
+ 
+-__all__ = ["BaseReporter", "ReportsHandlerMixIn", "JSONReporter", "CollectingReporter"]
++__all__ = ["BaseReporter", "ReportsHandlerMixIn", "JSONReporter", "CollectingReporter", "MultiReporter"]
+diff --git a/pylint/reporters/multi_reporter.py b/pylint/reporters/multi_reporter.py
+new file mode 100644
+--- /dev/null
++++ b/pylint/reporters/multi_reporter.py
+@@ -0,0 +1,105 @@
++# Licensed under the GPL: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
++# For details: https://github.com/PyCQA/pylint/blob/master/LICENSE
++
++"""Multi reporter module for handling multiple output formats."""
++
++import os
++import sys
++from typing import List, Tuple, Optional
++
++from pylint.reporters.base_reporter import BaseReporter
++
++
++class MultiReporter(BaseReporter):
++    """Reporter that manages multiple reporters for different output formats."""
++
++    def __init__(self, reporters: List[Tuple[BaseReporter, Optional[str]]]):
++        """Initialize MultiReporter with a list of (reporter, file_path) tuples.
++        
++        Args:
++            reporters: List of tuples containing (reporter_instance, file_path_or_None)
++                      If file_path is provided, the reporter writes to that file.
++                      Otherwise, it writes to stdout (or the output set via set_output).
++        """
++        self.linter = None
++        self.reporters = [r for r, _ in reporters]
++        self._file_paths = [fp for _, fp in reporters]
++        self._file_handles = []
++        self._output = None  # For stdout output
++        
++        # Build the path prefix to strip to get relative paths (from BaseReporter)
++        self.path_strip_prefix = os.getcwd() + os.sep
++        
++        # Open file handles for reporters that have file paths
++        for reporter, file_path in zip(self.reporters, self._file_paths):
++            if file_path is not None:
++                # Open file for this reporter
++                file_handle = open(file_path, "w", encoding="utf-8")
++                reporter.out = file_handle
++                self._file_handles.append(file_handle)
++            else:
++                self._file_handles.append(None)
++
++    def set_output(self, output=None):
++        """Set the output for reporters that don't have a file path.
++        
++        This is intentionally not supported for multi-reporter mode
++        as the output routing is handled per-reporter.
++        
++        Raises:
++            NotImplementedError: Always raised as set_output is not supported
++                                 for multi-reporter mode.
++        """
++        raise NotImplementedError(
++            "set_output is not supported for multi-format output. "
++            "Use 'format:output_file' syntax to specify output files."
++        )
++
++    def writeln(self, string=""):
++        """Write a line to all reporters."""
++        for reporter, file_path in zip(self.reporters, self._file_paths):
++            # All reporters should receive the output
++            # If they have a file path, they write to that file
++            # Otherwise, they write to their output (stdout or redirected)
++            print(string, file=reporter.out)
++
++    def handle_message(self, msg):
++        """Handle a message and forward to all reporters."""
++        for reporter in self.reporters:
++            reporter.handle_message(msg)
++
++    def display_messages(self, layout):
++        """Display messages through all reporters."""
++        for reporter in self.reporters:
++            reporter.display_messages(layout)
++
++    def display_reports(self, layout):
++        """Display reports through all reporters."""
++        for reporter in self.reporters:
++            reporter.display_reports(layout)
++
++    def _display(self, layout):
++        """Do nothing - display is handled by individual reporters."""
++        pass
++
++    def on_set_current_module(self, module, filepath):
++        """Forward on_set_current_module to all reporters."""
++        for reporter in self.reporters:
++            reporter.on_set_current_module(module, filepath)
++
++    def on_close(self, stats, previous_stats):
++        """Forward on_close to all reporters."""
++        for reporter in self.reporters:
++            reporter.on_close(stats, previous_stats)
++
++    def close_output_files(self):
++        """Close all file handles that were opened for reporters with file paths."""
++        for f in self._file_handles:
++            if f and not f.closed:
++                f.close()
++        self._file_handles.clear()
++
++    @property
++    def out(self):
++        """Return the default output (for backward compatibility)."""
++        return self._output or sys.stdout

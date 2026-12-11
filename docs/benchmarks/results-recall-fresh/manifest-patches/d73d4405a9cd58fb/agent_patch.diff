@@ -1,0 +1,20 @@
+diff --git a/sympy/polys/matrices/sdm.py b/sympy/polys/matrices/sdm.py
+--- a/sympy/polys/matrices/sdm.py
++++ b/sympy/polys/matrices/sdm.py
+@@ -902,10 +902,14 @@
+             Aij = Ai[j]
+             Ainz = set(Ai)
+             Ajnz = set(Aj)
++            # The pivot row Aj is not normalized yet, so we need to divide by
++            # Aj[j] to get the correct cancellation factor.
++            Ajj = Aj[j]
++            scale = Aij / Ajj
+             for k in Ajnz - Ainz:
+-                Ai[k] = - Aij * Aj[k]
++                Ai[k] = - scale * Aj[k]
+             for k in Ajnz & Ainz:
+-                Aik = Ai[k] - Aij * Aj[k]
++                Aik = Ai[k] - scale * Aj[k]
+                 if Aik:
+                     Ai[k] = Aik
+                 else:

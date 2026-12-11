@@ -1,0 +1,85 @@
+diff --git a/sklearn/metrics/ranking.py b/sklearn/metrics/ranking.py
+--- a/sklearn/metrics/ranking.py
++++ b/sklearn/metrics/ranking.py
+@@ -217,7 +217,8 @@
+                                  sample_weight=sample_weight)
+ 
+ 
+-def roc_auc_score(y_true, y_score, average="macro", sample_weight=None):
++def roc_auc_score(y_true, y_score, average="macro", sample_weight=None,
++                  max_fpr=None):
+     """Compute Area Under the Receiver Operating Characteristic Curve (ROC AUC)
+     from prediction scores.
+ 
+@@ -257,6 +258,16 @@
+     sample_weight : array-like of shape = [n_samples], optional
+         Sample weights.
+ 
++    max_fpr : float, optional (default=None)
++        If not None, the standardized partial AUC [1]_ is computed.
++        It is the area under the ROC curve from false positive rate (FPR) of
++        0 to `max_fpr`. The partial AUC is standardized by subtracting the
++        minimum possible AUC and dividing by the maximum possible AUC.
++        The McClish correction [2]_ is applied, which transforms the partial
++        AUC to a value between 0.5 (worst) and 1.0 (best).
++
++        .. versionadded:: 0.22
++
+     Returns
+     -------
+     auc : float
+@@ -285,14 +296,51 @@
+     0.75
+ 
+     """
++    if max_fpr is not None and not (0 < max_fpr <= 1):
++        raise ValueError("max_fpr should be > 0 and <= 1, got: {}"
++                         .format(max_fpr))
++
+     def _binary_roc_auc_score(y_true, y_score, sample_weight=None):
+         if len(np.unique(y_true)) != 2:
+             raise ValueError("Only one class present in y_true. ROC AUC score "
+                              "is not defined in that case.")
+ 
+-        fpr, tpr, tresholds = roc_curve(y_true, y_score,
+-                                        sample_weight=sample_weight)
+-        return auc(fpr, tpr)
++        fpr, tpr, thresholds = roc_curve(y_true, y_score,
++                                         sample_weight=sample_weight)
++        if max_fpr is None:
++            return auc(fpr, tpr)
++        elif max_fpr == 1:
++            return auc(fpr, tpr)
++        else:
++            # Compute partial AUC up to max_fpr
++            # Filter points with FPR <= max_fpr
++            mask = fpr <= max_fpr
++            new_fpr = fpr[mask]
++            new_tpr = tpr[mask]
++
++            # Interpolate TPR at max_fpr if needed
++            if new_fpr[-1] < max_fpr:
++                # Find the index of the first FPR > max_fpr
++                idx = np.searchsorted(fpr, max_fpr, side='right') - 1
++                # Interpolate between the last two points
++                x0, x1 = fpr[idx], fpr[min(idx + 1, len(fpr) - 1)]
++                y0, y1 = tpr[idx], tpr[min(idx + 1, len(fpr) - 1)]
++                # Handle edge case where we're at the last point
++                if x1 == x0:
++                    y_interp = y1
++                else:
++                    y_interp = y0 + (y1 - y0) * (max_fpr - x0) / (x1 - x0)
++                new_fpr = np.append(new_fpr, max_fpr)
++                new_tpr = np.append(new_tpr, y_interp)
++
++            partial_auc = auc(new_fpr, new_tpr)
++
++            # McClish correction
++            # min_area = 0.5 * max_fpr^2 (area under the diagonal)
++            # max_area = max_fpr (area of the rectangle)
++            min_area = 0.5 * max_fpr ** 2
++            max_area = max_fpr
++            return 0.5 * (1 + (partial_auc - min_area) / (max_area - min_area))
+ 
+     y_type = type_of_target(y_true)
+     if y_type == "binary":

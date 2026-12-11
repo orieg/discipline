@@ -1,0 +1,16 @@
+diff --git a/sphinx/domains/std.py b/sphinx/domains/std.py
+--- a/sphinx/domains/std.py
++++ b/sphinx/domains/std.py
+@@ -822,7 +822,12 @@
+             # reference to named label; the final node will
+             # contain the section name after the label
+             docname, labelid, sectname = self.labels.get(target, ('', '', ''))
++
+         if not docname:
++            if target in self.anonlabels:
++                logger.warning(__('Failed to create a cross reference. '
++                                  'A title or caption not found: %s'), target,
++                               location=node)
+             return None
+ 
+         return self.build_reference_node(fromdocname, builder,

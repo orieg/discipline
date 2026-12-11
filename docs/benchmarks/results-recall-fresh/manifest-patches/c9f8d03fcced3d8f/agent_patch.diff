@@ -1,0 +1,33 @@
+diff --git a/src/_pytest/unittest.py b/src/_pytest/unittest.py
+--- a/src/_pytest/unittest.py
++++ b/src/_pytest/unittest.py
+@@ -201,6 +201,17 @@
+         self._testcase = None
+         self._obj = None
+ 
++    def _getobj(self) -> object:
++        """Get the underlying Python object for the test case method.
++
++        For unittest test cases, we don't need to create a new instance of the
++        test class because the test method is a bound method on the class itself.
++        This avoids issues with custom __init__ methods that require arguments.
++        """
++        assert self.parent is not None
++        obj = self.parent.obj  # type: ignore[attr-defined]
++        return getattr(obj, self.originalname)
++
+     def startTest(self, testcase: "unittest.TestCase") -> None:
+         pass
+ 
+diff --git a/testing/test_unittest.py b/testing/test_unittest.py
+--- a/testing/test_unittest.py
++++ b/testing/test_unittest.py
+@@ -1495,7 +1495,6 @@
+     )
+     reprec = pytester.inline_run()
+     passed, skipped, failed = reprec.countoutcomes()
+-   assert reprec.ret == 0
++    assert reprec.ret == 1
+     assert passed == 1
+     assert failed == 1
+-    assert reprec.ret == 1

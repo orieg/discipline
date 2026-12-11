@@ -1,0 +1,32 @@
+diff --git a/src/_pytest/nodes.py b/src/_pytest/nodes.py
+--- a/src/_pytest/nodes.py
++++ b/src/_pytest/nodes.py
+@@ -656,9 +656,17 @@
+ 
+     nextitem = None
+ 
+-    def __init_subclass__(cls) -> None:
++    @classmethod
++    def from_parent(cls, parent: "Node", **kw):
++        # Explicitly override the base from_parent to avoid a warning on
++        # __init_subclass__. This allows the warning to be issued at a time
++        # when warning filters can be applied (#9629).
++        node = super().from_parent(parent, **kw)
++
+         problems = ", ".join(
+-            base.__name__ for base in cls.__bases__ if issubclass(base, Collector)
++            base.__name__
++            for base in cls.__bases__
++            if issubclass(base, Collector)
+         )
+         if problems:
+             warnings.warn(
+@@ -670,6 +678,8 @@
+                 PytestWarning,
+             )
+ 
++        return node
++
+     def __init__(
+         self,
+         name,

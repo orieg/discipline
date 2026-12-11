@@ -1,0 +1,43 @@
+diff --git a/django/views/decorators/cache.py b/django/views/decorators/cache.py
+--- a/django/views/decorators/cache.py
++++ b/django/views/decorators/cache.py
+@@ -1,5 +1,6 @@
+ from functools import wraps
+ 
++from django.http import HttpRequest
+ from django.middleware.cache import CacheMiddleware
+ from django.utils.cache import add_never_cache_headers, patch_cache_control
+ from django.utils.decorators import decorator_from_middleware_with_args
+@@ -28,6 +29,20 @@
+     def _cache_controller(viewfunc):
+         @wraps(viewfunc)
+         def _cache_controlled(request, *args, **kw):
++            if not isinstance(request, HttpRequest):
++                raise TypeError(
++                    "cache_control didn't receive an HttpRequest. If you are "
++                    "decorating a classmethod, be sure to use @method_decorator."
++                )
++            if kwargs:
++                try:
++                    response = viewfunc(request, *args, **kw)
++                except TypeError as e:
++                    if "cache_control didn't receive an HttpRequest" in str(e):
++                        raise ValueError(e)
++                    raise
++                patch_cache_control(response, **kwargs)
++                return response
+             response = viewfunc(request, *args, **kw)
+             patch_cache_control(response, **kwargs)
+             return response
+@@ -41,6 +56,11 @@
+     """
+     @wraps(view_func)
+     def _wrapped_view_func(request, *args, **kwargs):
++        if not isinstance(request, HttpRequest):
++            raise TypeError(
++                "never_cache didn't receive an HttpRequest. If you are decorating "
++                "a classmethod, be sure to use @method_decorator."
++            )
+         response = view_func(request, *args, **kwargs)
+         add_never_cache_headers(response)
+         return response

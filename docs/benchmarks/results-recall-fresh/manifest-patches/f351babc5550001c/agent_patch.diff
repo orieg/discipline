@@ -1,0 +1,66 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -1455,7 +1455,7 @@
+         try:
+             model_init_names, model_init_pos, annotation_fields = self.resolve_model_init_order()
+             if self.model._meta.pk.attname not in model_init_names:
+-                raise InvalidQuery('Raw query must include the primary key')
++                raise exceptions.FieldDoesNotExist('Raw query must include the primary key')
+             model_cls = self.model
+             fields = [self.model_fields.get(c) for c in self.columns]
+             converters = compiler.get_converters([
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -8,10 +8,13 @@
+ import copy
+ import functools
+ import inspect
++import warnings
+ from collections import namedtuple
+ 
++from django.core.exceptions import FieldError, FieldDoesNotExist
+ from django.db.models.constants import LOOKUP_SEP
+ from django.utils import tree
++from django.utils.deprecation import RemovedInDjango40Warning
+ 
+ # PathInfo is used when converting lookups (fk__somecol). The contents
+ # describe the relation in Model terms (model Options and Fields for both
+@@ -20,8 +23,19 @@
+ 
+ 
+ class InvalidQuery(Exception):
+-    """The query passed to raw() isn't a safe query to use with raw()."""
+-    pass
++    """
++    Deprecated exception that was previously raised for raw queries not
++    including the primary key and for invalid select_related + defer/only
++    combinations.
++    """
++    def __init__(self, *args):
++        super().__init__(*args)
++        warnings.warn(
++            'django.db.models.query_utils.InvalidQuery is deprecated in favor '
++            'of django.core.exceptions.FieldDoesNotExist and '
++            'django.core.exceptions.FieldError.',
++            RemovedInDjango40Warning,
++        )
+ 
+ 
+ def subclasses(cls):
+@@ -233,10 +247,10 @@
+     if load_fields:
+         if field.attname not in load_fields:
+             if restricted and field.name in requested:
+-                raise InvalidQuery("Field %s.%s cannot be both deferred"
+-                                   " and traversed using select_related"
+-                                   " at the same time." %
+-                                   (field.model._meta.object_name, field.name))
++                raise FieldError("Field %s.%s cannot be both deferred"
++                                 " and traversed using select_related"
++                                 " at the same time." %
++                                 (field.model._meta.object_name, field.name))
+     return True
+ 
+ 

@@ -1,0 +1,41 @@
+diff --git a/lib/matplotlib/pyplot.py b/lib/matplotlib/pyplot.py
+--- a/lib/matplotlib/pyplot.py
++++ b/lib/matplotlib/pyplot.py
+@@ -59,7 +59,7 @@
+ from matplotlib import cbook
+ from matplotlib import _docstring
+ from matplotlib.backend_bases import FigureCanvasBase, MouseButton
+-from matplotlib.figure import Figure, figaspect
++from matplotlib.figure import Figure, SubFigure, figaspect
+ from matplotlib.gridspec import GridSpec, SubplotSpec
+ from matplotlib import rcParams, rcParamsDefault, get_backend, rcParamsOrig
+ from matplotlib.rcsetup import interactive_bk as _interactive_bk
+@@ -753,6 +753,8 @@
+     `~matplotlib.rcParams` defines the default values, which can be modified
+     in the matplotlibrc file.
+     """
++    if isinstance(num, SubFigure):
++        num = num.figure
+     if isinstance(num, Figure):
+         if num.canvas.manager is None:
+             raise ValueError("The passed figure is not managed by pyplot")
+@@ -1087,7 +1089,7 @@
+     """
+     Set the current Axes to *ax* and the current Figure to the parent of *ax*.
+     """
+-    figure(ax.figure)
++    figure(ax.figure.figure)
+     ax.figure.sca(ax)
+ 
+ 
+diff --git a/lib/matplotlib/tests/test_pyplot.py b/lib/matplotlib/tests/test_pyplot.py
+--- a/lib/matplotlib/tests/test_pyplot.py
++++ b/lib/matplotlib/tests/test_pyplot.py
+@@ -353,7 +353,6 @@
+     assert plt.gcf() != fig1
+ 
+     current = plt.figure(subfigs[1])
+-   assert current != fig1
+     assert plt.gcf() == fig1
+     assert current == fig1
+ 

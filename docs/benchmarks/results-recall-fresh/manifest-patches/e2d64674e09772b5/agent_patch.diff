@@ -1,0 +1,18 @@
+diff --git a/django/forms/widgets.py b/django/forms/widgets.py
+--- a/django/forms/widgets.py
++++ b/django/forms/widgets.py
+@@ -849,9 +849,11 @@
+         return context
+ 
+     def id_for_label(self, id_):
+-        if id_:
+-            id_ += '_0'
+-        return id_
++        """
++        Use an empty string to indicate that the widget doesn't have a single
++        ID to use for a <label>.
++        """
++        return ''
+ 
+     def value_from_datadict(self, data, files, name):
+         return [

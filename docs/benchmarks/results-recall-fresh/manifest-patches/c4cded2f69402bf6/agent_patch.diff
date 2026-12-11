@@ -1,0 +1,23 @@
+diff --git a/django/http/response.py b/django/http/response.py
+--- a/django/http/response.py
++++ b/django/http/response.py
+@@ -229,6 +229,10 @@
+         If it is a ``datetime.datetime`` object then calculate ``max_age``.
+         """
+         self.cookies[key] = value
++        if expires is not None and isinstance(expires, datetime.datetime) and max_age is not None:
++            raise ValueError(
++                "'expires' and 'max_age' can't be used together."
++            )
+         if expires is not None:
+             if isinstance(expires, datetime.datetime):
+                 if timezone.is_naive(expires):
+@@ -246,6 +250,8 @@
+         else:
+             self.cookies[key]["expires"] = ""
+         if max_age is not None:
++            if isinstance(max_age, datetime.timedelta):
++                max_age = max_age.total_seconds()
+             self.cookies[key]["max-age"] = int(max_age)
+             # IE requires expires, so set it if hasn't been already.
+             if not expires:

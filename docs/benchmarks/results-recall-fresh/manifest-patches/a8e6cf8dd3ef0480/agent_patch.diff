@@ -1,0 +1,27 @@
+diff --git a/sympy/printing/mathml.py b/sympy/printing/mathml.py
+--- a/sympy/printing/mathml.py
++++ b/sympy/printing/mathml.py
+@@ -155,6 +155,11 @@
+             'atanh': 'arctanh',
+             'acot': 'arccot',
+             'atan2': 'arctan',
++            'acoth': 'arccoth',
++            'acsc': 'arccsc',
++            'asec': 'arcsec',
++            'acsch': 'arccsch',
++            'asech': 'arcsech',
+             'log': 'ln',
+             'Equality': 'eq',
+             'Unequality': 'neq',
+@@ -515,6 +520,11 @@
+             'atanh': 'arctanh',
+             'acot': 'arccot',
+             'atan2': 'arctan',
++            'acoth': 'arccoth',
++            'acsc': 'arccsc',
++            'asec': 'arcsec',
++            'acsch': 'arccsch',
++            'asech': 'arcsech',
+             'Equality': '=',
+             'Unequality': '&#x2260;',
+             'GreaterThan': '&#x2265;',

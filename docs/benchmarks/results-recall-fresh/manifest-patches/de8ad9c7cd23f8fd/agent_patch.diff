@@ -1,0 +1,54 @@
+diff --git a/seaborn/regression.py b/seaborn/regression.py
+--- a/seaborn/regression.py
++++ b/seaborn/regression.py
+@@ -568,7 +568,7 @@
+     units=None, seed=None, order=1, logistic=False, lowess=False,
+     robust=False, logx=False, x_partial=None, y_partial=None,
+     truncate=True, x_jitter=None, y_jitter=None, scatter_kws=None,
+-    line_kws=None, size=None
++    line_kws=None, size=None, facet_kws=None
+ ):
+ 
+     # Handle deprecations
+@@ -578,6 +578,22 @@
+                "please update your code.")
+         warnings.warn(msg, UserWarning)
+ 
++    if facet_kws is None:
++        facet_kws = {}
++
++    def facet_kw_deprecation(key, val):
++        msg = (
++            f"{key} is deprecated from the `lmplot` function signature. "
++            "Please update your code to pass it using `facet_kws`."
++        )
++        if val is not None:
++            warnings.warn(msg, UserWarning)
++            facet_kws[key] = val
++
++    facet_kw_deprecation("sharex", sharex)
++    facet_kw_deprecation("sharey", sharey)
++    facet_kw_deprecation("legend_out", legend_out)
++
+     if data is None:
+         raise TypeError("Missing required keyword argument `data`.")
+ 
+@@ -608,12 +624,12 @@
+                           "for each level of the hue variable"))
+     facets.hue_kws = {"marker": markers}
+ 
+-    # Hack to set the x limits properly, which needs to happen here
+-    # because the extent of the regression estimate is determined
+-    # by the limits of the plot
+-    if sharex:
+-        for ax in facets.axes.flat:
+-            ax.scatter(data[x], np.ones(len(data)) * data[y].mean()).remove()
++    def update_datalim(data, x, y, ax, **kws):
++        xys = data[[x, y]].to_numpy().astype(float)
++        ax.update_datalim(xys, updatey=False)
++        ax.autoscale_view(scaley=False)
++
++    facets.map_dataframe(update_datalim, x=x, y=y)
+ 
+     # Draw the regression plot on each facet
+     regplot_kws = dict(

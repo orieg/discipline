@@ -1,0 +1,30 @@
+diff --git a/sympy/sets/handlers/intersection.py b/sympy/sets/handlers/intersection.py
+--- a/sympy/sets/handlers/intersection.py
++++ b/sympy/sets/handlers/intersection.py
+@@ -248,8 +248,24 @@
+             nsol = solns[0][0]  # since 'a' < 'b', nsol is first
+             t = nsol.free_symbols.pop()  # diophantine supplied symbol
+             nsol = nsol.subs(t, n)
+-            if nsol != n:
+-                # if nsol == n and we know were are working with
++            if g is S.IdentityFunction or g == m:
++                # g is the identity function (we're intersecting with S.Integers)
++                # Check if f(n) can take all integer values
++                # The ImageSet represents all integers if the coefficient of the
++                # free symbol in b_sol is ±1 (meaning the output can be any integer)
++                b_sol = solns[0][1].subs(t, n)
++                free_syms = b_sol.free_symbols
++                if len(free_syms) == 1:
++                    s = list(free_syms)[0]
++                    if abs(b_sol.coeff(s)) == 1:
++                        # b_sol covers all integers, return S.Integers
++                        return other
++                # If we get here, f(n) doesn't cover all integers
++                # Return the original ImageSet since Intersection(A, S.Integers) = A
++                # when A is already a subset of S.Integers
++                return self
++            elif nsol != n:
++                # if nsol == n and we know we're working with
+                 # a base_set of Integers then this was an unevaluated
+                 # ImageSet representation of Integers, otherwise
+                 # it is a new ImageSet intersection with a subset

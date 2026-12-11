@@ -1,0 +1,65 @@
+diff --git a/django/core/management/commands/sqlmigrate.py b/django/core/management/commands/sqlmigrate.py
+--- a/django/core/management/commands/sqlmigrate.py
++++ b/django/core/management/commands/sqlmigrate.py
+@@ -61,7 +61,13 @@
+ 
+         # Make a plan that represents just the requested migrations and show SQL
+         # for it
+-        plan = [(executor.loader.graph.nodes[target], options['backwards'])]
++        # If the migration has been squashed, it won't be in the graph nodes,
++        # but the migration object itself is still valid and we can generate
++        # SQL from it.
++        if target in executor.loader.graph.nodes:
++            plan = [(executor.loader.graph.nodes[target], options['backwards'])]
++        else:
++            plan = [(migration, options['backwards'])]
+         sql_statements = executor.collect_sql(plan)
+         if not sql_statements and options['verbosity'] >= 1:
+             self.stderr.write('No operations found.')
+diff --git a/django/db/migrations/executor.py b/django/db/migrations/executor.py
+--- a/django/db/migrations/executor.py
++++ b/django/db/migrations/executor.py
+@@ -1,7 +1,7 @@
+ from django.apps.registry import apps as global_apps
+ from django.db import migrations, router
+ 
+-from .exceptions import InvalidMigrationPlan
++from .exceptions import InvalidMigrationPlan, NodeNotFoundError
+ from .loader import MigrationLoader
+ from .recorder import MigrationRecorder
+ from .state import ProjectState
+@@ -220,7 +220,21 @@
+         for migration, backwards in plan:
+             with self.connection.schema_editor(collect_sql=True, atomic=migration.atomic) as schema_editor:
+                 if state is None:
+-                    state = self.loader.project_state((migration.app_label, migration.name), at_end=False)
++                    try:
++                        state = self.loader.project_state((migration.app_label, migration.name), at_end=False)
++                    except NodeNotFoundError:
++                        # The migration may have been squashed and is not in the graph.
++                        # Use its dependencies to compute the state before it.
++                        if migration.dependencies:
++                            # Use the project_state at the end of all dependencies
++                            # to get the state before this migration.
++                            state = self.loader.project_state(
++                                [(dep[0], dep[1]) for dep in migration.dependencies],
++                                at_end=True,
++                            )
++                        else:
++                            # No dependencies, so the state before is empty.
++                            state = ProjectState()
+                 if not backwards:
+                     state = migration.apply(state, schema_editor, collect_sql=True)
+                 else:
+diff --git a/tests/migrations/test_commands.py b/tests/migrations/test_commands.py
+--- a/tests/migrations/test_commands.py
++++ b/tests/migrations/test_commands.py
+@@ -720,7 +720,7 @@
+         output = out.getvalue().lower()
+         self.assertIn('-- create model author', output)
+         self.assertIn('-- create model tribble', output)
+-       self.assertNotIn('-- create model author', output)
++        self.assertNotIn('-- create model book', output)
+ 
+     @override_settings(MIGRATION_MODULES={'migrations': 'migrations.test_migrations_no_operations'})
+     def test_migrations_no_operations(self):

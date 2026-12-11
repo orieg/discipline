@@ -1,0 +1,76 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -589,7 +589,7 @@
+     'atan2': 'arctan2',
+     'atanh': 'arctanh',
+     'exp2': 'exp2',
+-    'sign': 'sign',
++    'sign': 'signum',
+ })
+ _known_constants_numpy = {
+     'Exp1': 'e',
+@@ -754,6 +754,63 @@
+         return '{0}({1})'.format(self._module_format('numpy.block'),
+                                  self._print(expr.args[0].tolist()))
+ 
++    def _print_Lambda(self, expr):
++        sig, body = expr.args
++        if len(sig) == 1 and sig[0].is_Symbol:
++            sig = sig[0]
++        if hasattr(sig, '__iter__') and not isinstance(sig, str):
++            sig_str = ', '.join(self._print(i) for i in sig)
++        else:
++            sig_str = self._print(sig)
++        return "lambda %s: %s" % (sig_str, self._print(body))
++
++    def _print_ZeroMatrix(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.zeros'),
++                           self._print(expr.shape))
++
++    def _print_OneMatrix(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.ones'),
++                           self._print(expr.shape))
++
++    def _print_FunctionMatrix(self, expr):
++        rows, cols, lam = expr.args
++        return "{0}({1}, {2})".format(self._module_format('numpy.fromfunction'),
++                                      self._print(lam), self._print(expr.shape))
++
++    def _print_HadamardProduct(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.multiply'),
++                           ', '.join(self._print(i) for i in expr.args))
++
++    def _print_KroneckerProduct(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.kron'),
++                           ', '.join(self._print(i) for i in expr.args))
++
++    def _print_Adjoint(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.conjugate'),
++                           self._print_matrix_expression(expr.args[0], 'transpose'))
++
++    def _print_DiagonalOf(self, expr):
++        return "%s(%s(%s), %s)" % (
++            self._module_format('numpy.reshape'),
++            self._module_format('numpy.diag'),
++            self._print(expr.args[0]),
++            '(-1, 1)')
++
++    def _print_DiagMatrix(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.diagflat'),
++                           self._print(expr.args[0]))
++
++    def _print_DiagonalMatrix(self, expr):
++        return "%s(%s, %s(%s, %s))" % (
++            self._module_format('numpy.multiply'),
++            self._print(expr.args[0]),
++            self._module_format('numpy.eye'),
++            self._print(expr.shape[0]), self._print(expr.shape[1]))
++
++    def _print_matrix_expression(self, expr, method):
++        return "%s(%s)" % (self._module_format('numpy.' + method),
++                           self._print(expr))
++
+     def _print_CodegenArrayTensorProduct(self, expr):
+         array_list = [j for i, arg in enumerate(expr.args) for j in
+                 (self._print(arg), "[%i, %i]" % (2*i, 2*i+1))]

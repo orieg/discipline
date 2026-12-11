@@ -1,0 +1,35 @@
+diff --git a/astropy/io/fits/hdu/hdulist.py b/astropy/io/fits/hdu/hdulist.py
+--- a/astropy/io/fits/hdu/hdulist.py
++++ b/astropy/io/fits/hdu/hdulist.py
+@@ -383,6 +383,31 @@
+     def __exit__(self, type, value, traceback):
+         self.close()
+ 
++    def copy(self):
++        """
++        Returns a shallow copy of the `HDUList`.
++
++        Unlike the built-in :meth:`list.copy` method, this returns an
++        `HDUList` object, preserving all attributes of the original.
++
++        See Also
++        --------
++        copy : module
++            The standard library `copy` module, which provides ``copy()``
++            and ``deepcopy()`` functions.
++
++        Examples
++        --------
++        >>> from astropy.io import fits
++        >>> hdu = fits.PrimaryHDU()
++        >>> hdul = fits.HDUList([hdu])
++        >>> hdul_copy = hdul.copy()  # doctest: +SKIP
++        """
++        new = self.__class__.__new__(self.__class__)
++        new.__dict__.update(self.__dict__)
++        list.__init__(new, self)
++        return new
++
+     @classmethod
+     def fromfile(cls, fileobj, mode=None, memmap=None,
+                  save_backup=False, cache=True, lazy_load_hdus=True,

@@ -1,0 +1,12 @@
+diff --git a/sympy/printing/str.py b/sympy/printing/str.py
+--- a/sympy/printing/str.py
++++ b/sympy/printing/str.py
+@@ -796,6 +796,8 @@
+             return "set()"
+         return '{%s}' % args
+ 
++    _print_FiniteSet = _print_set
++
+     def _print_frozenset(self, s):
+         if not s:
+             return "frozenset()"

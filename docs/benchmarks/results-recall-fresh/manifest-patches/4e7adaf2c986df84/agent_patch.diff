@@ -1,0 +1,12 @@
+diff --git a/lib/matplotlib/colorbar.py b/lib/matplotlib/colorbar.py
+--- a/lib/matplotlib/colorbar.py
++++ b/lib/matplotlib/colorbar.py
+@@ -1393,6 +1393,8 @@
+         parents = list(parents.flat)
+     elif not isinstance(parents, list):
+         parents = [parents]
++    if not parents or parents[0] is None:
++        raise ValueError('Unable to determine Axes to steal space for Colorbar')
+     fig = parents[0].get_figure()
+ 
+     pad0 = 0.05 if fig.get_constrained_layout() else loc_settings['pad']

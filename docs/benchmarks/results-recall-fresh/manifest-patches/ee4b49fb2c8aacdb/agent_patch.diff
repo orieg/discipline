@@ -1,0 +1,49 @@
+diff --git a/sklearn/linear_model/ridge.py b/sklearn/linear_model/ridge.py
+--- a/sklearn/linear_model/ridge.py
++++ b/sklearn/linear_model/ridge.py
+@@ -368,13 +368,6 @@
+                       return_n_iter=False, return_intercept=False,
+                       X_scale=None, X_offset=None):
+ 
+-    if return_intercept and sparse.issparse(X) and solver != 'sag':
+-        if solver != 'auto':
+-            warnings.warn("In Ridge, only 'sag' solver can currently fit the "
+-                          "intercept when X is sparse. Solver has been "
+-                          "automatically changed into 'sag'.")
+-        solver = 'sag'
+-
+     _dtype = [np.float64, np.float32]
+ 
+     # SAG needs X and y columns to be C-contiguous and np.float64
+@@ -408,7 +401,11 @@
+ 
+     if solver == 'auto':
+         # cholesky if it's a dense array and cg in any other case
+-        if not sparse.issparse(X) or has_sw:
++        if return_intercept and not sparse.issparse(X):
++            # for dense data with return_intercept, use 'sag' solver
++            # to compute the intercept
++            solver = 'sag'
++        elif not sparse.issparse(X) or has_sw:
+             solver = 'cholesky'
+         else:
+             solver = 'sparse_cg'
+@@ -435,6 +432,18 @@
+     if solver not in ('sparse_cg', 'cholesky', 'svd', 'lsqr', 'sag', 'saga'):
+         raise ValueError('Solver %s not understood' % solver)
+ 
++    if return_intercept and solver != 'sag':
++        # Only 'sag' solver can fit the intercept
++        # For 'auto', change to 'sag' when return_intercept=True
++        if solver == 'auto':
++            # This should not happen as 'auto' should be resolved before
++            raise ValueError("In Ridge, only 'sag' solver can currently "
++                             "fit the intercept when X is dense. "
++                             "Use solver='sag' to fit the intercept.")
++        else:
++            raise ValueError("In Ridge, only 'sag' solver can currently "
++                             "fit the intercept. Got solver='%s'." % solver)
++
+     n_iter = None
+     if solver == 'sparse_cg':
+         coef = _solve_sparse_cg(X, y, alpha,

@@ -1,0 +1,35 @@
+diff --git a/doc/api/prev_api_changes/api_changes_3.5.0/deprecations.rst b/doc/api/prev_api_changes/api_changes_3.5.0/deprecations.rst
+--- a/doc/api/prev_api_changes/api_changes_3.5.0/deprecations.rst
++++ b/doc/api/prev_api_changes/api_changes_3.5.0/deprecations.rst
+@@ -269,6 +269,10 @@
+ - ``cm.LUTSIZE`` is deprecated. Use :rc:`image.lut` instead. This value only
+   affects colormap quantization levels for default colormaps generated at
+   module import time.
++- ``Collection.__init__`` previously ignored *transOffset* without *offsets* also
++  being specified. In the future, *transOffset* will begin having an effect
++  regardless of *offsets*. In the meantime, if you wish to set *transOffset*,
++  call `.Collection.set_offset_transform` explicitly.
+ - ``Colorbar.patch`` is deprecated; this attribute is not correctly updated
+   anymore.
+ - ``ContourLabeler.get_label_width`` is deprecated.
+diff --git a/lib/matplotlib/collections.py b/lib/matplotlib/collections.py
+--- a/lib/matplotlib/collections.py
++++ b/lib/matplotlib/collections.py
+@@ -202,6 +202,17 @@
+             if offsets.shape == (2,):
+                 offsets = offsets[None, :]
+             self._offsets = offsets
++        elif transOffset is not None:
++            _api.warn_deprecated(
++                '3.5',
++                message='Passing *transOffset* without *offsets* has no '
++                        'effect. This behavior is deprecated since %(since)s '
++                        'and %(removal)s, *transOffset* will begin having an '
++                        'effect regardless of *offsets*. In the meantime, if '
++                        'you wish to set *transOffset*, call '
++                        'collection.set_offset_transform(transOffset) '
++                        'explicitly.')
++            transOffset = None
+ 
+         self._transOffset = transOffset
+ 

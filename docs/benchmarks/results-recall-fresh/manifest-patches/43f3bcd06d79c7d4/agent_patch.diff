@@ -1,0 +1,11 @@
+diff --git a/sphinx/directives/__init__.py b/sphinx/directives/__init__.py
+--- a/sphinx/directives/__init__.py
++++ b/sphinx/directives/__init__.py
+@@ -62,6 +62,7 @@
+     final_argument_whitespace = True
+     option_spec = {
+         'noindex': directives.flag,
++        'noindexentry': directives.flag,
+     }  # type: Dict[str, DirectiveOption]
+ 
+     # types of doc fields that this directive handles, see sphinx.util.docfields

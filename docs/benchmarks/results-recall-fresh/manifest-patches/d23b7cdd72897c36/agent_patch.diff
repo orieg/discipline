@@ -1,0 +1,27 @@
+diff --git a/src/_pytest/config/__init__.py b/src/_pytest/config/__init__.py
+--- a/src/_pytest/config/__init__.py
++++ b/src/_pytest/config/__init__.py
+@@ -1274,6 +1274,11 @@
+             kwargs=dict(pluginmanager=self.pluginmanager)
+         )
+         self._preparse(args, addopts=addopts)
++        # Warn about --strict option being deprecated.
++        if "--strict" in args and "--strict-markers" not in args:
++            from _pytest.deprecated import STRICT_OPTION
++
++            self.issue_config_time_warning(STRICT_OPTION, stacklevel=2)
+         # XXX deprecated hook:
+         self.hook.pytest_cmdline_preparse(config=self, args=args)
+         self._parser.after_preparse = True  # type: ignore
+diff --git a/src/_pytest/deprecated.py b/src/_pytest/deprecated.py
+--- a/src/_pytest/deprecated.py
++++ b/src/_pytest/deprecated.py
+@@ -51,3 +51,8 @@
+     "The gethookproxy() and isinitpath() methods of FSCollector and Package are deprecated; "
+     "use self.session.gethookproxy() and self.session.isinitpath() instead. "
+ )
++
++
++STRICT_OPTION = PytestDeprecationWarning(
++    "The --strict option is deprecated, use --strict-markers instead."
++)

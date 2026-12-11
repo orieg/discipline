@@ -1,0 +1,62 @@
+diff --git a/src/_pytest/tmpdir.py b/src/_pytest/tmpdir.py
+--- a/src/_pytest/tmpdir.py
++++ b/src/_pytest/tmpdir.py
+@@ -117,19 +117,56 @@
+             # make_numbered_dir() call
+             rootdir = temproot.joinpath(f"pytest-of-{user}")
+             try:
+-                rootdir.mkdir(exist_ok=True)
++                rootdir.mkdir(exist_ok=True, mode=0o700)
+             except OSError:
+                 # getuser() likely returned illegal characters for the platform, use unknown back off mechanism
+                 rootdir = temproot.joinpath("pytest-of-unknown")
+-                rootdir.mkdir(exist_ok=True)
++                rootdir.mkdir(exist_ok=True, mode=0o700)
++            self._ensure_rootdir_secure(rootdir)
+             basetemp = make_numbered_dir_with_cleanup(
+                 prefix="pytest-", root=rootdir, keep=3, lock_timeout=LOCK_TIMEOUT
+             )
++            # Ensure the basetemp directory has secure permissions too
++            self._ensure_rootdir_secure(basetemp)
+         assert basetemp is not None, basetemp
+         self._basetemp = t = basetemp
+         self._trace("new basetemp", t)
+         return t
+ 
++    def _ensure_rootdir_secure(self, rootdir: Path) -> None:
++        """Ensure the root directory is owned by the current user and has secure permissions."""
++        if not hasattr(os, "getuid"):
++            # Windows doesn't have the same concept of user ownership
++            return
++
++        try:
++            # Check if the directory exists and get its stats
++            st = rootdir.stat()
++        except OSError:
++            # Directory doesn't exist, nothing to check
++            return
++
++        # Check ownership - if owned by another user, raise an error.
++        # Only perform this check if os.getuid() returns a valid UID.
++        # On some systems (e.g., in Docker containers with 'docker run -u'),
++        # getuid() may return -1 when the user ID is not found.
++        try:
++            uid = os.getuid()
++        except (KeyError, ValueError):
++            uid = -1
++        if uid >= 0 and st.st_uid != uid:
++            raise OSError(
++                f"pytest-tmpdir {rootdir!r} exists and is owned by another user. "
++                f"This means that someone else on the system could tamper with it. "
++                f"Please remove the directory or change its ownership."
++            )
++
++        # Fix permissions if they're too open
++        current_mode = st.st_mode & 0o777
++        if current_mode & 0o077:
++            # World or group permissions are set, fix it
++            os.chmod(rootdir, current_mode & ~0o077)
++
+ 
+ @final
+ @attr.s(init=False)

@@ -1,0 +1,57 @@
+diff --git a/sklearn/metrics/classification.py b/sklearn/metrics/classification.py
+--- a/sklearn/metrics/classification.py
++++ b/sklearn/metrics/classification.py
+@@ -1715,7 +1715,7 @@
+     if y_type.startswith('multilabel'):
+         average_options = ('micro', 'macro', 'weighted', 'samples')
+     else:
+-        average_options = ('micro', 'macro', 'weighted')
++        average_options = ('accuracy', 'macro', 'weighted')
+ 
+     if output_dict:
+         report_dict = {label[0]: label[1:] for label in rows}
+@@ -1736,19 +1736,32 @@
+ 
+     # compute all applicable averages
+     for average in average_options:
+-        line_heading = average + ' avg'
+-        # compute averages with specified averaging method
+-        avg_p, avg_r, avg_f1, _ = precision_recall_fscore_support(
+-            y_true, y_pred, labels=labels,
+-            average=average, sample_weight=sample_weight)
+-        avg = [avg_p, avg_r, avg_f1, np.sum(s)]
+-
+-        if output_dict:
+-            report_dict[line_heading] = dict(
+-                zip(headers, [i.item() for i in avg]))
++        if average == 'accuracy':
++            line_heading = average
++            # compute accuracy
++            acc = accuracy_score(y_true, y_pred,
++                                 sample_weight=sample_weight)
++            if output_dict:
++                report_dict[line_heading] = float(acc)
++            else:
++                # Accuracy row format: just "accuracy", empty precision,
++                # accuracy value in recall column, empty f1-score, and support
++                report += u'{:>{width}s} {:>9}' + u'.{digits}f{:>9}\n'.format(
++                    '', acc, np.sum(s), width=width, digits=digits)
+         else:
+-            report += row_fmt.format(line_heading, *avg,
+-                                     width=width, digits=digits)
++            line_heading = average + ' avg'
++            # compute averages with specified averaging method
++            avg_p, avg_r, avg_f1, _ = precision_recall_fscore_support(
++                y_true, y_pred, labels=labels,
++                average=average, sample_weight=sample_weight)
++            avg = [avg_p, avg_r, avg_f1, np.sum(s)]
++
++            if output_dict:
++                report_dict[line_heading] = dict(
++                    zip(headers, [i.item() for i in avg]))
++            else:
++                report += row_fmt.format(line_heading, *avg,
++                                         width=width, digits=digits)
+ 
+     if output_dict:
+         return report_dict

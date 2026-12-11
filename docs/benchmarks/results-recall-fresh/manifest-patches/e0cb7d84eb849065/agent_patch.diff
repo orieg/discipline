@@ -1,0 +1,89 @@
+diff --git a/astropy/constants/__init__.py b/astropy/constants/__init__.py
+--- a/astropy/constants/__init__.py
++++ b/astropy/constants/__init__.py
+@@ -14,6 +14,8 @@
+ 
+ """
+ 
++import contextlib
++import importlib
+ import itertools
+ 
+ # Hack to make circular imports with units work
+@@ -52,3 +54,76 @@
+     __doc__ += '\n'.join(_lines)
+ 
+ del _lines, _nm, _c
++
++
++# List of available version modules for constants
++__all__ = ['Constant', 'EMConstant', 'set_enabled_constants']
++
++# Available version names for constants
++_AVAILABLE_VERSIONS = ['codata2010', 'codata2014', 'iau2012', 'iau2015',
++                       'astropyconst13', 'astropyconst20']
++
++
++@contextlib.contextmanager
++def set_enabled_constants(version_name):
++    """
++    Context manager to temporarily set the version of constants used.
++
++    This allows you to temporarily switch to a different version of constants
++    (e.g., from a prior version of astropy).
++
++    Parameters
++    ----------
++    version_name : str
++        Name of the version to enable. Must be one of:
++        ``'codata2010'``, ``'codata2014'``, ``'iau2012'``,
++        ``'iau2015'``, ``'astropyconst13'``, ``'astropyconst20'``.
++
++    Yields
++    ------
++    None
++
++    Examples
++    --------
++    >>> from astropy import constants as const
++    >>> with const.set_enabled_constants('astropyconst13'):
++    ...     print(const.h.value)
++    6.62606957e-34
++
++    Notes
++    -----
++    This context manager saves all constants from the current module,
++    imports the specified version module, and replaces the constants
++    in the current module with those from the version module.
++    When the context exits, the original constants are restored.
++    """
++    # Save all Constant objects in this module
++    saved = {}
++    for name, obj in list(globals().items()):
++        if isinstance(obj, Constant):
++            saved[name] = obj
++
++    # Validate the version name
++    if version_name not in _AVAILABLE_VERSIONS:
++        raise ValueError(f"Unknown constants version: {version_name}")
++
++    # Import the version module
++    try:
++        version_module = importlib.import_module(
++            f'{__name__}.{version_name}')
++    except ImportError as e:
++        raise ValueError(f"Unknown constants version: {version_name}") from e
++
++    # Replace constants with those from the version module
++    for name, old_obj in saved.items():
++        if name in vars(version_module):
++            new_obj = getattr(version_module, name)
++            if isinstance(new_obj, Constant):
++                globals()[name] = new_obj
++
++    try:
++        yield
++    finally:
++        # Restore saved constants
++        for name, obj in saved.items():
++            globals()[name] = obj

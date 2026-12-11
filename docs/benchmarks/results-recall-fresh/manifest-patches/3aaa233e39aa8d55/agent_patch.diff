@@ -1,0 +1,63 @@
+diff --git a/sphinx/ext/intersphinx.py b/sphinx/ext/intersphinx.py
+--- a/sphinx/ext/intersphinx.py
++++ b/sphinx/ext/intersphinx.py
+@@ -286,6 +286,10 @@
+         # Since Sphinx-2.1, properties are stored as py:method
+         objtypes.append('py:method')
+ 
++    # Check if the reference type is disabled
++    if is_disabled_ref(app, objtypes, target):
++        return None
++
+     to_try = [(inventories.main_inventory, target)]
+     if domain:
+         full_qualified_name = env.get_domain(domain).get_full_qualified_name(node)
+@@ -351,10 +355,6 @@
+                 # else use the given display name (used for :ref:)
+                 newnode.append(contnode.__class__(dispname, dispname))
+             return newnode
+-    # at least get rid of the ':' in the target if no explicit title given
+-    if in_set is not None and not node.get('refexplicit', True):
+-        if len(contnode) and isinstance(contnode[0], nodes.Text):
+-            contnode[0] = nodes.Text(newtarget, contnode[0].rawsource)
+ 
+     return None
+ 
+@@ -383,10 +383,37 @@
+             config.intersphinx_mapping.pop(key)
+ 
+ 
++def is_disabled_ref(app: Sphinx, objtypes: List[str], target: str) -> bool:
++    """Check if the given reference is disabled via intersphinx_disabled_reftypes.
++    
++    If the target has a prefix (e.g., 'inv:docname'), it's not considered disabled
++    since the user explicitly specified which inventory to use.
++    """
++    disabled = app.config.intersphinx_disabled_reftypes
++    if not disabled:
++        return False
++
++    # If the target has a prefix, it's not a fallback - the user explicitly
++    # requested this inventory, so we shouldn't consider it disabled
++    if ':' in target and target.split(':', 1)[0] in app.env.intersphinx_named_inventory:
++        return False
++
++    for objtype in objtypes:
++        for pattern in disabled:
++            if pattern == '*':
++                return True
++            if ':' in pattern:
++                domain, rest = pattern.split(':', 1)
++                if objtype.startswith(domain + ':') and (rest == '*' or objtype == pattern):
++                    return True
++    return False
++
++
+ def setup(app: Sphinx) -> Dict[str, Any]:
+     app.add_config_value('intersphinx_mapping', {}, True)
+     app.add_config_value('intersphinx_cache_limit', 5, False)
+     app.add_config_value('intersphinx_timeout', None, False)
++    app.add_config_value('intersphinx_disabled_reftypes', [], True)
+     app.connect('config-inited', normalize_intersphinx_mapping, priority=800)
+     app.connect('builder-inited', load_mappings)
+     app.connect('missing-reference', missing_reference)

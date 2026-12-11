@@ -1,0 +1,12 @@
+diff --git a/sympy/core/numbers.py b/sympy/core/numbers.py
+--- a/sympy/core/numbers.py
++++ b/sympy/core/numbers.py
+@@ -575,7 +575,7 @@
+             return Tuple(*divmod(self.p, other.p))
+         else:
+             rat = self/other
+-        w = sign(rat)*int(abs(rat))  # = rat.floor()
++        w = rat.floor()
+         r = self - other*w
+         return Tuple(w, r)
+ 

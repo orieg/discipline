@@ -1,0 +1,32 @@
+diff --git a/django/db/models/constraints.py b/django/db/models/constraints.py
+--- a/django/db/models/constraints.py
++++ b/django/db/models/constraints.py
+@@ -95,6 +95,14 @@
+             raise ValueError(
+                 'UniqueConstraint with conditions cannot be deferred.'
+             )
++        if include and deferrable:
++            raise ValueError(
++                'UniqueConstraint with include fields cannot be deferred! Invalid.'
++            )
++        if opclasses and deferrable:
++            raise ValueError(
++                'UniqueConstraint with opclasses cannot be deferred.'
++            )
+         if not isinstance(deferrable, (type(None), Deferrable)):
+             raise ValueError(
+                 'UniqueConstraint.deferrable must be a Deferrable instance.'
+diff --git a/docs/ref/models/constraints.txt b/docs/ref/models/constraints.txt
+--- a/docs/ref/models/constraints.txt
++++ b/docs/ref/models/constraints.txt
+@@ -146,6 +146,10 @@
+     Deferred unique constraints may lead to a `performance penalty
+     <https://www.postgresql.org/docs/current/sql-createtable.html#id-1.9.3.85.9.4>`_.
+ 
++.. admonition:: Incompatibility with ``include`` and ``opclasses``.
++
++    ``deferrable`` cannot be combined with ``include`` or ``opclasses``.
++
+ ``include``
+ -----------
+ 

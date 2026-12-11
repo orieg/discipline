@@ -1,0 +1,199 @@
+diff --git a/src/_pytest/hookspec.py b/src/_pytest/hookspec.py
+--- a/src/_pytest/hookspec.py
++++ b/src/_pytest/hookspec.py
+@@ -288,6 +288,26 @@
+ # logging hooks for collection
+ 
+ 
++@hookspec
++def pytest_markeval_namespace() -> Dict[str, object]:
++    """Called to contribute a dict of additional variables for evaluating
++    skipif and xfail conditions.
++
++    The hook can be implemented in conftest files or plugins to add variables
++    that will be available when evaluating string-based skipif/xfail conditions.
++
++    .. versionadded:: 7.0
++
++    Example usage in conftest.py::
++
++        def pytest_markeval_namespace():
++            return {"my_custom_var": "value"}
++
++    Multiple implementations will be merged, with later ones (more nested
++    conftest files) overriding earlier ones.
++    """
++
++
+ def pytest_collectstart(collector: "Collector") -> None:
+     """Collector starts collecting."""
+ 
+diff --git a/src/_pytest/skipping.py b/src/_pytest/skipping.py
+--- a/src/_pytest/skipping.py
++++ b/src/_pytest/skipping.py
+@@ -1,9 +1,14 @@
+ """Support for skip/xfail functions and markers."""
+ import os
++import pathlib
+ import platform
+ import sys
+ import traceback
++from typing import Any
++from typing import Dict
+ from typing import Generator
++from typing import Iterable
++from typing import List
+ from typing import Optional
+ from typing import Tuple
+ from typing import Type
+@@ -23,6 +28,80 @@
+ from _pytest.store import StoreKey
+ 
+ 
++def pytest_configure(config: Config) -> None:
++    """Register the markeval_namespace hook."""
++    pass
++
++
++def _get_markeval_namespace(item: Item) -> Dict[str, Any]:
++    """Get the markeval namespace for a test item.
++    
++    This collects namespaces from all relevant conftest files (the test file's
++    directory and its ancestors up to the root) and merges them, with later
++    (more specific) conftests overriding earlier ones.
++    """
++    # Get the test file's path
++    test_path = item.path if hasattr(item, 'path') else item.fspath
++    test_path = pathlib.Path(test_path).resolve()
++    test_dir = test_path.parent
++    
++    # Collect all relevant conftest namespaces
++    # We need to find conftest files in the test's directory and its ancestors
++    relevant_plugins = _get_conftest_plugins_for_path(
++        item.config.pluginmanager, test_dir
++    )
++    
++    # Sort by depth (shallower first, so deeper conftests override)
++    relevant_plugins.sort(key=lambda p: len(p[0].parts))
++    
++    namespaces: Dict[str, Any] = {}
++    for plugin_path, plugin in relevant_plugins:
++        ns = plugin.pytest_markeval_namespace()
++        if not isinstance(ns, dict):
++            raise ValueError(
++                f"pytest_markeval_namespace() needs to return a dict, got {type(ns).__name__}"
++            )
++        namespaces.update(ns)
++    
++    return namespaces
++
++
++def _get_conftest_plugins_for_path(
++    pluginmanager: Any, directory: pathlib.Path
++) -> List[Tuple[pathlib.Path, Any]]:
++    """Get all conftest plugins relevant for a given directory path.
++    
++    Returns a list of (conftest_path, plugin) tuples.
++    """
++    result = []
++    directory = directory.resolve()
++    
++    for plugin in pluginmanager.get_plugins():
++        plugin_file = getattr(plugin, "__file__", None)
++        if plugin_file is None:
++            continue
++        
++        plugin_path = pathlib.Path(plugin_file).resolve()
++        
++        # Check if this is a conftest.py file
++        if plugin_path.name != "conftest.py":
++            continue
++        
++        plugin_dir = plugin_path.parent
++        
++        # Check if this conftest is in an ancestor directory of the test file
++        # or in the test file's own directory
++        try:
++            directory.relative_to(plugin_dir)
++        except ValueError:
++            # directory is not under plugin_dir
++            continue
++        
++        result.append((plugin_path, plugin))
++    
++    return result
++
++
+ def pytest_addoption(parser: Parser) -> None:
+     group = parser.getgroup("general")
+     group.addoption(
+@@ -81,7 +160,9 @@
+     )
+ 
+ 
+-def evaluate_condition(item: Item, mark: Mark, condition: object) -> Tuple[bool, str]:
++def evaluate_condition(
++    item: Item, mark: Mark, condition: object, global_namespace: Optional[Dict[str, Any]] = None
++) -> Tuple[bool, str]:
+     """Evaluate a single skipif/xfail condition.
+ 
+     If an old-style string condition is given, it is eval()'d, otherwise the
+@@ -89,6 +170,10 @@
+     is raised.
+ 
+     Returns (result, reason). The reason is only relevant if the result is True.
++    
++    :param global_namespace: Optional dict of additional global variables to add
++        to the evaluation namespace. These are in addition to the standard
++        globals (os, sys, platform, config) and the test module's globals.
+     """
+     # String condition.
+     if isinstance(condition, str):
+@@ -98,6 +183,9 @@
+             "platform": platform,
+             "config": item.config,
+         }
++        # Add global namespace from pytest_markeval_namespace hook
++        if global_namespace is not None:
++            globals_.update(global_namespace)
+         if hasattr(item, "obj"):
+             globals_.update(item.obj.__globals__)  # type: ignore[attr-defined]
+         try:
+@@ -155,6 +243,9 @@
+ 
+ def evaluate_skip_marks(item: Item) -> Optional[Skip]:
+     """Evaluate skip and skipif marks on item, returning Skip if triggered."""
++    # Get the markeval namespace
++    global_namespace = _get_markeval_namespace(item)
++
+     for mark in item.iter_markers(name="skipif"):
+         if "condition" not in mark.kwargs:
+             conditions = mark.args
+@@ -168,7 +259,7 @@
+ 
+         # If any of the conditions are true.
+         for condition in conditions:
+-            result, reason = evaluate_condition(item, mark, condition)
++            result, reason = evaluate_condition(item, mark, condition, global_namespace)
+             if result:
+                 return Skip(reason)
+ 
+@@ -196,6 +287,9 @@
+ 
+ def evaluate_xfail_marks(item: Item) -> Optional[Xfail]:
+     """Evaluate xfail marks on item, returning Xfail if triggered."""
++    # Get the markeval namespace
++    global_namespace = _get_markeval_namespace(item)
++
+     for mark in item.iter_markers(name="xfail"):
+         run = mark.kwargs.get("run", True)
+         strict = mark.kwargs.get("strict", item.config.getini("xfail_strict"))
+@@ -212,7 +306,7 @@
+ 
+         # If any of the conditions are true.
+         for condition in conditions:
+-            result, reason = evaluate_condition(item, mark, condition)
++            result, reason = evaluate_condition(item, mark, condition, global_namespace)
+             if result:
+                 return Xfail(reason, run, strict, raises)
+ 

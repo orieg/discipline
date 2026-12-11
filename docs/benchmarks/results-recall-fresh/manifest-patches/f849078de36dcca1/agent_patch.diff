@@ -1,0 +1,25 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -4491,6 +4491,7 @@
+         orig_edgecolor = edgecolors
+         if edgecolors is None:
+             orig_edgecolor = kwargs.get('edgecolor', None)
++        c_was_none = c is None  # Track if c was originally None
+         c, colors, edgecolors = \
+             self._parse_scatter_color_args(
+                 c, edgecolors, kwargs, x.size,
+@@ -4578,6 +4579,13 @@
+             collection.set_cmap(cmap)
+             collection.set_norm(norm)
+             collection._scale_norm(norm, vmin, vmax)
++        elif c_was_none:
++            # User passed cmap/vmin/vmax/norm without providing c.
++            # We set the cmap/norm but not the array, so that when the
++            # array is later set via set_array(), the cmap is already set.
++            collection.set_cmap(cmap)
++            collection.set_norm(norm)
++            collection._scale_norm(norm, vmin, vmax)
+         collection._internal_update(kwargs)
+ 
+         # Classic mode only:

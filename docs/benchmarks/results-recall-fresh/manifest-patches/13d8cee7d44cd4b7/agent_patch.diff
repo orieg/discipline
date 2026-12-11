@@ -1,0 +1,27 @@
+diff --git a/django/db/models/sql/compiler.py b/django/db/models/sql/compiler.py
+--- a/django/db/models/sql/compiler.py
++++ b/django/db/models/sql/compiler.py
+@@ -277,6 +277,9 @@
+         can add aliases to clauses that do not yet have one, or it can
+         add totally new select clauses).
+         """
++        # Ensure select is set up before accessing self.select.
++        if self.select is None:
++            self.setup_query()
+         if self.query.extra_order_by:
+             ordering = self.query.extra_order_by
+         elif not self.query.default_ordering:
+@@ -439,9 +442,11 @@
+         if not features.supports_slicing_ordering_in_compound:
+             for query, compiler in zip(self.query.combined_queries, compilers):
+                 if query.low_mark or query.high_mark:
+-                    raise DatabaseError('LIMIT/OFFSET not allowed in subqueries of compound statements.')
++                    raise DatabaseError(
++                        'LIMIT/OFFSET disallowed in subqueries of compound statements.')
+                 if compiler.get_order_by():
+-                    raise DatabaseError('ORDER BY not allowed in subqueries of compound statements.')
++                    raise DatabaseError(
++                        'ORDER BY not allowed in subqueries of compound statements.')
+         parts = ()
+         for compiler in compilers:
+             try:

@@ -1,0 +1,27 @@
+diff --git a/seaborn/_core/scales.py b/seaborn/_core/scales.py
+--- a/seaborn/_core/scales.py
++++ b/seaborn/_core/scales.py
+@@ -347,11 +347,20 @@
+             else:
+                 vmin, vmax = new.norm
+             vmin, vmax = axis.convert_units((vmin, vmax))
+-            a = forward(vmin)
+-            b = forward(vmax) - forward(vmin)
++
++            # Boolean data can't be subtracted, so we need to handle it specially.
++            # For boolean data, use vmin as the "high" end (True=1) and vmax as the "low" end (False=0)
++            # to maintain the convention that False=0 and True=1.
++            # Cast to float to avoid numpy boolean subtraction error.
++            a = np.asarray(forward(vmin), dtype=float)
++            b = np.asarray(forward(vmax), dtype=float) - a
+ 
+             def normalize(x):
+-                return (x - a) / b
++                # For boolean data, we need to invert the subtraction to handle
++                # the fact that True > False numerically.
++                x_arr = np.asarray(x, dtype=float)
++                return (x_arr - a) / b
++
+ 
+         else:
+             normalize = vmin = vmax = None

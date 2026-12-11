@@ -1,0 +1,83 @@
+diff --git a/sklearn/metrics/regression.py b/sklearn/metrics/regression.py
+--- a/sklearn/metrics/regression.py
++++ b/sklearn/metrics/regression.py
+@@ -191,7 +191,8 @@
+ 
+ def mean_squared_error(y_true, y_pred,
+                        sample_weight=None,
+-                       multioutput='uniform_average'):
++                       multioutput='uniform_average',
++                       squared=True):
+     """Mean squared error regression loss
+ 
+     Read more in the :ref:`User Guide <mean_squared_error>`.
+@@ -218,11 +219,16 @@
+         'uniform_average' :
+             Errors of all outputs are averaged with uniform weight.
+ 
++    squared : bool, default=True
++        If True returns MSE value, if False returns RMSE value.
++
+     Returns
+     -------
+     loss : float or ndarray of floats
+-        A non-negative floating point value (the best value is 0.0), or an
+-        array of floating point values, one for each individual target.
++        If squared is True, returns mean squared error (MSE), otherwise
++        returns root mean squared error (RMSE). Both return a non-negative
++        floating point value (the best value is 0.0), or an array of
++        floating point values, one for each individual target.
+ 
+     Examples
+     --------
+@@ -239,6 +245,8 @@
+     array([0.41666667, 1.        ])
+     >>> mean_squared_error(y_true, y_pred, multioutput=[0.3, 0.7])
+     0.825...
++    >>> mean_squared_error(y_true, y_pred, squared=False)
++    0.841...
+ 
+     """
+     y_type, y_true, y_pred, multioutput = _check_reg_targets(
+@@ -248,12 +256,18 @@
+                                weights=sample_weight)
+     if isinstance(multioutput, str):
+         if multioutput == 'raw_values':
+-            return output_errors
++            if squared:
++                return output_errors
++            else:
++                return np.sqrt(output_errors)
+         elif multioutput == 'uniform_average':
+             # pass None as weights to np.average: uniform mean
+             multioutput = None
+ 
+-    return np.average(output_errors, weights=multioutput)
++    if squared:
++        return np.average(output_errors, weights=multioutput)
++    else:
++        return np.sqrt(np.average(output_errors, weights=multioutput))
+ 
+ 
+ def mean_squared_log_error(y_true, y_pred,
+diff --git a/sklearn/metrics/scorer.py b/sklearn/metrics/scorer.py
+--- a/sklearn/metrics/scorer.py
++++ b/sklearn/metrics/scorer.py
+@@ -489,6 +489,9 @@
+                                greater_is_better=False)
+ neg_mean_squared_error_scorer = make_scorer(mean_squared_error,
+                                             greater_is_better=False)
++neg_root_mean_squared_error_scorer = make_scorer(mean_squared_error,
++                                                 squared=False,
++                                                 greater_is_better=False)
+ neg_mean_squared_log_error_scorer = make_scorer(mean_squared_log_error,
+                                                 greater_is_better=False)
+ neg_mean_absolute_error_scorer = make_scorer(mean_absolute_error,
+@@ -548,6 +551,7 @@
+                neg_median_absolute_error=neg_median_absolute_error_scorer,
+                neg_mean_absolute_error=neg_mean_absolute_error_scorer,
+                neg_mean_squared_error=neg_mean_squared_error_scorer,
++               neg_root_mean_squared_error=neg_root_mean_squared_error_scorer,
+                neg_mean_squared_log_error=neg_mean_squared_log_error_scorer,
+                neg_mean_poisson_deviance=neg_mean_poisson_deviance_scorer,
+                neg_mean_gamma_deviance=neg_mean_gamma_deviance_scorer,

@@ -1,0 +1,54 @@
+diff --git a/django/contrib/auth/hashers.py b/django/contrib/auth/hashers.py
+--- a/django/contrib/auth/hashers.py
++++ b/django/contrib/auth/hashers.py
+@@ -302,8 +302,14 @@
+     library = 'argon2'
+ 
+     time_cost = 2
+-    memory_cost = 512
+-    parallelism = 2
++    memory_cost = 102400
++    parallelism = 8
++    # Argon2 supports three variants:
++    # - Type.I (argon2i): designed to side-channel resistant
++    # - Type.D (argon2d): optimized for crypto mining resistance
++    # - Type.ID (argon2id): a combination of argon2i and argon2d
++    # Argon2id is the recommended variant and is the default.
++    default_variety = 'argon2id'
+ 
+     def encode(self, password, salt):
+         argon2 = self._load_library()
+@@ -314,7 +320,7 @@
+             memory_cost=self.memory_cost,
+             parallelism=self.parallelism,
+             hash_len=argon2.DEFAULT_HASH_LENGTH,
+-            type=argon2.low_level.Type.I,
++            type=self._get_variety(self.default_variety),
+         )
+         return self.algorithm + data.decode('ascii')
+ 
+@@ -326,11 +332,23 @@
+             return argon2.low_level.verify_secret(
+                 ('$' + rest).encode('ascii'),
+                 password.encode(),
+-                type=argon2.low_level.Type.I,
++                type=self._get_variety(rest.split('$', 1)[0]),
+             )
+         except argon2.exceptions.VerificationError:
+             return False
+ 
++    def _get_variety(self, variety):
++        """
++        Convert a variety string to the corresponding argon2.low_level.Type.
++        """
++        argon2 = self._load_library()
++        type_mapping = {
++            'argon2i': argon2.low_level.Type.I,
++            'argon2d': argon2.low_level.Type.D,
++            'argon2id': argon2.low_level.Type.ID,
++        }
++        return type_mapping[variety]
++
+     def safe_summary(self, encoded):
+         (algorithm, variety, version, time_cost, memory_cost, parallelism,
+             salt, data) = self._decode(encoded)

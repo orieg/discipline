@@ -1,0 +1,27 @@
+diff --git a/xarray/core/variable.py b/xarray/core/variable.py
+--- a/xarray/core/variable.py
++++ b/xarray/core/variable.py
+@@ -983,6 +983,9 @@
+ 
+             if deep:
+                 data = copy.deepcopy(data)
++                attrs = copy.deepcopy(self._attrs)
++            else:
++                attrs = _default
+ 
+         else:
+             data = as_compatible_data(data)
+@@ -992,11 +995,12 @@
+                         data.shape, self.shape
+                     )
+                 )
++            attrs = _default
+ 
+         # note:
+         # dims is already an immutable tuple
+         # attributes and encoding will be copied when the new Array is created
+-        return self._replace(data=data)
++        return self._replace(data=data, attrs=attrs)
+ 
+     def _replace(
+         self: T_Variable,

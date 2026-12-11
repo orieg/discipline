@@ -1,0 +1,55 @@
+diff --git a/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py b/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
+--- a/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
++++ b/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
+@@ -138,12 +138,17 @@
+             # Save the state of the RNG for the training and validation split.
+             # This is needed in order to have the same split when using
+             # warm starting.
+-            if not (self._is_fitted() and self.warm_start):
+-                self._train_val_split_seed = rng.randint(1024)
++            # Note: we need to use self._random_seed if warm_start is True
++            # and the estimator is already fitted, to avoid a data leak.
++            if self.warm_start and hasattr(self, '_random_seed'):
++                random_seed = self._random_seed
++            else:
++                random_seed = rng.randint(1024)
++                self._random_seed = random_seed
+ 
+             X_train, X_val, y_train, y_val = train_test_split(
+                 X, y, test_size=self.validation_fraction, stratify=stratify,
+-                random_state=self._train_val_split_seed)
++                random_state=random_seed)
+         else:
+             X_train, y_train = X, y
+             X_val, y_val = None, None
+@@ -241,13 +246,12 @@
+                     # the predictions of all the trees. So we use a subset of
+                     # the training set to compute train scores.
+ 
+-                    # Save the seed for the small trainset generator
+-                    self._small_trainset_seed = rng.randint(1024)
+-
+-                    # Compute the subsample set
++                    # Compute the subsample set using the same seed as the
++                    # train/val split. This ensures consistency in warm
++                    # starting context.
+                     (X_binned_small_train,
+                      y_small_train) = self._get_small_trainset(
+-                        X_binned_train, y_train, self._small_trainset_seed)
++                        X_binned_train, y_train, self._random_seed)
+ 
+                     self._check_early_stopping_scorer(
+                         X_binned_small_train, y_small_train,
+@@ -274,9 +278,10 @@
+             raw_predictions = self._raw_predict(X_binned_train)
+ 
+             if self.do_early_stopping_ and self.scoring != 'loss':
+-                # Compute the subsample set
++                # Compute the subsample set using the same seed as the
++                # train/val split.
+                 X_binned_small_train, y_small_train = self._get_small_trainset(
+-                    X_binned_train, y_train, self._small_trainset_seed)
++                    X_binned_train, y_train, self._random_seed)
+ 
+             # Initialize the gradients and hessians
+             gradients, hessians = self.loss_.init_gradients_and_hessians(

@@ -1,0 +1,47 @@
+diff --git a/django/db/migrations/operations/fields.py b/django/db/migrations/operations/fields.py
+--- a/django/db/migrations/operations/fields.py
++++ b/django/db/migrations/operations/fields.py
+@@ -347,20 +347,28 @@
+         to_model = to_state.apps.get_model(app_label, self.model_name)
+         if self.allow_migrate_model(schema_editor.connection.alias, to_model):
+             from_model = from_state.apps.get_model(app_label, self.model_name)
++            old_field = from_model._meta.get_field(self.old_name)
++            new_field = to_model._meta.get_field(self.new_name)
++            if old_field.db_column is not None and old_field.db_column == new_field.db_column:
++                return
+             schema_editor.alter_field(
+                 from_model,
+-                from_model._meta.get_field(self.old_name),
+-                to_model._meta.get_field(self.new_name),
++                old_field,
++                new_field,
+             )
+ 
+     def database_backwards(self, app_label, schema_editor, from_state, to_state):
+         to_model = to_state.apps.get_model(app_label, self.model_name)
+         if self.allow_migrate_model(schema_editor.connection.alias, to_model):
+             from_model = from_state.apps.get_model(app_label, self.model_name)
++            old_field = from_model._meta.get_field(self.new_name)
++            new_field = to_model._meta.get_field(self.old_name)
++            if old_field.db_column is not None and old_field.db_column == new_field.db_column:
++                return
+             schema_editor.alter_field(
+                 from_model,
+-                from_model._meta.get_field(self.new_name),
+-                to_model._meta.get_field(self.old_name),
++                old_field,
++                new_field,
+             )
+ 
+     def describe(self):
+diff --git a/tests/migrations/test_operations.py b/tests/migrations/test_operations.py
+--- a/tests/migrations/test_operations.py
++++ b/tests/migrations/test_operations.py
+@@ -1650,7 +1650,6 @@
+         self.assertIn('renamed_field', new_state.models['test_rfwdbc', 'pony'].fields)
+         self.assertNotIn('field', new_state.models['test_rfwdbc', 'pony'].fields)
+         self.assertColumnExists('test_rfwdbc_pony', 'db_field')
+-       self.assertNotIn('renamed_field', new_state.models['test_rfwdbc', 'pony'].fields)
+         with connection.schema_editor() as editor:
+             with self.assertNumQueries(0):
+                 operation.database_forwards('test_rfwdbc', editor, project_state, new_state)

@@ -1,0 +1,31 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -284,11 +284,22 @@
+         If all sources are None, then an error is raised higher up the stack in
+         the output_field property.
+         """
+-        sources_iter = (source for source in self.get_source_fields() if source is not None)
+-        for output_field in sources_iter:
+-            if any(not isinstance(output_field, source.__class__) for source in sources_iter):
+-                raise FieldError('Expression contains mixed types. You must set output_field.')
+-            return output_field
++        sources = [
++            source for source in self.get_source_fields() if source is not None
++        ]
++        if not sources:
++            return None
++        types_found = {source.__class__ for source in sources}
++        if len(types_found) > 1:
++            types = ', '.join(
++                t.__name__ for t in sorted(
++                    types_found, key=lambda field: field.__name__
++                )
++            )
++            raise FieldError(
++                'Expression contains mixed types: %s. You must set output_field.' % types
++            )
++        return sources[0]
+ 
+     @staticmethod
+     def _convert_value_noop(value, expression, connection):

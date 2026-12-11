@@ -1,0 +1,25 @@
+diff --git a/django/contrib/syndication/views.py b/django/contrib/syndication/views.py
+--- a/django/contrib/syndication/views.py
++++ b/django/contrib/syndication/views.py
+@@ -82,10 +82,21 @@
+             # Check co_argcount rather than try/excepting the function and
+             # catching the TypeError, because something inside the function
+             # may raise the TypeError. This technique is more accurate.
++            # Check if the attribute was decorated without using @functools.wraps.
++            # In that case, __name__ won't match attname.
++            if hasattr(attr, "__name__") and attr.__name__ != attname:
++                raise ImproperlyConfigured(
++                    "Feed method '%s' decorated by '%s' needs to use "
++                    "@functools.wraps." % (attname, attr.__name__)
++                )
+             try:
+                 code = attr.__code__
+             except AttributeError:
+                 code = attr.__call__.__code__
++            # If @functools.wraps was used, attr.__wrapped__ points to the
++            # original function, which has the correct co_argcount.
++            if hasattr(attr, "__wrapped__"):
++                code = attr.__wrapped__.__code__
+             if code.co_argcount == 2:  # one argument is 'self'
+                 return attr(obj)
+             else:

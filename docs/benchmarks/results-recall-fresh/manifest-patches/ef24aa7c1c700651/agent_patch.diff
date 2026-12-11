@@ -1,0 +1,33 @@
+diff --git a/sympy/tensor/tensor.py b/sympy/tensor/tensor.py
+--- a/sympy/tensor/tensor.py
++++ b/sympy/tensor/tensor.py
+@@ -2925,6 +2925,29 @@
+             for p1, p2 in dum1:
+                 repl[indices2[p2]] = -indices2[p1]
+             other = other.xreplace(repl).doit()
++            # Apply metric for dummy index contraction before calling data_contract_dum
++            # The array is in covariant form, but we need to match self's variance
++            self_indices = self.get_indices()
++            for p1, p2 in dum1:
++                # Get the index type for this dummy pair
++                idx_type = self_indices[p1].tensor_index_type
++                if idx_type not in replacement_dict:
++                    raise ValueError("No metric provided for index type %s" % idx_type)
++                metric = replacement_dict[idx_type]
++                # If the index at position p1 is UP in self, raise it in the array
++                # using the inverse metric
++                if self_indices[p1].is_up:
++                    metric_inv = _TensorDataLazyEvaluator.inverse_matrix(metric)
++                    array = _TensorDataLazyEvaluator._flip_index_by_metric(
++                        array, metric_inv, p1
++                    )
++                # If the index at position p2 is UP in self, raise it in the array
++                # using the inverse metric
++                elif self_indices[p2].is_up:
++                    metric_inv = _TensorDataLazyEvaluator.inverse_matrix(metric)
++                    array = _TensorDataLazyEvaluator._flip_index_by_metric(
++                        array, metric_inv, p2
++                    )
+             array = _TensorDataLazyEvaluator.data_contract_dum([array], dum1, len(indices2))
+ 
+         free_ind1 = self.get_free_indices()

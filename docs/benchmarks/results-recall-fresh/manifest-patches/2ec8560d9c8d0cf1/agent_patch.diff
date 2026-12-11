@@ -1,0 +1,43 @@
+diff --git a/django/contrib/syndication/views.py b/django/contrib/syndication/views.py
+--- a/django/contrib/syndication/views.py
++++ b/django/contrib/syndication/views.py
+@@ -86,6 +86,27 @@
+                 code = attr.__code__
+             except AttributeError:
+                 code = attr.__call__.__code__
++            # If the function is decorated, the decorator might have changed
++            # co_argcount (e.g., when using *args, **kwargs). In such cases,
++            # check for __wrapped__ attribute which indicates the use of
++            # functools.wraps, and use the original function's co_argcount.
++            if code.co_argcount == 0:
++                # Look for __wrapped__ attribute (functools.wraps)
++                original = getattr(attr, "__wrapped__", None)
++                if original is not None:
++                    try:
++                        code = original.__code__
++                    except AttributeError:
++                        code = original.__call__.__code__
++                elif hasattr(attr, "__self__"):
++                    # The attr is a bound method with co_argcount == 0,
++                    # which typically happens when it's decorated without
++                    # using @functools.wraps. Raise an error to alert the
++                    # developer that @functools.wraps should be used.
++                    raise ImproperlyConfigured(
++                        f"Feed method '{attname}' decorated by '{attr.__name__}' "
++                        "needs to use @functools.wraps."
++                    )
+             if code.co_argcount == 2:  # one argument is 'self'
+                 return attr(obj)
+             else:
+diff --git a/tests/syndication_tests/feeds.py b/tests/syndication_tests/feeds.py
+--- a/tests/syndication_tests/feeds.py
++++ b/tests/syndication_tests/feeds.py
+@@ -85,7 +85,7 @@
+ 
+     @wraps_decorator
+     def title(self):
+-        return "Overridden title FAIL"
++        return "Overridden title"
+ 
+     @wraps_decorator
+     def item_title(self, item):

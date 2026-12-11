@@ -1,0 +1,228 @@
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -528,19 +528,73 @@
+                 module.load_configuration(self)
+ 
+     def _load_reporter(self):
+-        name = self._reporter_name.lower()
+-        if name in self._reporters:
+-            self.set_reporter(self._reporters[name]())
++        """Load reporter(s) based on the output-format setting.
++
++        If multiple formats are specified (comma-separated), a MultiReporter
++        is created to write to all of them simultaneously.
++        Each format can optionally include a file path using the format:
++            format:file_path
++        """
++        formats = [f.strip() for f in self._reporter_name.split(",")]
++
++        if len(formats) == 1:
++            # Single format - use the original logic
++            name = formats[0].lower()
++            if name in self._reporters:
++                self.set_reporter(self._reporters[name]())
++            else:
++                try:
++                    reporter_class = self._load_reporter_class(formats[0])
++                except (ImportError, AttributeError) as e:
++                    raise exceptions.InvalidReporterError(formats[0]) from e
++                else:
++                    self.set_reporter(reporter_class())
++        else:
++            # Multiple formats - use MultiReporter
++            multi_reporter = reporters.MultiReporter()
++            multi_reporter.linter = self
++            for fmt in formats:
++                reporter, output = self._load_reporter_format(fmt)
++                multi_reporter.add_reporter(reporter, output)
++            self.set_reporter(multi_reporter)
++
++    def _load_reporter_format(self, format_spec):
++        """Load a single reporter for a format specification.
++
++        Format spec can be:
++        - A simple format name: "text", "json"
++        - A format with file output: "json:output.json"
++        - A fully qualified reporter class: "mypackage.mymodule.MyReporter"
++        - A fully qualified reporter class with file: "mypackage.mymodule.MyReporter:output.json"
++
++        Returns:
++            tuple: (reporter_instance, output_file_path_or_None)
++        """
++        # Check if there's a file path (format:path)
++        output_path = None
++        if ":" in format_spec:
++            # Split on the last colon to handle Windows paths
++            idx = format_spec.rfind(":")
++            reporter_name = format_spec[:idx].strip()
++            output_path = format_spec[idx + 1 :].strip()
++        else:
++            reporter_name = format_spec.strip()
++
++        # Load the reporter class
++        if reporter_name.lower() in self._reporters:
++            reporter_class = self._reporters[reporter_name.lower()]
++            reporter = reporter_class()
+         else:
+             try:
+-                reporter_class = self._load_reporter_class()
++                reporter_class = self._load_reporter_class(reporter_name)
++                reporter = reporter_class()
+             except (ImportError, AttributeError) as e:
+-                raise exceptions.InvalidReporterError(name) from e
+-            else:
+-                self.set_reporter(reporter_class())
++                raise exceptions.InvalidReporterError(reporter_name) from e
++
++        return reporter, output_path
+ 
+-    def _load_reporter_class(self):
+-        qname = self._reporter_name
++    def _load_reporter_class(self, qname):
++        """Load a reporter class from a qualified name."""
+         module_part = astroid.modutils.get_module_part(qname)
+         module = astroid.modutils.load_module_from_name(module_part)
+         class_name = qname.split(".")[-1]
+diff --git a/pylint/reporters/__init__.py b/pylint/reporters/__init__.py
+--- a/pylint/reporters/__init__.py
++++ b/pylint/reporters/__init__.py
+@@ -26,6 +26,7 @@
+ from pylint.reporters.base_reporter import BaseReporter
+ from pylint.reporters.collecting_reporter import CollectingReporter
+ from pylint.reporters.json_reporter import JSONReporter
++from pylint.reporters.multi_reporter import MultiReporter
+ from pylint.reporters.reports_handler_mix_in import ReportsHandlerMixIn
+ 
+ 
+@@ -34,4 +35,10 @@
+     utils.register_plugins(linter, __path__[0])
+ 
+ 
+-__all__ = ["BaseReporter", "ReportsHandlerMixIn", "JSONReporter", "CollectingReporter"]
++__all__ = [
++    "BaseReporter",
++    "ReportsHandlerMixIn",
++    "JSONReporter",
++    "CollectingReporter",
++    "MultiReporter",
++]
+diff --git a/pylint/reporters/multi_reporter.py b/pylint/reporters/multi_reporter.py
+new file mode 100644
+--- /dev/null
++++ b/pylint/reporters/multi_reporter.py
+@@ -0,0 +1,114 @@
++# Licensed under the GPL: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
++# For details: https://github.com/PyCQA/pylint/blob/master/LICENSE
++
++"""Multi reporter that allows writing output to multiple formats simultaneously."""
++import os
++import sys
++
++from pylint.reporters.base_reporter import BaseReporter
++
++
++class MultiReporter(BaseReporter):
++    """A reporter that wraps multiple reporters and forwards all calls to them.
++    
++    This allows output to be written to multiple formats simultaneously.
++    For example, you can write both human-readable text output and parseable JSON output.
++    
++    Format specification: comma-separated list of formats.
++    Each format can optionally include a file path: format:file_path
++    
++    Examples:
++        text,json  - Write to both text (stdout) and JSON (stdout)
++        text,json:output.json  - Write text to stdout and JSON to output.json
++    """
++
++    def __init__(self, output=None):
++        # Don't call super().__init__() since that would call set_output
++        self.linter = None
++        self.section = 0
++        self.out = None
++        self.out_encoding = None
++        self._reporters = []
++        self._output_files = []  # Track opened files for cleanup
++        self.path_strip_prefix = os.getcwd() + os.sep
++
++    def add_reporter(self, reporter, output=None):
++        """Add a reporter to this multi-reporter.
++        
++        Args:
++            reporter: A reporter instance to add
++            output: Optional file-like object or file path for this reporter.
++                   If None, the reporter uses its default output (usually stdout).
++        """
++        if output is not None:
++            # If output is a string path, open the file
++            if isinstance(output, str):
++                # Create directories if they don't exist
++                output_dir = os.path.dirname(output)
++                if output_dir and not os.path.exists(output_dir):
++                    os.makedirs(output_dir)
++                file_obj = open(output, "w", encoding="utf-8")
++                self._output_files.append(file_obj)
++                reporter.set_output(file_obj)
++            else:
++                reporter.set_output(output)
++        self._reporters.append(reporter)
++        if self.linter is not None:
++            reporter.linter = self.linter
++
++    def set_output(self, output=None):
++        """Setting output on a MultiReporter is not supported.
++        
++        Use add_reporter() to add reporters with specific outputs instead.
++        """
++        raise NotImplementedError(
++            "Cannot set output on a multi-format reporter. "
++            "Use the 'format:file_path' syntax in output-format option "
++            "to specify output files."
++        )
++
++    def writeln(self, string=""):
++        """Write a line to all reporters."""
++        for reporter in self._reporters:
++            reporter.writeln(string)
++
++    def close_output_files(self):
++        """Close all output files that were opened."""
++        for f in self._output_files:
++            if not f.closed:
++                f.close()
++        self._output_files.clear()
++
++    # Forward all other methods to all reporters
++    def __getattr__(self, name):
++        # Handle special attributes first
++        if name in ("_reporters", "_output_files", "linter", "section", 
++                     "set_output", "writeln", "close_output_files"):
++            raise AttributeError(name)
++        
++        # For methods that should be called on all reporters,
++        # we need to check if they exist on any reporter
++        for reporter in self._reporters:
++            if hasattr(reporter, name):
++                # Return a callable that calls the method on all reporters
++                def make_wrapper(method_name, reporters):
++                    def wrapper(*args, **kwargs):
++                        results = []
++                        for r in reporters:
++                            if hasattr(r, method_name):
++                                results.append(getattr(r, method_name)(*args, **kwargs))
++                        if len(results) == 1:
++                            return results[0]
++                        elif len(results) > 1:
++                            return results
++                        return None
++                    return wrapper
++                return make_wrapper(name, self._reporters)
++        
++        raise AttributeError(
++            f"'{type(self).__name__}' object has no attribute '{name}'"
++        )
++
++    def _display(self, layout):
++        """Do nothing - each reporter handles its own display."""
++        pass

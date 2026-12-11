@@ -1,0 +1,34 @@
+diff --git a/django/contrib/syndication/views.py b/django/contrib/syndication/views.py
+--- a/django/contrib/syndication/views.py
++++ b/django/contrib/syndication/views.py
+@@ -82,10 +82,28 @@
+             # Check co_argcount rather than try/excepting the function and
+             # catching the TypeError, because something inside the function
+             # may raise the TypeError. This technique is more accurate.
++            import inspect
++
++            unwrapped = inspect.unwrap(attr)
+             try:
+-                code = attr.__code__
++                unwrapped_code = unwrapped.__code__
+             except AttributeError:
+-                code = attr.__call__.__code__
++                unwrapped_code = unwrapped.__call__.__code__
++            if unwrapped is not attr:
++                # attr is decorated with @functools.wraps, use the unwrapped
++                # function's signature
++                code = unwrapped_code
++            else:
++                # attr is not decorated (or decorated without @functools.wraps).
++                # If attr is a bound method (has __self__), and co_argcount is 0,
++                # then it's likely decorated without @functools.wraps, so raise
++                # an error. Otherwise, it's a static method or similar.
++                code = unwrapped_code
++                if hasattr(attr, "__self__") and code.co_argcount == 0:
++                    raise ImproperlyConfigured(
++                        f"Feed method '{attname}' decorated by "
++                        f"'{unwrapped.__name__}' needs to use @functools.wraps."
++                    )
+             if code.co_argcount == 2:  # one argument is 'self'
+                 return attr(obj)
+             else:

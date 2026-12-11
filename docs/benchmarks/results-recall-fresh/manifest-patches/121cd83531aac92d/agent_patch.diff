@@ -1,0 +1,30 @@
+diff --git a/sympy/simplify/fu.py b/sympy/simplify/fu.py
+--- a/sympy/simplify/fu.py
++++ b/sympy/simplify/fu.py
+@@ -1202,16 +1202,22 @@
+                         cc = ccs.pop()
+                         key = cos(a*cc, evaluate=False)
+                         coss[key] -= take
+-                        if not coss[key]:
+-                            c.remove(cc)
++                        # remove 'take' instances of this cosine from c
++                        for _ in range(take):
++                            if cc in c:
++                                c.remove(cc)
+                     new.append(newarg**take)
+                 else:
+                     no.append(c.pop(0))
+             c[:] = no
+ 
+         if new:
+-            rv = Mul(*(new + other + [
+-                cos(k*a, evaluate=False) for a in args for k in args[a]]))
++            # build remaining cosines from coss (which has correct exponents)
++            remaining_cosines = []
++            for b, e in coss.items():
++                if e > 0:
++                    remaining_cosines.extend([b]*e)
++            rv = Mul(*(new + other + remaining_cosines))
+ 
+         return rv
+ 

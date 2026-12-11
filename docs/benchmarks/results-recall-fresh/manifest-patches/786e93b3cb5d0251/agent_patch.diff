@@ -1,0 +1,34 @@
+diff --git a/django/db/backends/sqlite3/schema.py b/django/db/backends/sqlite3/schema.py
+--- a/django/db/backends/sqlite3/schema.py
++++ b/django/db/backends/sqlite3/schema.py
+@@ -261,9 +261,16 @@
+ 
+         # Construct a model with a renamed table name.
+         body_copy = copy.deepcopy(body)
++        # Handle quoted table names properly by inserting 'new__' inside the
++        # quotes if the table name is already quoted.
++        db_table = model._meta.db_table
++        if db_table.startswith('"') and db_table.endswith('"'):
++            db_table = '"new__%s"' % db_table[1:-1]
++        else:
++            db_table = 'new__%s' % db_table
+         meta_contents = {
+             'app_label': model._meta.app_label,
+-            'db_table': 'new__%s' % model._meta.db_table,
++            'db_table': db_table,
+             'unique_together': unique_together,
+             'index_together': index_together,
+             'indexes': indexes,
+diff --git a/tests/schema/tests.py b/tests/schema/tests.py
+--- a/tests/schema/tests.py
++++ b/tests/schema/tests.py
+@@ -686,8 +686,7 @@
+         with connection.schema_editor() as editor:
+             editor.alter_field(Foo, old_field, new_field, strict=True)
+         Foo.objects.create()
+-       self.assertEqual(Foo.objects.count(), 1)
+-       self.assertEqual(Foo.objects.count(), 2)
++        self.assertEqual(Foo.objects.count(), 1)
+ 
+     def test_alter_text_field(self):
+         # Regression for "BLOB/TEXT column 'info' can't have a default value")

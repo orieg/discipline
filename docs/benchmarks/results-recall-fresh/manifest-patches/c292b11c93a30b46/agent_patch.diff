@@ -1,0 +1,52 @@
+diff --git a/django/forms/models.py b/django/forms/models.py
+--- a/django/forms/models.py
++++ b/django/forms/models.py
+@@ -1176,8 +1176,8 @@
+     # This class is a subclass of ChoiceField for purity, but it doesn't
+     # actually use any of ChoiceField's implementation.
+     default_error_messages = {
+-        'invalid_choice': _('Select a valid choice. That choice is not one of'
+-                            ' the available choices.'),
++        'wrong_choice': _('Select a valid choice. That choice is not one of'
++                          ' the available choices.'),
+     }
+     iterator = ModelChoiceIterator
+ 
+@@ -1272,7 +1272,7 @@
+                 value = getattr(value, key)
+             value = self.queryset.get(**{key: value})
+         except (ValueError, TypeError, self.queryset.model.DoesNotExist):
+-            raise ValidationError(self.error_messages['invalid_choice'], code='invalid_choice')
++            raise ValidationError(self.error_messages['wrong_choice'], code='wrong_choice')
+         return value
+ 
+     def validate(self, value):
+@@ -1291,7 +1291,7 @@
+     widget = SelectMultiple
+     hidden_widget = MultipleHiddenInput
+     default_error_messages = {
+-        'list': _('Enter a list of values.'),
++        'invalid_list': _('Enter a list of values.'),
+         'invalid_choice': _('Select a valid choice. %(value)s is not one of the'
+                             ' available choices.'),
+         'invalid_pk_value': _('“%(pk)s” is not a valid value.')
+@@ -1312,7 +1312,7 @@
+         elif not self.required and not value:
+             return self.queryset.none()
+         if not isinstance(value, (list, tuple)):
+-            raise ValidationError(self.error_messages['list'], code='list')
++            raise ValidationError(self.error_messages['invalid_list'], code='invalid_list')
+         qs = self._check_values(value)
+         # Since this overrides the inherited ModelChoiceField.clean
+         # we run custom validators here
+@@ -1333,8 +1333,8 @@
+         except TypeError:
+             # list of lists isn't hashable, for example
+             raise ValidationError(
+-                self.error_messages['list'],
+-                code='list',
++                self.error_messages['invalid_list'],
++                code='invalid_list',
+             )
+         for pk in value:
+             try:

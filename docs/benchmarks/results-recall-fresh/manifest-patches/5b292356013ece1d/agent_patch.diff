@@ -1,0 +1,22 @@
+diff --git a/django/contrib/admin/sites.py b/django/contrib/admin/sites.py
+--- a/django/contrib/admin/sites.py
++++ b/django/contrib/admin/sites.py
+@@ -106,7 +106,17 @@
+                 )
+ 
+             if model in self._registry:
+-                raise AlreadyRegistered('The model %s is already registered' % model.__name__)
++                existing_admin = self._registry[model]
++                if existing_admin.__class__ is ModelAdmin:
++                    raise AlreadyRegistered(
++                        "The model %s is already registered"
++                        " in app '%s'." % (model.__name__, model._meta.app_label)
++                    )
++                raise AlreadyRegistered(
++                    "The model %s is already registered with '%s.%s'."
++                    "" % (model.__name__, model._meta.app_label,
++                          existing_admin.__class__.__name__)
++                )
+ 
+             # Ignore the registration if the model has been
+             # swapped out.

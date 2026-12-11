@@ -1,0 +1,65 @@
+diff --git a/src/_pytest/mark/legacy.py b/src/_pytest/mark/legacy.py
+--- a/src/_pytest/mark/legacy.py
++++ b/src/_pytest/mark/legacy.py
+@@ -3,6 +3,7 @@
+ we hope to remove
+ """
+ import keyword
++import re
+ from typing import Set
+ 
+ import attr
+@@ -80,6 +81,36 @@
+ python_keywords_allowed_list = ["or", "and", "not"]
+ 
+ 
++def _replace_keyword_literals(keywordexpr: str) -> str:
++    """Replace Python keywords and numeric literals in keyword expression.
++
++    When users provide a keyword expression like "1 or 2", they expect
++    "1" and "2" to be treated as keywords to search for, not as
++    Python numeric literals. This function converts such expressions
++    into valid Python expressions that query the mapping.
++
++    For example:
++    - "1 or 2" -> "mapping.get('1', False) or mapping.get('2', False)"
++    - "pass" -> "mapping.get('pass', False)"
++    """
++    result = keywordexpr
++
++    # Replace disallowed Python keywords with mapping.get() calls
++    for kwd in keyword.kwlist:
++        if kwd in python_keywords_allowed_list:
++            continue
++        # Use word boundaries to match whole keywords only
++        pattern = r'\b' + re.escape(kwd) + r'\b'
++        result = re.sub(pattern, f'mapping.get({kwd!r}, False)', result)
++
++    # Replace numeric literals (integers and floats) with mapping.get() calls
++    # This matches numbers like 1, 2.5, 1e10 but not numbers in identifiers like test_1
++    # Wrap the number in quotes so it's treated as a string key for lookup
++    result = re.sub(r'\b(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b', r"mapping.get('\1', False)", result)
++
++    return result
++
++
+ def matchmark(colitem, markexpr):
+     """Tries to match on any marker names, attached to the given colitem."""
+     try:
+@@ -103,14 +134,8 @@
+         return mapping[keywordexpr]
+     elif keywordexpr.startswith("not ") and " " not in keywordexpr[4:]:
+         return not mapping[keywordexpr[4:]]
+-    for kwd in keywordexpr.split():
+-        if keyword.iskeyword(kwd) and kwd not in python_keywords_allowed_list:
+-            raise UsageError(
+-                "Python keyword '{}' not accepted in expressions passed to '-k'".format(
+-                    kwd
+-                )
+-            )
+     try:
+-        return eval(keywordexpr, {}, mapping)
++        transformed = _replace_keyword_literals(keywordexpr)
++        return eval(transformed, {}, mapping)
+     except Exception:
+         raise UsageError("Wrong expression passed to '-k': {}".format(keywordexpr))

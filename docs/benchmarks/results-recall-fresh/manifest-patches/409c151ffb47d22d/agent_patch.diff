@@ -1,0 +1,15 @@
+diff --git a/django/forms/models.py b/django/forms/models.py
+--- a/django/forms/models.py
++++ b/django/forms/models.py
+@@ -1246,6 +1246,11 @@
+     def to_python(self, value):
+         if value in self.empty_values:
+             return None
++        if hasattr(value, '_meta'):
++            # value is a model instance, validate it's in the queryset
++            if value not in self.queryset:
++                raise ValidationError(self.error_messages['invalid_choice'], code='invalid_choice')
++            return value
+         try:
+             key = self.to_field_name or 'pk'
+             value = self.queryset.get(**{key: value})

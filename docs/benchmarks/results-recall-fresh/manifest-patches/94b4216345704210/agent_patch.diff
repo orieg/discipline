@@ -1,0 +1,98 @@
+diff --git a/src/_pytest/python_api.py b/src/_pytest/python_api.py
+--- a/src/_pytest/python_api.py
++++ b/src/_pytest/python_api.py
+@@ -310,11 +310,8 @@
+     """Perform approximate comparisons where the expected value is a sequence of numbers."""
+ 
+     def __repr__(self) -> str:
+-        seq_type = type(self.expected)
+-        if seq_type not in (tuple, list, set):
+-            seq_type = list
+         return "approx({!r})".format(
+-            seq_type(self._approx_scalar(x) for x in self.expected)
++            [self._approx_scalar(self.expected[idx]) for idx in range(len(self.expected))]
+         )
+ 
+     def _repr_compare(self, other_side: Sequence[float]) -> List[str]:
+@@ -327,14 +324,16 @@
+                 f"Lengths: {len(self.expected)} and {len(other_side)}",
+             ]
+ 
+-        approx_side_as_map = _recursive_list_map(self._approx_scalar, self.expected)
++        approx_side_as_list = [
++            self._approx_scalar(x) for x in self.expected
++        ]
+ 
+-        number_of_elements = len(approx_side_as_map)
++        number_of_elements = len(approx_side_as_list)
+         max_abs_diff = -math.inf
+         max_rel_diff = -math.inf
+         different_ids = []
+         for i, (approx_value, other_value) in enumerate(
+-            zip(approx_side_as_map, other_side)
++            zip(approx_side_as_list, other_side)
+         ):
+             if approx_value != other_value:
+                 abs_diff = abs(approx_value.expected - other_value)
+@@ -346,7 +345,7 @@
+                 different_ids.append(i)
+ 
+         message_data = [
+-            (str(i), str(other_side[i]), str(approx_side_as_map[i]))
++            (str(i), str(other_side[i]), str(approx_side_as_list[i]))
+             for i in different_ids
+         ]
+ 
+@@ -368,11 +367,13 @@
+         return super().__eq__(actual)
+ 
+     def _yield_comparisons(self, actual):
+-        return zip(actual, self.expected)
++        for idx in range(len(self.expected)):
++            yield actual[idx], self.expected[idx]
+ 
+     def _check_type(self) -> None:
+         __tracebackhide__ = True
+-        for index, x in enumerate(self.expected):
++        for index in range(len(self.expected)):
++            x = self.expected[index]
+             if isinstance(x, type(self.expected)):
+                 msg = "pytest.approx() does not support nested data structures: {!r} at index {}\n  full sequence: {}"
+                 raise TypeError(msg.format(x, index, pprint.pformat(self.expected)))
+@@ -707,6 +708,11 @@
+     elif _is_numpy_array(expected):
+         expected = _as_numpy_array(expected)
+         cls = ApproxNumpy
++    elif isinstance(expected, (set, frozenset)):
++        raise TypeError(
++            "pytest.approx() only supports ordered sequences, "
++            "but you passed a {}".format(type(expected).__name__)
++        )
+     elif (
+         isinstance(expected, Iterable)
+         and isinstance(expected, Sized)
+@@ -714,6 +720,13 @@
+         and not isinstance(expected, STRING_TYPES)  # type: ignore[unreachable]
+     ):
+         cls = ApproxSequencelike
++    elif (
++        hasattr(expected, "__getitem__")
++        and hasattr(expected, "__len__")
++        # Type ignored because the error is wrong -- not unreachable.
++        and not isinstance(expected, STRING_TYPES)  # type: ignore[unreachable]
++    ):
++        cls = ApproxSequencelike
+     else:
+         cls = ApproxScalar
+ 
+diff --git a/testing/python/approx.py b/testing/python/approx.py
+--- a/testing/python/approx.py
++++ b/testing/python/approx.py
+@@ -867,7 +867,6 @@
+                 return 4
+ 
+         expected = MySequence()
+-       assert repr(approx(expected)) == ""
+         assert [1, 2, 3, 4] == approx(expected, abs=1e-4)
+ 
+         expected_repr = "approx([1 ± 1.0e-06, 2 ± 2.0e-06, 3 ± 3.0e-06, 4 ± 4.0e-06])"

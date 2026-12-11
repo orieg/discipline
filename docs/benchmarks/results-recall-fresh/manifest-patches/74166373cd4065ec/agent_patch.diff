@@ -1,0 +1,116 @@
+diff --git a/xarray/core/dataarray.py b/xarray/core/dataarray.py
+--- a/xarray/core/dataarray.py
++++ b/xarray/core/dataarray.py
+@@ -78,6 +78,87 @@
+         iris_Cube = None
+ 
+ 
++def _get_data_shape_from_coords(
++    shape: Tuple[int, ...],
++    coords,
++    dims,
++) -> Tuple[int, ...]:
++    """Get the shape for a scalar DataArray from dims and coords.
++
++    Parameters
++    ----------
++    shape : tuple
++        Current shape of data (will be empty for scalars).
++    coords : sequence or dict, optional
++        Coordinates for the DataArray.
++    dims : hashable or sequence of hashable, optional
++        Dimension names.
++
++    Returns
++    -------
++    tuple
++        The inferred shape.
++    """
++    if isinstance(dims, str):
++        dims = (dims,)
++
++    # Determine sizes from coords
++    sizes = {}
++    if coords is not None:
++        if utils.is_dict_like(coords):  # dict-like
++            for k, v in coords.items():
++                # v could be a tuple of (dim, data) or just data
++                if isinstance(v, tuple) and len(v) >= 2 and not isinstance(v[0], str):
++                    # (dim, data) format
++                    coord_dims = v[0]
++                    coord_data = v[1]
++                else:
++                    coord_dims = k
++                    coord_data = v
++
++                # Get the shape of the coord data
++                coord_data = np.asarray(coord_data)
++                if isinstance(coord_dims, str):
++                    coord_dims = (coord_dims,)
++                for dim, size in zip(coord_dims, coord_data.shape):
++                    sizes[dim] = size
++        else:  # list of coords (not dict-like)
++            for i, coord in enumerate(coords):
++                if isinstance(coord, tuple) and len(coord) >= 2:
++                    # (dim, data) format or (dims, data, attrs, ...) format
++                    first = coord[0]
++                    if isinstance(first, str):
++                        # (dim, data) format
++                        coord_dims = (first,)
++                        coord_data = coord[1]
++                    else:
++                        # (dims, data, ...) format
++                        coord_dims = first
++                        coord_data = coord[1]
++
++                    coord_data = np.asarray(coord_data)
++                    if isinstance(coord_dims, str):
++                        coord_dims = (coord_dims,)
++                    for dim, size in zip(coord_dims, coord_data.shape):
++                        sizes[dim] = size
++                else:
++                    # Just data, need dims from somewhere
++                    if dims is not None:
++                        dim = dims[i]
++                        var = as_variable(coord, name=dim)
++                        sizes[dim] = var.shape[0]
++
++    # Determine shape from dims
++    if dims:
++        return tuple(sizes.get(d, 1) for d in dims)
++    else:
++        # If no dims, try to infer from coords
++        # If sizes is empty (coords was a simple list), use lengths directly
++        if not sizes:
++            return tuple(len(np.asarray(c)) for c in coords)
++        return tuple(sizes.values()) if sizes else ()
++
++
+ def _infer_coords_and_dims(
+     shape, coords, dims
+ ) -> "Tuple[OrderedDict[Any, Variable], Tuple[Hashable, ...]]":
+@@ -234,7 +315,7 @@
+ 
+     def __init__(
+         self,
+-        data: Any,
++        data: Any = None,
+         coords: Union[Sequence[Tuple], Mapping[Hashable, Any], None] = None,
+         dims: Union[Hashable, Sequence[Hashable], None] = None,
+         name: Hashable = None,
+@@ -248,12 +329,14 @@
+         """
+         Parameters
+         ----------
+-        data : array_like
++        data : array_like or scalar, optional
+             Values for this array. Must be an ``numpy.ndarray``, ndarray like,
+             or castable to an ``ndarray``. If a self-described xarray or pandas
+             object, attempts are made to use this array's metadata to fill in
+             other unspecified arguments. A view of the array's data is used
+             instead of a copy if possible.
++            If a scalar is passed, the array will be filled with this value
++            and the shape will be inferred from ``dims`` and ``coords``.
+         coords : sequence or dict of array_like objects, optional
+             Coordinates (tick labels) to use for indexing along each dimension.
+             The following notations are accepted:

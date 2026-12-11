@@ -1,0 +1,40 @@
+diff --git a/sklearn/preprocessing/_encoders.py b/sklearn/preprocessing/_encoders.py
+--- a/sklearn/preprocessing/_encoders.py
++++ b/sklearn/preprocessing/_encoders.py
+@@ -639,6 +639,36 @@
+ 
+         return X_tr
+ 
++    def get_feature_names(self, input_features=None):
++        """Return feature names for output features.
++
++        Parameters
++        ----------
++        input_features : list of string, length n_features, optional
++            String names for input features if available. By default,
++            "x0", "x1", ... "xn_features" is used.
++
++        Returns
++        -------
++        output_feature_names : list of string, length n_output_features
++        """
++        check_is_fitted(self, 'categories_')
++
++        if input_features is None:
++            input_features = ['x%d' % i for i in range(len(self.categories_))]
++        elif len(input_features) != len(self.categories_):
++            raise ValueError(
++                "input_features should have length n_features. "
++                "Got %d input_features for %d features." % (
++                    len(input_features), len(self.categories_)))
++
++        feature_names = []
++        for i in range(len(self.categories_)):
++            for category in self.categories_[i]:
++                feature_names.append("%s_%s" % (input_features[i], category))
++
++        return np.asarray(feature_names, dtype=object)
++
+ 
+ class OrdinalEncoder(_BaseEncoder):
+     """Encode categorical features as an integer array.

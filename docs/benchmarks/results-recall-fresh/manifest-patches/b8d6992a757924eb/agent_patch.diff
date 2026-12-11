@@ -1,0 +1,98 @@
+diff --git a/sympy/tensor/tensor.py b/sympy/tensor/tensor.py
+--- a/sympy/tensor/tensor.py
++++ b/sympy/tensor/tensor.py
+@@ -2896,7 +2896,7 @@
+         return self.data[item]
+ 
+     def _extract_data(self, replacement_dict):
+-        from .array import Array
++        from .array import Array, tensorproduct, tensorcontraction
+         for k, v in replacement_dict.items():
+             if isinstance(k, Tensor) and k.args[0] == self.args[0]:
+                 other = k
+@@ -2921,10 +2921,85 @@
+             dum1 = [pair for pair in dum1 if pair not in dum2]
+         if len(dum1) > 0:
+             indices2 = other.get_indices()
++            orig_indices_variance = [idx.is_up for idx in indices2]
+             repl = {}
+             for p1, p2 in dum1:
+                 repl[indices2[p2]] = -indices2[p1]
+             other = other.xreplace(repl).doit()
++            new_indices = other.get_indices()
++            new_indices_variance = [idx.is_up for idx in new_indices]
++
++            # Check if variance changed and apply metric if needed
++            # This handles the case where the replacement tensor has different
++            # variance than what's needed for proper contraction
++            for pos, (orig_var, new_var) in enumerate(zip(orig_indices_variance, new_indices_variance)):
++                if orig_var != new_var:
++                    index_type = indices2[pos].tensor_index_type
++                    if index_type not in replacement_dict:
++                        raise ValueError("No metric provided for index %s" % indices2[pos])
++                    metric = replacement_dict[index_type]
++                    metric_inv = _TensorDataLazyEvaluator.inverse_matrix(metric)
++
++                    # Get the new rank after accounting for contracted indices
++                    # We need to adjust positions for already-contracted indices
++                    # Create a mapping from original positions to new positions
++                    # accounting for indices that were contracted
++                    current_positions = list(range(len(new_indices)))
++                    # Build position map accounting for dum1
++                    pos_map = {}
++                    idx_in_dum1 = {}
++                    for i, (p1, p2) in enumerate(dum1):
++                        idx_in_dum1[p1] = i
++                        idx_in_dum1[p2] = i
++                    current_pos = 0
++                    for orig_pos in range(len(orig_indices_variance)):
++                        if orig_pos in idx_in_dum1:
++                            continue
++                        pos_map[orig_pos] = current_pos
++                        current_pos += 1
++
++                    # If this position is in dum1, find its position in the contracted result
++                    if pos in [p for pair in dum1 for p in pair]:
++                        # Find which pair this position is in
++                        for pair in dum1:
++                            if pos in pair:
++                                # This is a contracted index, need to find its position in result
++                                # After contraction, positions 0 and 1 of the contracted pair
++                                # are removed, so the position in result depends on the pair
++                                pair_idx = dum1.index(pair)
++                                # The contracted pair removes 2 positions and adds 0
++                                # But since we're contracting multiple pairs, we need to track
++                                # the actual position after all contractions
++                                pass
++                        # For simplicity, use the position in the contracted array
++                        # After all contractions in dum1, positions are re-indexed
++                        contracted_pos = pos
++                        for pair in dum1:
++                            for p in pair:
++                                if p < pos:
++                                    contracted_pos -= 1
++                        pos_in_result = contracted_pos % 2  # Position within contracted pair
++                    else:
++                        pos_in_result = pos_map[pos] if pos in pos_map else pos
++
++                    if new_var:  # Was down, now up -> need to raise
++                        # Raise index at pos_in_result using inverse metric
++                        # H^{...a...} = g^{ab} H_{...b...}
++                        # Contract metric_inv's position 1 with array's pos_in_result
++                        # tensorproduct(metric_inv, array) has positions: metric[0], metric[1], array[0], array[1], ...
++                        # We want to contract metric[1] with array[pos_in_result]
++                        metric_pos = 1
++                        array_pos = len(metric_inv.shape) + pos_in_result
++                        product = tensorproduct(metric_inv, array)
++                        array = tensorcontraction(product, (metric_pos, array_pos))
++                    else:  # Was up, now down -> need to lower
++                        # Lower index at pos_in_result using metric
++                        # H_{...a...} = g_{ab} H^{...b...}
++                        metric_pos = 1
++                        array_pos = len(metric.shape) + pos_in_result
++                        product = tensorproduct(metric, array)
++                        array = tensorcontraction(product, (metric_pos, array_pos))
++
+             array = _TensorDataLazyEvaluator.data_contract_dum([array], dum1, len(indices2))
+ 
+         free_ind1 = self.get_free_indices()

@@ -1,0 +1,40 @@
+diff --git a/sympy/assumptions/refine.py b/sympy/assumptions/refine.py
+--- a/sympy/assumptions/refine.py
++++ b/sympy/assumptions/refine.py
+@@ -373,9 +373,36 @@
+             return expr
+         return MatrixElement(matrix, j, i)
+ 
++
++def refine_arg(expr, assumptions):
++    """
++    Handler for arg.
++
++    Examples
++    ========
++
++    >>> from sympy import Q, arg
++    >>> from sympy.assumptions.refine import refine_arg
++    >>> from sympy.abc import x
++    >>> refine_arg(arg(x), Q.positive(x))
++    0
++    >>> refine_arg(arg(x), Q.negative(x))
++    pi
++
++    """
++    from sympy import pi
++    arg = expr.args[0]
++    if ask(Q.positive(arg), assumptions):
++        return S.Zero
++    if ask(Q.negative(arg), assumptions):
++        return S.Pi
++    return expr
++
++
+ handlers_dict = {
+     'Abs': refine_abs,
+     'Pow': refine_Pow,
++    'arg': refine_arg,
+     'atan2': refine_atan2,
+     're': refine_re,
+     'im': refine_im,

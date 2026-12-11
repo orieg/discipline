@@ -1,0 +1,24 @@
+diff --git a/sympy/ntheory/factor_.py b/sympy/ntheory/factor_.py
+--- a/sympy/ntheory/factor_.py
++++ b/sympy/ntheory/factor_.py
+@@ -1178,7 +1178,8 @@
+                     facs = factorint(r, limit=limit, use_trial=use_trial,
+                                      use_rho=use_rho, use_pm1=use_pm1,
+                                      verbose=verbose)
+-                    factors.update(facs)
++                    for k, v in facs.items():
++                        factors[k] = factors.get(k, 0) + v
+                 raise StopIteration
+ 
+             # ...see if factorization can be terminated
+diff --git a/sympy/ntheory/tests/test_factor_.py b/sympy/ntheory/tests/test_factor_.py
+--- a/sympy/ntheory/tests/test_factor_.py
++++ b/sympy/ntheory/tests/test_factor_.py
+@@ -164,7 +164,6 @@
+     #issue 17676
+     assert factorint(28300421052393658575) == {3: 1, 5: 2, 11: 2, 43: 1, 2063: 2, 4127: 1, 4129: 1}
+     assert factorint(2063**2 * 4127**1 * 4129**1) == {2063: 2, 4127: 1, 4129: 1}
+-   assert factorint(2) == {2: 2}
+     assert factorint(2347**2 * 7039**1 * 7043**1) == {2347: 2, 7039: 1, 7043: 1}
+ 
+     assert factorint(0, multiple=True) == [0]

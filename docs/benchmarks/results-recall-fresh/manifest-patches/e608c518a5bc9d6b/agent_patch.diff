@@ -1,0 +1,92 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -898,12 +898,10 @@
+         return getattr(obj, self.attname)
+ 
+ 
+-class AutoField(Field):
+-    description = _("Integer")
+-
++class AutoFieldMixin:
+     empty_strings_allowed = False
+     default_error_messages = {
+-        'invalid': _('“%(value)s” value must be an integer.'),
++        'invalid': _('"%(value)s" value must be an integer.'),
+     }
+ 
+     def __init__(self, *args, **kwargs):
+@@ -925,8 +923,7 @@
+                     id='fields.E100',
+                 ),
+             ]
+-        else:
+-            return []
++        return []
+ 
+     def deconstruct(self):
+         name, path, args, kwargs = super().deconstruct()
+@@ -949,18 +946,6 @@
+                 params={'value': value},
+             )
+ 
+-    def rel_db_type(self, connection):
+-        return IntegerField().db_type(connection=connection)
+-
+-    def validate(self, value, model_instance):
+-        pass
+-
+-    def get_db_prep_value(self, value, connection, prepared=False):
+-        if not prepared:
+-            value = self.get_prep_value(value)
+-            value = connection.ops.validate_autopk_value(value)
+-        return value
+-
+     def get_prep_value(self, value):
+         from django.db.models.expressions import OuterRef
+         value = super().get_prep_value(value)
+@@ -973,6 +958,15 @@
+                 "Field '%s' expected a number but got %r." % (self.name, value),
+             ) from e
+ 
++    def get_db_prep_value(self, value, connection, prepared=False):
++        if not prepared:
++            value = self.get_prep_value(value)
++            value = connection.ops.validate_autopk_value(value)
++        return value
++
++    def validate(self, value, model_instance):
++        pass
++
+     def contribute_to_class(self, cls, name, **kwargs):
+         assert not cls._meta.auto_field, "Model %s can't have more than one AutoField." % cls._meta.label
+         super().contribute_to_class(cls, name, **kwargs)
+@@ -980,28 +974,6 @@
+ 
+     def formfield(self, **kwargs):
+         return None
+-
+-
+-class BigAutoField(AutoField):
+-    description = _("Big (8 byte) integer")
+-
+-    def get_internal_type(self):
+-        return "BigAutoField"
+-
+-    def rel_db_type(self, connection):
+-        return BigIntegerField().db_type(connection=connection)
+-
+-
+-class SmallAutoField(AutoField):
+-    description = _('Small integer')
+-
+-    def get_internal_type(self):
+-        return 'SmallAutoField'
+-
+-    def rel_db_type(self, connection):
+-        return SmallIntegerField().db_type(connection=connection)
+-
+-
+ class BooleanField(Field):
+     empty_strings_allowed = False
+     default_error_messages = {

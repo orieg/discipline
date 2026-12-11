@@ -1,0 +1,41 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -4496,6 +4496,21 @@
+                 c, edgecolors, kwargs, x.size,
+                 get_next_color_func=self._get_patches_for_fill.get_next_color)
+ 
++        # Check if colormap data is provided - needed for warning and proper setting
++        has_cmap_data = (
++            colors is None or  # colors=None means c is mapped values
++            (c is not None and c.size == x.size)  # c was explicitly provided
++        )
++
++        # Warn if colormap-related kwargs provided but no data for colormapping
++        if cmap is not None or norm is not None or vmin is not None or vmax is not None:
++            if not has_cmap_data:
++                _api.warn_external(
++                    "No data for colormapping provided. "
++                    "The 'cmap', 'norm', 'vmin', 'vmax' arguments are being "
++                    "ignored. To use colormapping, provide 'c' data "
++                    "(e.g., 'c' should be a sequence of the same length as x and y).")
++
+         if plotnonfinite and colors is None:
+             c = np.ma.masked_invalid(c)
+             x, y, s, edgecolors, linewidths = \
+@@ -4575,8 +4590,15 @@
+         collection.set_transform(mtransforms.IdentityTransform())
+         if colors is None:
+             collection.set_array(c)
++        # Always set cmap, norm, vmin, vmax if they were explicitly provided
++        # (even when colors is not None, for cases where cmap was set but
++        # no c data was provided - e.g., for animation where set_array is
++        # called later)
++        if cmap is not None:
+             collection.set_cmap(cmap)
++        if norm is not None:
+             collection.set_norm(norm)
++        if vmin is not None or vmax is not None:
+             collection._scale_norm(norm, vmin, vmax)
+         collection._internal_update(kwargs)
+ 

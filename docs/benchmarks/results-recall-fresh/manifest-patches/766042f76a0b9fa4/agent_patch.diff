@@ -1,0 +1,33 @@
+diff --git a/sklearn/metrics/scorer.py b/sklearn/metrics/scorer.py
+--- a/sklearn/metrics/scorer.py
++++ b/sklearn/metrics/scorer.py
+@@ -41,7 +41,7 @@
+ from ..utils.multiclass import type_of_target
+ from ..utils.fixes import _Iterable as Iterable
+ from ..externals import six
+-from ..base import is_regressor
++from ..base import is_classifier, is_regressor
+ 
+ 
+ class _BaseScorer(six.with_metaclass(ABCMeta, object)):
+@@ -126,6 +126,9 @@
+         y_type = type_of_target(y)
+         y_pred = clf.predict_proba(X)
+         if y_type == "binary":
++            if is_classifier(clf) and len(clf.classes_) < 2:
++                raise ValueError("need classifier with two classes, "
++                                 "only %d class provided" % len(clf.classes_))
+             y_pred = y_pred[:, 1]
+         if sample_weight is not None:
+             return self._sign * self._score_func(y, y_pred,
+@@ -183,6 +186,10 @@
+                 y_pred = clf.predict_proba(X)
+ 
+                 if y_type == "binary":
++                    if is_classifier(clf) and len(clf.classes_) < 2:
++                        raise ValueError("need classifier with two classes, "
++                                         "only %d class provided" %
++                                         len(clf.classes_))
+                     y_pred = y_pred[:, 1]
+                 elif isinstance(y_pred, list):
+                     y_pred = np.vstack([p[:, -1] for p in y_pred]).T

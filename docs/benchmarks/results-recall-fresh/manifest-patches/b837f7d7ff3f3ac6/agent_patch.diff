@@ -1,0 +1,14 @@
+diff --git a/seaborn/_core/scales.py b/seaborn/_core/scales.py
+--- a/seaborn/_core/scales.py
++++ b/seaborn/_core/scales.py
+@@ -323,6 +323,10 @@
+         self, data: Series, prop: Property, axis: Axis | None = None,
+     ) -> Scale:
+ 
++        # Convert boolean data to numeric (True -> 1.0, False -> 0.0)
++        if data.dtype == bool:
++            data = data.astype(float)
++
+         new = copy(self)
+         if new._tick_params is None:
+             new = new.tick()

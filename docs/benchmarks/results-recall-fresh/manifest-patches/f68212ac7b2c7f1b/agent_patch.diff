@@ -1,0 +1,38 @@
+diff --git a/sklearn/model_selection/_search.py b/sklearn/model_selection/_search.py
+--- a/sklearn/model_selection/_search.py
++++ b/sklearn/model_selection/_search.py
+@@ -659,14 +659,21 @@
+                           " totalling {2} fits".format(
+                               n_splits, n_candidates, n_candidates * n_splits))
+ 
+-                out = parallel(delayed(_fit_and_score)(clone(base_estimator),
++                out = list(parallel(delayed(_fit_and_score)(clone(base_estimator),
+                                                        X, y,
+                                                        train=train, test=test,
+                                                        parameters=parameters,
+                                                        **fit_and_score_kwargs)
+                                for parameters, (train, test)
+                                in product(candidate_params,
+-                                          cv.split(X, y, groups)))
++                                          cv.split(X, y, groups))))
++
++                actual_n_splits = len(out) // n_candidates
++                if actual_n_splits != n_splits:
++                    raise ValueError(
++                        'cv.split and cv.get_n_splits returned '
++                        'inconsistent results. Expected {} splits, '
++                        'got {}'.format(n_splits, actual_n_splits))
+ 
+                 all_candidate_params.extend(candidate_params)
+                 all_out.extend(out)
+@@ -721,6 +728,10 @@
+ 
+     def _format_results(self, candidate_params, scorers, n_splits, out):
+         n_candidates = len(candidate_params)
++        if not out:
++            raise ValueError('No fits were performed. '
++                             'Was the CV iterator empty? '
++                             'Were there no candidates?')
+ 
+         # if one choose to see train score, "out" will contain train score info
+         if self.return_train_score:

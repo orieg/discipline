@@ -1,0 +1,270 @@
+diff --git a/xarray/__init__.py b/xarray/__init__.py
+--- a/xarray/__init__.py
++++ b/xarray/__init__.py
+@@ -16,7 +16,7 @@
+ from .core.alignment import align, broadcast
+ from .core.combine import combine_by_coords, combine_nested
+ from .core.common import ALL_DIMS, full_like, ones_like, zeros_like
+-from .core.computation import apply_ufunc, corr, cov, dot, polyval, unify_chunks, where
++from .core.computation import apply_ufunc, corr, cov, cross, dot, polyval, unify_chunks, where
+ from .core.concat import concat
+ from .core.dataarray import DataArray
+ from .core.dataset import Dataset
+@@ -57,6 +57,7 @@
+     "combine_nested",
+     "concat",
+     "decode_cf",
++    "cross",
+     "dot",
+     "cov",
+     "corr",
+diff --git a/xarray/core/computation.py b/xarray/core/computation.py
+--- a/xarray/core/computation.py
++++ b/xarray/core/computation.py
+@@ -1518,6 +1518,246 @@
+     return result.transpose(*all_dims, missing_dims="ignore")
+ 
+ 
++def cross(a, b, dim: str):
++    """Returns the cross product of two vectors.
++
++    The cross product of `a` and `b` in :math:`R^3` is a vector perpendicular
++    to both `a` and `b`. The input vectors `a` and `b` must have the same
++    dimension of size 2 or 3.
++
++    Parameters
++    ----------
++    a, b : DataArray or Variable
++        Input arrays.
++    dim : str
++        The dimension along which to compute the cross product.
++
++    Returns
++    -------
++    c : DataArray or Variable
++        Cross product of `a` and `b`.
++
++    See Also
++    --------
++    numpy.cross
++    DataArray.cross
++    Variable.cross
++
++    Examples
++    --------
++    >>> a = xr.DataArray([[1, 2, 3]], dims=["x", "cartesian"])
++    >>> b = xr.DataArray([[4, 5, 6]], dims=["x", "cartesian"])
++    >>> xr.cross(a, b, dim="cartesian")
++    <xarray.DataArray (x: 1, cartesian: 3)>
++    array([[-3,  6, -3]])
++    Dimensions without coordinates: x, cartesian
++
++    >>> a = xr.DataArray([[1, 2]], dims=["x", "cartesian"])
++    >>> b = xr.DataArray([[4, 5, 6]], dims=["x", "cartesian"])
++    >>> xr.cross(a, b, dim="cartesian")
++    <xarray/DataArray (x: 1, cartesian: 3)>
++    array([[12, -6, -3]])
++    Dimensions without coordinates: x, cartesian
++    """
++    from .dataarray import DataArray
++    from .variable import Variable
++
++    if not isinstance(dim, str):
++        raise TypeError(f"dim must be a string, got {type(dim)}")
++
++    a = as_compatible(a)
++    b = as_compatible(b)
++
++    # Get coordinate values for the specified dimension
++    a_coords = _get_coords(a, dim)
++    b_coords = _get_coords(b, dim)
++
++    # Check if coordinates need alignment
++    if a_coords is not None and b_coords is not None:
++        a_coords_set = set(a_coords)
++        b_coords_set = set(b_coords)
++
++        if a_coords_set != b_coords_set:
++            # Need to align coordinates
++            # Use the order from b (or a if b is smaller) as reference
++            # to ensure consistent ordering
++            if len(b_coords_set) >= len(a_coords_set):
++                # Use b's order as reference
++                reference = b_coords
++                other_coords = a_coords
++            else:
++                # Use a's order as reference
++                reference = a_coords
++                other_coords = b_coords
++                # Swap for consistent handling
++                a, b = b, a
++
++            # Get union preserving reference order
++            other_set = set(other_coords)
++            all_coords = []
++            seen = set()
++            for c in reference:
++                if c not in seen:
++                    all_coords.append(c)
++                    seen.add(c)
++            for c in other_coords:
++                if c not in seen:
++                    all_coords.append(c)
++                    seen.add(c)
++
++            # Reindex both arrays to include all coordinates
++            a_aligned = _reindex_fillna(a, dim, all_coords)
++            b_aligned = _reindex_fillna(b, dim, all_coords)
++        else:
++            a_aligned = a
++            b_aligned = b
++    else:
++        a_aligned = a
++        b_aligned = b
++
++    # Handle case where dimensions have different sizes
++    # np.cross can handle 2 vs 3 element vectors, so we need to broadcast
++    # to the larger size first, filling smaller with zeros
++    a_size = a_aligned.sizes.get(dim, None)
++    b_size = b_aligned.sizes.get(dim, None)
++
++    if a_size is not None and b_size is not None and a_size != b_size:
++        # Get all dims for alignment
++        a_dims = set(a_aligned.dims)
++        b_dims = set(b_aligned.dims)
++        common_dims = a_dims & b_dims - {dim}
++        
++        if common_dims:
++            # Get the union of all coordinates for common dims
++            # to ensure proper broadcasting
++            a_aligned, b_aligned = broadcast(a_aligned, b_aligned, exclude=[dim])
++            # Now recheck sizes after broadcasting
++            a_size = a_aligned.sizes.get(dim, None)
++            b_size = b_aligned.sizes.get(dim, None)
++
++    if a_size is not None and b_size is not None and a_size != b_size:
++        # Need to pad the smaller array
++        if a_size == 2 and b_size == 3:
++            # Pad a with 0 at the end
++            a_aligned = _pad_with_zero(a_aligned, dim)
++        elif a_size == 3 and b_size == 2:
++            # Pad b with 0 at the end
++            b_aligned = _pad_with_zero(b_aligned, dim)
++        else:
++            raise ValueError(
++                f"Cross product only supports dimensions of size 2 or 3. "
++                f"Got {dim} of size {a_size} and {dim} of size {b_size}."
++            )
++
++    # Now apply cross product using apply_ufunc
++    result = apply_ufunc(
++        np.cross,
++        a_aligned,
++        b_aligned,
++        input_core_dims=[[dim], [dim]],
++        output_core_dims=[[dim]],
++        dask="allowed",
++    )
++    return result
++
++
++def _pad_with_zero(var, dim):
++    """Pad a variable with zeros along the specified dimension."""
++    from .dataarray import DataArray
++    from .variable import Variable
++
++    if dim not in var.dims:
++        return var
++
++    # Get old size and index
++    old_size = var.sizes[dim]
++    dim_idx = var.dims.index(dim)
++
++    # Create new data with proper shape
++    new_shape = list(var.shape)
++    new_shape[dim_idx] = old_size + 1
++    new_data = np.zeros(new_shape, dtype=var.dtype)
++
++    # Create slices to copy old data
++    slices = [slice(None)] * len(new_shape)
++    slices[dim_idx] = slice(0, old_size)
++    new_data[tuple(slices)] = var.values
++
++    # For DataArray, need to handle coordinates
++    if isinstance(var, DataArray):
++        # Create new coordinate values
++        new_coord_values = list(var.coords[dim].values)
++        # Append a new coordinate value (just increment the last one)
++        last_coord = new_coord_values[-1]
++        if isinstance(last_coord, (int, float)):
++            new_coord_values.append(last_coord + 1)
++        else:
++            new_coord_values.append(str(last_coord) + "_padded")
++
++        return var.copy(data=new_data, replace_coord=True).assign_coords(
++            **{dim: new_coord_values}
++        )
++    else:
++        # Variable
++        return Variable(dims=var.dims, data=new_data, attrs=var.attrs)
++
++
++def _get_coords(variable, dim):
++    """Get coordinate values for a dimension if they exist."""
++    from .dataarray import DataArray
++
++    if isinstance(variable, DataArray) and dim in variable.coords:
++        return list(variable.coords[dim].values)
++    return None
++
++
++def _reindex_fillna(variable, dim, new_coords):
++    """Reindex a variable to new coordinates, filling missing with 0."""
++    from .dataarray import DataArray
++    from .variable import Variable
++
++    if isinstance(variable, DataArray):
++        result = variable.reindex(**{dim: new_coords})
++        result = result.fillna(0)
++        return result
++    else:
++        # For Variable, we need to handle it differently
++        # Variable doesn't have reindex method with fill value
++        if dim in variable.dims:
++            # Get current indices
++            old_coords = list(range(variable.sizes[dim]))
++            coord_map = {}
++            for i, c in enumerate(new_coords):
++                try:
++                    old_idx = old_coords.index(c)
++                    coord_map[i] = old_idx
++                except ValueError:
++                    coord_map[i] = -1  # Missing coordinate
++
++            # Create new data with 0 fill
++            new_data = np.zeros(len(new_coords), dtype=variable.dtype)
++            for new_idx, old_idx in coord_map.items():
++                if old_idx >= 0:
++                    new_data[new_idx] = variable.values[old_idx]
++
++            new_dims = list(variable.dims)
++            new_dims[new_dims.index(dim)] = dim
++            return Variable(dims=new_dims, data=new_data, attrs=variable.attrs)
++        return variable
++
++
++def as_compatible(obj):
++    """Ensure object is a Variable or DataArray."""
++    from .dataarray import DataArray
++
++    if not isinstance(obj, (Variable, DataArray)):
++        raise TypeError(
++            f"Only xr.DataArray and xr.Variable are supported. "
++            f"Given {type(obj)}."
++        )
++    return obj
++
++
+ def where(cond, x, y):
+     """Return elements from `x` or `y` depending on `cond`.
+ 

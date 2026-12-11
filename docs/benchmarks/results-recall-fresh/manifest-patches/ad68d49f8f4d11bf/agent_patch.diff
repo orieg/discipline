@@ -1,0 +1,27 @@
+diff --git a/django/core/management/commands/sqlmigrate.py b/django/core/management/commands/sqlmigrate.py
+--- a/django/core/management/commands/sqlmigrate.py
++++ b/django/core/management/commands/sqlmigrate.py
+@@ -55,11 +55,20 @@
+                 migration_name, app_label))
+         targets = [(app_label, migration.name)]
+ 
+-        # Show begin/end around output only for atomic migrations
+-        self.output_transaction = migration.atomic
++        # Show begin/end around output only for atomic migrations on databases
++        # that support transactional DDL.
++        self.output_transaction = migration.atomic and connection.features.can_rollback_ddl
+ 
+         # Make a plan that represents just the requested migrations and show SQL
+         # for it
+         plan = [(executor.loader.graph.nodes[targets[0]], options['backwards'])]
+         sql_statements = executor.collect_sql(plan)
+-        return '\n'.join(sql_statements)
++        output = '\n'.join(sql_statements)
++
++        # For atomic migrations on databases that can't rollback DDL, the
++        # schema editor won't wrap in a transaction. However, we still output
++        # COMMIT to close any implicit transaction that might be open.
++        if migration.atomic and not connection.features.can_rollback_ddl:
++            output = '%s\n%s' % (output, connection.ops.end_transaction_sql())
++
++        return output

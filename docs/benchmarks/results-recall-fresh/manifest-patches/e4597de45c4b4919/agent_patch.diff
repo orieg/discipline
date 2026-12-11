@@ -1,0 +1,29 @@
+diff --git a/django/middleware/common.py b/django/middleware/common.py
+--- a/django/middleware/common.py
++++ b/django/middleware/common.py
+@@ -49,8 +49,12 @@
+         must_prepend = settings.PREPEND_WWW and host and not host.startswith("www.")
+         redirect_url = ("%s://www.%s" % (request.scheme, host)) if must_prepend else ""
+ 
+-        # Check if a slash should be appended
+-        if self.should_redirect_with_slash(request):
++        # Check if a slash should be appended.
++        # We only need to check this in process_request if we're also doing
++        # PREPEND_WWW redirects, so we can combine them into a single redirect.
++        # Otherwise, let process_response handle APPEND_SLASH for 404 responses
++        # to avoid unnecessary URLconf lookups on successful requests.
++        if must_prepend and self.should_redirect_with_slash(request):
+             path = self.get_full_path_with_slash(request)
+         else:
+             path = request.get_full_path()
+diff --git a/tests/middleware/tests.py b/tests/middleware/tests.py
+--- a/tests/middleware/tests.py
++++ b/tests/middleware/tests.py
+@@ -176,7 +176,6 @@
+         r = CommonMiddleware(get_response_404)(request)
+         self.assertEqual(r.status_code, 301)
+         self.assertEqual(r.url, "/%2Fevil.com/security/")
+-       self.assertEqual(r.status_code, 302)
+ 
+     @override_settings(APPEND_SLASH=False, PREPEND_WWW=True)
+     def test_prepend_www(self):

@@ -1,0 +1,18 @@
+diff --git a/src/_pytest/python_api.py b/src/_pytest/python_api.py
+--- a/src/_pytest/python_api.py
++++ b/src/_pytest/python_api.py
+@@ -372,6 +372,14 @@
+ 
+     def _check_type(self) -> None:
+         __tracebackhide__ = True
++        # Check if the expected value is an ordered sequence (has __getitem__).
++        # Unordered sequences like sets are not supported because the order
++        # of elements is not guaranteed, which would lead to incorrect comparisons.
++        if not hasattr(self.expected, "__getitem__"):
++            __tracebackhide__ = True
++            raise TypeError(
++                f"pytest.approx() only supports ordered sequences, not {type(self.expected).__name__}"
++            )
+         for index, x in enumerate(self.expected):
+             if isinstance(x, type(self.expected)):
+                 msg = "pytest.approx() does not support nested data structures: {!r} at index {}\n  full sequence: {}"

@@ -1,0 +1,130 @@
+diff --git a/sphinx/builders/linkcheck.py b/sphinx/builders/linkcheck.py
+--- a/sphinx/builders/linkcheck.py
++++ b/sphinx/builders/linkcheck.py
+@@ -16,6 +16,7 @@
+ from urllib.parse import unquote, urlparse, urlsplit, urlunparse
+ 
+ from docutils import nodes
++import requests as requests_lib
+ from requests.exceptions import ConnectionError, HTTPError, SSLError, TooManyRedirects
+ 
+ from sphinx.builders.dummy import DummyBuilder
+@@ -279,6 +280,9 @@
+         self.tls_verify = config.tls_verify
+         self.tls_cacerts = config.tls_cacerts
+ 
++        # Create a session for connection pooling
++        self.session = requests_lib.Session()
++
+         super().__init__(daemon=True)
+ 
+     def run(self) -> None:
+@@ -377,7 +381,7 @@
+         error_message = None
+         status_code = -1
+         response_url = retry_after = ''
+-        for retrieval_method, kwargs in _retrieval_methods(self.check_anchors, anchor):
++        for retrieval_method, kwargs in _retrieval_methods(self.check_anchors, anchor, self.session):
+             try:
+                 with retrieval_method(
+                     url=req_url, auth=auth_info,
+@@ -508,10 +512,19 @@
+     return {}
+ 
+ 
+-def _retrieval_methods(check_anchors: bool, anchor: str) -> Iterator[tuple[Callable, dict]]:
++def _retrieval_methods(check_anchors: bool, anchor: str,
++                       session: requests_lib.Session | None = None
++                       ) -> Iterator[tuple[Callable, dict]]:
++    if session is not None:
++        # Use session-based methods for connection pooling
++        head_method = requests.create_session_get_session(session, 'head')
++        get_method = requests.create_session_get_session(session, 'get')
++    else:
++        head_method = requests.head
++        get_method = requests.get
+     if not check_anchors or not anchor:
+-        yield requests.head, {'allow_redirects': True}
+-    yield requests.get, {'stream': True}
++        yield head_method, {'allow_redirects': True}
++    yield get_method, {'stream': True}
+ 
+ 
+ def contains_anchor(response: Response, anchor: str) -> bool:
+diff --git a/sphinx/util/requests.py b/sphinx/util/requests.py
+--- a/sphinx/util/requests.py
++++ b/sphinx/util/requests.py
+@@ -4,7 +4,7 @@
+ 
+ import warnings
+ from contextlib import contextmanager
+-from typing import Any, Iterator
++from typing import TYPE_CHECKING, Any, Callable, Iterator
+ from urllib.parse import urlsplit
+ 
+ import requests
+@@ -12,7 +12,10 @@
+ 
+ import sphinx
+ 
+-_USER_AGENT = (f'Mozilla/5.0 (X11; Linux x86_64; rv:100.0) Gecko/20100101 Firefox/100.0 '
++if TYPE_CHECKING:
++    pass  # type hint for CallableRequest
++
++_USER_AGENT = (f'Mozilla/5.0 (X11; Linux x86_64; rv=100.0) Gecko/20100101 Firefox/100.0 '
+                f'Sphinx/{sphinx.__version__}')
+ 
+ 
+@@ -43,7 +46,7 @@
+         _user_agent: str = '',
+         _tls_info: tuple[bool, str | dict[str, str] | None] = (),  # type: ignore[assignment]
+         **kwargs: Any) -> requests.Response:
+-    """Sends a HEAD request like requests.head().
++    """Sends a GET request.
+ 
+     This sets up User-Agent header and TLS verification automatically."""
+     headers = kwargs.setdefault('headers', {})
+@@ -63,7 +66,7 @@
+          _user_agent: str = '',
+          _tls_info: tuple[bool, str | dict[str, str] | None] = (),  # type: ignore[assignment]
+          **kwargs: Any) -> requests.Response:
+-    """Sends a HEAD request like requests.head().
++    """Sends a HEAD request.
+ 
+     This sets up User-Agent header and TLS verification automatically."""
+     headers = kwargs.setdefault('headers', {})
+@@ -77,3 +80,32 @@
+ 
+     with ignore_insecure_warning(verify):
+         return requests.head(url, **kwargs)
++
++
++def create_session_get_session(session: requests.Session,
++                                method: str = 'get') -> Callable[..., requests.Response]:
++    """Create a session-based request function for connection pooling.
++
++    Returns a callable that can be used as a drop-in replacement for
++    sphinx.util.requests.get or sphinx.util.requests.head, but uses
++    the provided session for connection pooling.
++
++    The returned function has the same signature as get/head and
++    returns a Response that can be used as a context manager.
++    """
++    def _request_func(url: str,
++                      _user_agent: str = '',
++                      _tls_info: tuple[bool, str | dict[str, str] | None] = (),  # type: ignore[assignment]
++                      **kwargs: Any) -> requests.Response:
++        headers = kwargs.setdefault('headers', {})
++        headers.setdefault('User-Agent', _user_agent or _USER_AGENT)
++        if _tls_info:
++            tls_verify, tls_cacerts = _tls_info
++            verify = bool(kwargs.get('verify', tls_verify))
++            kwargs.setdefault('verify', verify and _get_tls_cacert(url, tls_cacerts))
++        else:
++            verify = kwargs.get('verify', True)
++
++        with ignore_insecure_warning(verify):
++            return session.request(method, url, **kwargs)
++    return _request_func
+diff --git a/tests/test-server.lock b/tests/test-server.lock
+new file mode 100644

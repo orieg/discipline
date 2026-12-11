@@ -1,0 +1,23 @@
+diff --git a/sympy/functions/special/polynomials.py b/sympy/functions/special/polynomials.py
+--- a/sympy/functions/special/polynomials.py
++++ b/sympy/functions/special/polynomials.py
+@@ -597,12 +597,18 @@
+             if x.could_extract_minus_sign():
+                 return S.NegativeOne**n * chebyshevu(n, -x)
+             # U_{-n}(x)  --->  -U_{n-2}(x)
++            # Be careful to avoid infinite recursion for symbolic expressions
++            # where n.could_extract_minus_sign() and (-n-2).could_extract_minus_sign()
++            # could both be True
+             if n.could_extract_minus_sign():
+                 if n == S.NegativeOne:
+                     # n can not be -1 here
+                     return S.Zero
+                 else:
+-                    return -chebyshevu(-n - 2, x)
++                    # Only apply transformation if the transformed index
++                    # doesn't also extract a minus sign (to avoid recursion)
++                    if not (-n - 2).could_extract_minus_sign():
++                        return -chebyshevu(-n - 2, x)
+             # We can evaluate for some special values of x
+             if x == S.Zero:
+                 return cos(S.Half * S.Pi * n)

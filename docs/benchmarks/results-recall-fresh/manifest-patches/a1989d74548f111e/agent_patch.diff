@@ -1,0 +1,13 @@
+diff --git a/django/http/request.py b/django/http/request.py
+--- a/django/http/request.py
++++ b/django/http/request.py
+@@ -261,6 +261,9 @@
+                 )
+             header_value = self.META.get(header)
+             if header_value is not None:
++                # Handle comma-separated values by taking the leftmost value
++                # (representing the original protocol at the entry point)
++                header_value = header_value.split(",")[0].strip()
+                 return "https" if header_value == secure_value else "http"
+         return self._get_scheme()
+ 

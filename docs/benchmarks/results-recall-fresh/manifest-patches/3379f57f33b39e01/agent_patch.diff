@@ -1,0 +1,20 @@
+diff --git a/sympy/matrices/expressions/matexpr.py b/sympy/matrices/expressions/matexpr.py
+--- a/sympy/matrices/expressions/matexpr.py
++++ b/sympy/matrices/expressions/matexpr.py
+@@ -4,6 +4,7 @@
+ import collections
+ 
+ from sympy.core import S, Symbol, Integer, Basic, Expr, Mul, Add
++from sympy.core.symbol import Str
+ from sympy.core.decorators import call_highest_priority
+ from sympy.core.compatibility import SYMPY_INTS, default_sort_key
+ from sympy.core.sympify import SympifyError, _sympify
+@@ -772,7 +773,7 @@
+         cls._check_dim(n)
+ 
+         if isinstance(name, str):
+-            name = Symbol(name)
++            name = Str(name)
+         obj = Basic.__new__(cls, name, n, m)
+         return obj
+ 
