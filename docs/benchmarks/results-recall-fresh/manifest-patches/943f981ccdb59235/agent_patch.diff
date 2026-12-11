@@ -1,0 +1,65 @@
+diff --git a/sklearn/utils/multiclass.py b/sklearn/utils/multiclass.py
+--- a/sklearn/utils/multiclass.py
++++ b/sklearn/utils/multiclass.py
+@@ -340,9 +340,21 @@
+             return "binary"  # []
+         # 2-D empty array: [[]]
+         return "unknown"
+-    if not issparse(y) and y.dtype == object and not isinstance(y.flat[0], str):
+-        # [obj_1] and not ["label_1"]
+-        return "unknown"
++    if not issparse(y) and y.dtype == object:
++        # [obj_1] and not ["label_1"] and not numeric types
++        first_elem = y.flat[0]
++        # Check for pandas NA values (from nullable dtypes)
++        try:
++            from pandas import isna as pd_isna
++
++            first_is_na = pd_isna(first_elem)
++        except (ImportError, TypeError):
++            first_is_na = False
++
++        # Allow object arrays with numeric types (from pandas nullable dtypes)
++        # and strings. Reject object arrays with other types (e.g., mixed objects).
++        if not isinstance(first_elem, (str, int, float, bool, np.integer, np.floating, np.bool_)) and not first_is_na:
++            return "unknown"
+ 
+     # Check if multioutput
+     if y.ndim == 2 and y.shape[1] > 1:
+@@ -350,6 +362,36 @@
+     else:
+         suffix = ""  # [1, 2, 3] or [[1], [2], [3]]
+ 
++    # For object arrays with float types, check for non-integer floats
++    # to handle nullable Float dtypes (e.g., Float32, Float64)
++    if not issparse(y) and y.dtype == object:
++        first_elem = y.flat[0]
++        # Find first non-NA element
++        try:
++            from pandas import isna as pd_isna
++
++            first_is_na = pd_isna(first_elem)
++        except (ImportError, TypeError):
++            first_is_na = False
++
++        if not first_is_na and isinstance(first_elem, (float, np.floating)):
++            # Check if any value is non-integer float
++            try:
++                if xp.any(y != y.astype(int)):
++                    _assert_all_finite(y, input_name=input_name)
++                    return "continuous" + suffix
++            except (ValueError, TypeError):
++                # Cannot convert to int, might be non-numeric or mixed types
++                pass
++        elif not first_is_na and isinstance(first_elem, (int, bool, np.integer, np.bool_)):
++            # Check for multilabel-indicator format: 2D array with only 0/1 values
++            if y.ndim == 2 and y.shape[1] > 1:
++                labels = xp.unique_values(y)
++                if len(labels) < 3 and (0 in labels or 1 in labels):
++                    # Check if all values are 0 or 1
++                    if xp.all((y == 0) | (y == 1)):
++                        return "multilabel-indicator"
++
+     # Check float and contains non-integer float values
+     if y.dtype.kind == "f":
+         # [.1, .2, 3] or [[.1, .2, 3]] or [[1., .2]] and not [1., 2., 3.]

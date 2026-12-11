@@ -1,0 +1,79 @@
+diff --git a/django/core/management/commands/dumpdata.py b/django/core/management/commands/dumpdata.py
+--- a/django/core/management/commands/dumpdata.py
++++ b/django/core/management/commands/dumpdata.py
+@@ -1,4 +1,7 @@
++import gzip
++import os
+ import warnings
++import zipfile
+ 
+ from django.apps import apps
+ from django.core import serializers
+@@ -6,6 +9,16 @@
+ from django.core.management.utils import parse_apps_and_model_labels
+ from django.db import DEFAULT_DB_ALIAS, router
+ 
++try:
++    import bz2
++except ImportError:
++    bz2 = None
++
++try:
++    import lzma
++except ImportError:
++    lzma = None
++
+ 
+ class ProxyModelWarning(Warning):
+     pass
+@@ -184,7 +197,7 @@
+             if output and self.stdout.isatty() and options['verbosity'] > 0:
+                 progress_output = self.stdout
+                 object_count = sum(get_objects(count_only=True))
+-            stream = open(output, 'w') if output else None
++            stream = self.open_output(output) if output else None
+             try:
+                 serializers.serialize(
+                     format, get_objects(), indent=indent,
+@@ -200,3 +213,41 @@
+             if show_traceback:
+                 raise
+             raise CommandError("Unable to serialize database: %s" % e)
++
++    def open_output(self, output):
++        """
++        Open the output file with the appropriate compression wrapper based on
++        the file extension.
++        """
++        _, ext = os.path.splitext(output)
++        compression_formats = {
++            '.gz': (gzip.open, 'wt'),
++            '.bz2': (bz2.open, 'wt') if bz2 else None,
++            '.xz': (lzma.open, 'wt') if lzma else None,
++            '.lzma': (lzma.open, 'wt') if lzma else None,
++        }
++        open_method = None
++        mode = None
++        if ext in compression_formats:
++            open_method, mode = compression_formats[ext]
++            if open_method is None:
++                raise CommandError(
++                    "Compression format %r is not supported. "
++                    "Install the appropriate library (e.g., bz2 or lzma)." % ext
++                )
++        elif ext == '.zip':
++            # .zip is not supported for output; fall back to regular file
++            # and remove the .zip extension
++            filename = os.path.basename(output)
++            warnings.warn(
++                "Unsupported file extension (.zip). Fixtures saved in '%s'."
++                % filename.replace('.zip', ''),
++                RuntimeWarning,
++            )
++            open_method = open
++            mode = 'w'
++            output = os.path.splitext(output)[0]
++        else:
++            open_method = open
++            mode = 'w'
++        return open_method(output, mode)

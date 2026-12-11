@@ -1,0 +1,54 @@
+diff --git a/sympy/physics/quantum/qubit.py b/sympy/physics/quantum/qubit.py
+--- a/sympy/physics/quantum/qubit.py
++++ b/sympy/physics/quantum/qubit.py
+@@ -282,10 +282,21 @@
+     """A base class for qubits that work with binary representations."""
+ 
+     @classmethod
+-    def _eval_args(cls, args):
++    def _eval_args(cls, args, nqubits=None):
+         # The case of a QubitState instance
+         if len(args) == 1 and isinstance(args[0], QubitState):
+             return QubitState._eval_args(args)
++        # otherwise, args should be integer
++        elif not all((isinstance(a, (int, Integer)) for a in args)):
++            raise ValueError('values must be integers, got (%s)' % (tuple(type(a) for a in args),))
++        # use nqubits if specified
++        if nqubits is not None:
++            if not isinstance(nqubits, (int, Integer)):
++                raise ValueError('nqubits must be an integer, got (%s)' % type(nqubits))
++            if len(args) != 1:
++                raise ValueError(
++                    'too many positional arguments (%s). should be (number, nqubits=n)' % (args,))
++            return cls._eval_args_with_nqubits(args[0], nqubits)
+         # For a single argument, we construct the binary representation of
+         # that integer with the minimal number of bits.
+         if len(args) == 1 and args[0] > 1:
+@@ -295,16 +306,20 @@
+             return QubitState._eval_args(qubit_values)
+         # For two numbers, the second number is the number of bits
+         # on which it is expressed, so IntQubit(0,5) == |00000>.
+-        elif len(args) == 2 and args[1] > 1:
+-            need = bitcount(abs(args[0]))
+-            if args[1] < need:
+-                raise ValueError(
+-                    'cannot represent %s with %s bits' % (args[0], args[1]))
+-            qubit_values = [(args[0] >> i) & 1 for i in reversed(range(args[1]))]
+-            return QubitState._eval_args(qubit_values)
++        elif len(args) == 2 and args[1] >= 1:
++            return cls._eval_args_with_nqubits(args[0], args[1])
+         else:
+             return QubitState._eval_args(args)
+ 
++    @classmethod
++    def _eval_args_with_nqubits(cls, number, nqubits):
++        need = bitcount(abs(number))
++        if nqubits < need:
++            raise ValueError(
++                'cannot represent %s with %s bits' % (number, nqubits))
++        qubit_values = [(number >> i) & 1 for i in reversed(range(nqubits))]
++        return QubitState._eval_args(qubit_values)
++
+     def as_int(self):
+         """Return the numerical value of the qubit."""
+         number = 0

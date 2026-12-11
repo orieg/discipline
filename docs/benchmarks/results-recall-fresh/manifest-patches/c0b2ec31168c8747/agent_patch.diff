@@ -1,0 +1,16 @@
+diff --git a/lib/matplotlib/table.py b/lib/matplotlib/table.py
+--- a/lib/matplotlib/table.py
++++ b/lib/matplotlib/table.py
+@@ -306,7 +306,11 @@
+         self.set_figure(ax.figure)
+         self._axes = ax
+         self._loc = loc
+-        self._bbox = bbox
++        # bbox can be a Bbox object or a 4-tuple (x0, y0, width, height)
++        if isinstance(bbox, Bbox):
++            self._bbox = bbox.bounds
++        else:
++            self._bbox = bbox
+ 
+         # use axes coords
+         ax._unstale_viewLim()

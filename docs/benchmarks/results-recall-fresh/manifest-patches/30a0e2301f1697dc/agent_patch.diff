@@ -1,0 +1,31 @@
+diff --git a/xarray/core/utils.py b/xarray/core/utils.py
+--- a/xarray/core/utils.py
++++ b/xarray/core/utils.py
+@@ -156,6 +156,8 @@
+         return duck_array_ops.array_equiv(first, second)
+     elif isinstance(first, list) or isinstance(second, list):
+         return list_equiv(first, second)
++    elif is_dict_like(first) or is_dict_like(second):
++        return dict_equiv(first, second)
+     else:
+         return (
+             (first is second)
+@@ -174,6 +176,18 @@
+     return equiv
+ 
+ 
++def dict_equiv(first, second):
++    """Compare two dict-like objects for equivalence."""
++    if not is_dict_like(first) or not is_dict_like(second):
++        return False
++    if set(first.keys()) != set(second.keys()):
++        return False
++    for key in first:
++        if not equivalent(first[key], second[key]):
++            return False
++    return True
++
++
+ def peek_at(iterable: Iterable[T]) -> Tuple[T, Iterator[T]]:
+     """Returns the first value from iterable, as well as a new iterator with
+     the same content as the original iterable

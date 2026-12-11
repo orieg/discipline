@@ -1,0 +1,20 @@
+diff --git a/sympy/core/mul.py b/sympy/core/mul.py
+--- a/sympy/core/mul.py
++++ b/sympy/core/mul.py
+@@ -238,6 +238,16 @@
+             if o.is_Order:
+                 o, order_symbols = o.as_expr_variables(order_symbols)
+ 
++            # MatrixExpr (including MatMul, MatAdd, etc.)
++            # This check must come before is_Mul because MatMul is a subclass of Mul
++            # but should be treated as a MatrixExpr, not flattened
++            elif isinstance(o, MatrixExpr):
++                if isinstance(coeff, MatrixExpr):
++                    coeff *= o
++                else:
++                    coeff = o.__mul__(coeff)
++                continue
++
+             # Mul([...])
+             if o.is_Mul:
+                 if o.is_commutative:

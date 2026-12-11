@@ -1,0 +1,51 @@
+diff --git a/sklearn/preprocessing/_encoders.py b/sklearn/preprocessing/_encoders.py
+--- a/sklearn/preprocessing/_encoders.py
++++ b/sklearn/preprocessing/_encoders.py
+@@ -639,6 +639,47 @@
+ 
+         return X_tr
+ 
++    def get_feature_names(self, input_features=None):
++        """
++        Return feature names for output features.
++
++        Parameters
++        ----------
++        input_features : list of string, length n_features, optional
++            String names for input features if available. By default,
++            "x0", "x1", ... "xn_features" is used.
++
++        Returns
++        -------
++        output_feature_names : array of str
++            A list of feature names.
++
++        Examples
++        --------
++        >>> from sklearn.preprocessing import OneHotEncoder
++        >>> enc = OneHotEncoder()
++        >>> X = [['Male', 1], ['Female', 1], ['Female', 2]]
++        >>> enc.fit([['Male', 1], ['Female', 1], ['Female', 2]])
++        ... # doctest: +SKIP
++        >>> enc.get_feature_names(['sex', 'age'])  # doctest: +SKIP
++        array(['sex_Female', 'sex_Male', 'age_1', 'age_2'], dtype='<U10')
++
++        """
++        check_is_fitted(self, 'categories_')
++
++        if input_features is None:
++            input_features = ['x%d' % i for i in range(len(self.categories_))]
++        elif len(input_features) != len(self.categories_):
++            raise ValueError(
++                "input_features should have length equal to number of "
++                "features %d, got %d" % (len(self.categories_),
++                                         len(input_features)))
++
++        return np.asarray(
++            ['%s_%s' % (feature, category)
++             for feature, categories in zip(input_features, self.categories_)
++             for category in categories])
++
+ 
+ class OrdinalEncoder(_BaseEncoder):
+     """Encode categorical features as an integer array.

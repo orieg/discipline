@@ -1,0 +1,13 @@
+diff --git a/sklearn/metrics/cluster/unsupervised.py b/sklearn/metrics/cluster/unsupervised.py
+--- a/sklearn/metrics/cluster/unsupervised.py
++++ b/sklearn/metrics/cluster/unsupervised.py
+@@ -347,6 +347,7 @@
+     if np.allclose(intra_dists, 0) or np.allclose(centroid_distances, 0):
+         return 0.0
+ 
+-    score = (intra_dists[:, None] + intra_dists) / centroid_distances
+-    score[score == np.inf] = np.nan
++    with np.errstate(divide="ignore", invalid="ignore"):
++        score = (intra_dists[:, None] + intra_dists) / centroid_distances
++    score[np.isinf(score)] = np.nan
+     return np.mean(np.nanmax(score, axis=1))

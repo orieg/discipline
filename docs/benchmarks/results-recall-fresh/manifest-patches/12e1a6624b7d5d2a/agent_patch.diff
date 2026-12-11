@@ -1,0 +1,134 @@
+diff --git a/xarray/core/dataarray.py b/xarray/core/dataarray.py
+--- a/xarray/core/dataarray.py
++++ b/xarray/core/dataarray.py
+@@ -78,6 +78,71 @@
+         iris_Cube = None
+ 
+ 
++def _infer_shape_from_coords(
++    shape, coords, dims
++) -> "Tuple[int, ...]":
++    """Infer shape from dims and coords when data is a scalar.
++    
++    This is used when data is a scalar value and the shape needs to be 
++    determined from dims and coords.
++    """
++    if shape is not None and len(shape) > 0:
++        return shape
++    
++    if dims is None:
++        # No dims provided - can't infer shape, return empty tuple for 0-d array
++        return ()
++    
++    if coords is None:
++        # No coords provided - use empty shape (will result in dims-only array)
++        # The shape will need to be inferred from dims alone, but we can't do that
++        # without more information. Return empty to keep 0-d behavior.
++        return ()
++    
++    def _get_len(obj):
++        """Get the length of an object."""
++        if hasattr(obj, '__len__'):
++            return len(obj)
++        return 0
++    
++    # If coords is dict-like, we need dims to determine shape
++    if utils.is_dict_like(coords):
++        if not dims:
++            return ()
++        result = []
++        for d in dims:
++            if d in coords:
++                val = coords[d]
++                if hasattr(val, 'shape'):
++                    result.append(val.shape[0] if len(val.shape) > 0 else 1)
++                else:
++                    result.append(_get_len(val))
++            else:
++                result.append(1)  # default to size 1 if dim not in coords
++        return tuple(result)
++    
++    # coords is a sequence
++    if isinstance(coords, (list, tuple)):
++        inferred_shape = []
++        for i, coord in enumerate(coords):
++            if isinstance(coord, tuple):
++                # Format is (dim_name, data) or (dim_name, (dims), data)
++                if len(coord) >= 2:
++                    coord_data = coord[1] if len(coord) == 2 else coord[2]
++                    if hasattr(coord_data, '__len__'):
++                        inferred_shape.append(len(coord_data))
++                    elif hasattr(coord_data, 'shape'):
++                        inferred_shape.append(coord_data.shape[0] if len(coord_data.shape) > 0 else 1)
++            else:
++                if hasattr(coord, '__len__'):
++                    inferred_shape.append(len(coord))
++                elif hasattr(coord, 'shape'):
++                    inferred_shape.append(coord.shape[0] if len(coord.shape) > 0 else 1)
++        return tuple(inferred_shape)
++    
++    return ()
++
++
+ def _infer_coords_and_dims(
+     shape, coords, dims
+ ) -> "Tuple[OrderedDict[Any, Variable], Tuple[Hashable, ...]]":
+@@ -234,7 +299,7 @@
+ 
+     def __init__(
+         self,
+-        data: Any,
++        data: Any = dtypes.NA,
+         coords: Union[Sequence[Tuple], Mapping[Hashable, Any], None] = None,
+         dims: Union[Hashable, Sequence[Hashable], None] = None,
+         name: Hashable = None,
+@@ -248,12 +313,18 @@
+         """
+         Parameters
+         ----------
+-        data : array_like
+-            Values for this array. Must be an ``numpy.ndarray``, ndarray like,
+-            or castable to an ``ndarray``. If a self-described xarray or pandas
+-            object, attempts are made to use this array's metadata to fill in
+-            other unspecified arguments. A view of the array's data is used
+-            instead of a copy if possible.
++        data : array_like or scalar, optional
++            Values for this array. Can be an ``numpy.ndarray``, ndarray like,
++            a scalar value, or castable to an ``ndarray``. If a self-described 
++            xarray or pandas object, attempts are made to use this array's 
++            metadata to fill in other unspecified arguments. A view of the 
++            array's data is used instead of a copy if possible.
++            
++            If ``data`` is a scalar, the resulting array will be filled with 
++            that scalar value according to the provided ``dims`` and ``coords``.
++            
++            If ``data`` is not provided (the default), the array will be 
++            filled with NaN values according to the provided ``dims`` and ``coords``.
+         coords : sequence or dict of array_like objects, optional
+             Coordinates (tick labels) to use for indexing along each dimension.
+             The following notations are accepted:
+@@ -323,7 +394,24 @@
+             if encoding is None:
+                 encoding = getattr(data, "encoding", None)
+ 
++            # Handle scalar data - expand to array with shape from dims/coords
+             data = as_compatible_data(data)
++            if data.ndim == 0:
++                # Scalar data - infer shape from dims and coords
++                if dims is None:
++                    # Try to infer from coords
++                    if coords is not None and not utils.is_dict_like(coords):
++                        if isinstance(coords, (list, tuple)):
++                            dims = ("dim_0",) if len(coords) == 1 else tuple(
++                                "dim_%d" % n for n in range(len(coords))
++                            )
++                
++                # Infer shape from dims and coords (if both are available)
++                # If dims is still None, we'll create a 0-dimensional array
++                shape = _infer_shape_from_coords(data.shape, coords, dims)
++                if shape:
++                    data = np.full(shape, data)
++
+             coords, dims = _infer_coords_and_dims(data.shape, coords, dims)
+             variable = Variable(dims, data, attrs, encoding, fastpath=True)
+ 

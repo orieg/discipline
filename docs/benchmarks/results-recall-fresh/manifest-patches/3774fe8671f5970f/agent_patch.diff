@@ -1,0 +1,20 @@
+diff --git a/django/db/backends/sqlite3/schema.py b/django/db/backends/sqlite3/schema.py
+--- a/django/db/backends/sqlite3/schema.py
++++ b/django/db/backends/sqlite3/schema.py
+@@ -211,10 +211,14 @@
+         # This maps field names (not columns) for things like unique_together
+         rename_mapping = {}
+         # If any of the new or altered fields is introducing a new PK,
+-        # remove the old one
++        # remove the old one. However, if we're altering a field that is
++        # already the primary key, we're not introducing a new primary key,
++        # so we should not remove the primary key flag.
+         restore_pk_field = None
+         if getattr(create_field, "primary_key", False) or (
+-            alter_field and getattr(alter_field[1], "primary_key", False)
++            alter_field is not None
++            and getattr(alter_field[1], "primary_key", False)
++            and not getattr(alter_field[0], "primary_key", False)
+         ):
+             for name, field in list(body.items()):
+                 if field.primary_key:

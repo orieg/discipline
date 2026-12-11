@@ -1,0 +1,47 @@
+diff --git a/sklearn/metrics/scorer.py b/sklearn/metrics/scorer.py
+--- a/sklearn/metrics/scorer.py
++++ b/sklearn/metrics/scorer.py
+@@ -21,6 +21,7 @@
+ from collections.abc import Iterable
+ from functools import partial
+ from collections import Counter
++import warnings
+ 
+ import numpy as np
+ 
+@@ -642,9 +643,32 @@
+ # Score function for probabilistic classification
+ neg_log_loss_scorer = make_scorer(log_loss, greater_is_better=False,
+                                   needs_proba=True)
+-brier_score_loss_scorer = make_scorer(brier_score_loss,
+-                                      greater_is_better=False,
+-                                      needs_proba=True)
++log_loss_scorer = make_scorer(log_loss, greater_is_better=False,
++                              needs_proba=True)
++neg_brier_score_scorer = make_scorer(brier_score_loss,
++                                     greater_is_better=False,
++                                     needs_proba=True)
++
++
++# Deprecation wrapper for brier_score_loss
++class _DeprecatedBrierScoreScorer:
++    """Wrapper around neg_brier_score_scorer that emits a deprecation warning."""
++
++    def __init__(self, scorer):
++        self._scorer = scorer
++
++    def __call__(self, estimator, X, y_true, sample_weight=None):
++        warnings.warn(
++            "The scorer 'brier_score_loss' has been deprecated in favor of "
++            "'neg_brier_score'. This scorer will be removed in version 0.23.",
++            DeprecationWarning)
++        return self._scorer(estimator, X, y_true, sample_weight=sample_weight)
++
++    def __repr__(self):
++        return "brier_score_loss (deprecated, use neg_brier_score instead)"
++
++
++brier_score_loss_scorer = _DeprecatedBrierScoreScorer(neg_brier_score_scorer)
+ 
+ 
+ # Clustering scores

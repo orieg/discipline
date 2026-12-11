@@ -1,0 +1,16 @@
+diff --git a/sympy/parsing/sympy_parser.py b/sympy/parsing/sympy_parser.py
+--- a/sympy/parsing/sympy_parser.py
++++ b/sympy/parsing/sympy_parser.py
+@@ -571,9 +571,10 @@
+     toknum, tokval = tokens[0]
+     tokLen = len(tokens)
+     if toknum == NAME and tokval == 'lambda':
+-        if tokLen == 2:
++        if tokLen <= 3:
++            # 'lambda' by itself - don't convert because it's a syntax error
+             result.extend(tokens)
+-        elif tokLen > 2:
++        elif tokLen > 3:
+             result.extend([
+                 (NAME, 'Lambda'),
+                 (OP, '('),

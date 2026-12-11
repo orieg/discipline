@@ -1,0 +1,59 @@
+diff --git a/sklearn/ensemble/voting.py b/sklearn/ensemble/voting.py
+--- a/sklearn/ensemble/voting.py
++++ b/sklearn/ensemble/voting.py
+@@ -36,6 +36,11 @@
+     return estimator
+ 
+ 
++def _is_dropped(estimator):
++    """Check if estimator should be dropped."""
++    return estimator is None or estimator == 'drop'
++
++
+ class _BaseVoting(_BaseComposition, TransformerMixin):
+     """Base class for voting.
+ 
+@@ -50,11 +55,11 @@
+ 
+     @property
+     def _weights_not_none(self):
+-        """Get the weights of not `None` estimators"""
++        """Get the weights of not dropped estimators"""
+         if self.weights is None:
+             return None
+         return [w for est, w in zip(self.estimators,
+-                                    self.weights) if est[1] is not None]
++                                    self.weights) if not _is_dropped(est[1])]
+ 
+     def _predict(self, X):
+         """Collect results from clf.predict calls. """
+@@ -78,7 +83,7 @@
+ 
+         if sample_weight is not None:
+             for name, step in self.estimators:
+-                if step is None:
++                if _is_dropped(step):
+                     continue
+                 if not has_fit_parameter(step, 'sample_weight'):
+                     raise ValueError('Underlying estimator \'%s\' does not'
+@@ -87,15 +92,15 @@
+         names, clfs = zip(*self.estimators)
+         self._validate_names(names)
+ 
+-        n_isnone = np.sum([clf is None for _, clf in self.estimators])
+-        if n_isnone == len(self.estimators):
+-            raise ValueError('All estimators are None. At least one is '
+-                             'required!')
++        n_dropped = np.sum([_is_dropped(clf) for _, clf in self.estimators])
++        if n_dropped == len(self.estimators):
++            raise ValueError('All estimators are None or "drop". At least one '
++                             'is required!')
+ 
+         self.estimators_ = Parallel(n_jobs=self.n_jobs)(
+                 delayed(_parallel_fit_estimator)(clone(clf), X, y,
+                                                  sample_weight=sample_weight)
+-                for clf in clfs if clf is not None)
++                for clf in clfs if not _is_dropped(clf))
+ 
+         self.named_estimators_ = Bunch()
+         for k, e in zip(self.estimators, self.estimators_):

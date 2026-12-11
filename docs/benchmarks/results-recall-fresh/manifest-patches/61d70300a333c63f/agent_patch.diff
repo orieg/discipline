@@ -1,0 +1,95 @@
+diff --git a/sklearn/tree/tree.py b/sklearn/tree/tree.py
+--- a/sklearn/tree/tree.py
++++ b/sklearn/tree/tree.py
+@@ -162,8 +162,8 @@
+             check_classification_targets(y)
+             y = np.copy(y)
+ 
+-            self.classes_ = []
+-            self.n_classes_ = []
++            self._classes = []
++            self._n_classes = []
+ 
+             if self.class_weight is not None:
+                 y_original = np.copy(y)
+@@ -172,8 +172,8 @@
+             for k in range(self.n_outputs_):
+                 classes_k, y_encoded[:, k] = np.unique(y[:, k],
+                                                        return_inverse=True)
+-                self.classes_.append(classes_k)
+-                self.n_classes_.append(classes_k.shape[0])
++                self._classes.append(classes_k)
++                self._n_classes.append(classes_k.shape[0])
+             y = y_encoded
+ 
+             if self.class_weight is not None:
+@@ -181,10 +181,10 @@
+                     self.class_weight, y_original)
+ 
+         else:
+-            self.classes_ = [None] * self.n_outputs_
+-            self.n_classes_ = [1] * self.n_outputs_
++            self._classes = [None] * self.n_outputs_
++            self._n_classes = [1] * self.n_outputs_
+ 
+-        self.n_classes_ = np.array(self.n_classes_, dtype=np.intp)
++        self._n_classes = np.array(self._n_classes, dtype=np.intp)
+ 
+         if getattr(y, "dtype", None) != DOUBLE or not y.flags.contiguous:
+             y = np.ascontiguousarray(y, dtype=DOUBLE)
+@@ -363,8 +363,8 @@
+         builder.build(self.tree_, X, y, sample_weight, X_idx_sorted)
+ 
+         if self.n_outputs_ == 1:
+-            self.n_classes_ = self.n_classes_[0]
+-            self.classes_ = self.classes_[0]
++            self._n_classes = self._n_classes[0]
++            self._classes = self._classes[0]
+ 
+         self._prune_tree()
+ 
+@@ -419,14 +419,14 @@
+         # Classification
+         if is_classifier(self):
+             if self.n_outputs_ == 1:
+-                return self.classes_.take(np.argmax(proba, axis=1), axis=0)
++                return self._classes.take(np.argmax(proba, axis=1), axis=0)
+ 
+             else:
+-                class_type = self.classes_[0].dtype
++                class_type = self._classes[0].dtype
+                 predictions = np.zeros((n_samples, self.n_outputs_),
+                                        dtype=class_type)
+                 for k in range(self.n_outputs_):
+-                    predictions[:, k] = self.classes_[k].take(
++                    predictions[:, k] = self._classes[k].take(
+                         np.argmax(proba[:, k], axis=1),
+                         axis=0)
+ 
+@@ -506,7 +506,7 @@
+             return
+ 
+         # build pruned treee
+-        n_classes = np.atleast_1d(self.n_classes_)
++        n_classes = np.atleast_1d(self._n_classes)
+         pruned_tree = Tree(self.n_features_, n_classes, self.n_outputs_)
+         _build_pruned_tree_ccp(pruned_tree, self.tree_, self.ccp_alpha)
+ 
+@@ -897,7 +897,7 @@
+         proba = self.tree_.predict(X)
+ 
+         if self.n_outputs_ == 1:
+-            proba = proba[:, :self.n_classes_]
++            proba = proba[:, :self._n_classes_]
+             normalizer = proba.sum(axis=1)[:, np.newaxis]
+             normalizer[normalizer == 0.0] = 1.0
+             proba /= normalizer
+@@ -908,7 +908,7 @@
+             all_proba = []
+ 
+             for k in range(self.n_outputs_):
+-                proba_k = proba[:, k, :self.n_classes_[k]]
++                proba_k = proba[:, k, :self._n_classes_[k]]
+                 normalizer = proba_k.sum(axis=1)[:, np.newaxis]
+                 normalizer[normalizer == 0.0] = 1.0
+                 proba_k /= normalizer

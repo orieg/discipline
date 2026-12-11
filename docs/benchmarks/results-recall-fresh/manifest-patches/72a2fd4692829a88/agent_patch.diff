@@ -1,0 +1,65 @@
+diff --git a/lib/matplotlib/axes/_subplots.py b/lib/matplotlib/axes/_subplots.py
+--- a/lib/matplotlib/axes/_subplots.py
++++ b/lib/matplotlib/axes/_subplots.py
+@@ -112,5 +112,5 @@
+ 
+ 
+ subplot_class_factory = cbook._make_class_factory(
+-    SubplotBase, "{}Subplot", "_axes_class")
++    SubplotBase, "{}", "_axes_class", "matplotlib.axes")
+ Subplot = subplot_class_factory(Axes)  # Provided for backward compatibility.
+diff --git a/lib/matplotlib/cbook/__init__.py b/lib/matplotlib/cbook/__init__.py
+--- a/lib/matplotlib/cbook/__init__.py
++++ b/lib/matplotlib/cbook/__init__.py
+@@ -2244,7 +2244,7 @@
+ 
+ 
+ @functools.lru_cache(None)
+-def _make_class_factory(mixin_class, fmt, attr_name=None):
++def _make_class_factory(mixin_class, fmt, attr_name=None, module=None):
+     """
+     Return a function that creates picklable classes inheriting from a mixin.
+ 
+@@ -2260,7 +2260,21 @@
+ 
+     Moreover, the return value of ``factory`` is memoized: calls with the same
+     ``Axes`` class always return the same subclass.
+-    """
++
++    Parameters
++    ----------
++    mixin_class : class
++        The mixin class to inherit from.
++    fmt : str
++        A format string for the class name, e.g. "{}Subplot".
++    attr_name : str, optional
++        The name of the attribute to store the base class.
++    module : str, optional
++        The module name to use for the generated class. If not provided,
++        defaults to ``mixin_class.__module__``.
++    """
++    if module is None:
++        module = mixin_class.__module__
+ 
+     @functools.lru_cache(None)
+     def class_factory(axes_class):
+@@ -2273,8 +2287,8 @@
+         base_class = axes_class
+ 
+         class subcls(mixin_class, base_class):
+-            # Better approximation than __module__ = "matplotlib.cbook".
+-            __module__ = mixin_class.__module__
++            # Use the provided module, or fall back to the mixin class module.
++            __module__ = module
+ 
+             def __reduce__(self):
+                 return (_picklable_class_constructor,
+@@ -2286,7 +2300,7 @@
+             setattr(subcls, attr_name, base_class)
+         return subcls
+ 
+-    class_factory.__module__ = mixin_class.__module__
++    class_factory.__module__ = module
+     return class_factory
+ 
+ 

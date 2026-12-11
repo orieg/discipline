@@ -1,0 +1,174 @@
+diff --git a/lib/matplotlib/figure.py b/lib/matplotlib/figure.py
+--- a/lib/matplotlib/figure.py
++++ b/lib/matplotlib/figure.py
+@@ -1769,9 +1769,57 @@
+             layout = inspect.cleandoc(layout)
+             return [list(ln) for ln in layout.strip('\n').split('\n')]
+ 
++    @staticmethod
++    def _norm_per_subplot_kw(per_subplot_kw):
++        """
++        Normalize the per_subplot_kw dict.
++
++        This takes a dict mapping subplot keys to keyword argument dicts,
++        and expands any keys that are tuples (or strings) to individual keys.
++
++        Parameters
++        ----------
++        per_subplot_kw : dict
++            A dict mapping subplot keys to keyword argument dicts.
++
++        Returns
++        -------
++        dict
++            A normalized dict with all keys expanded.
++
++        Raises
++        ------
++        ValueError
++            If a key appears multiple times (from different entries).
++        """
++        if per_subplot_kw is None:
++            return None
++        result = {}
++        for key, val in per_subplot_kw.items():
++            # Expand strings into tuples of characters
++            if isinstance(key, str):
++                key = tuple(key)
++            if isinstance(key, tuple):
++                for k in key:
++                    if k in result:
++                        raise ValueError(
++                            f"The key {k!r} appears multiple times in "
++                            f"'per_subplot_kw' (from {key!r} and {k!r})."
++                        )
++                    result[k] = val
++            else:
++                if key in result:
++                    raise ValueError(
++                        f"The key {key!r} appears multiple times in "
++                        f"'per_subplot_kw'."
++                    )
++                result[key] = val
++        return result
++
+     def subplot_mosaic(self, mosaic, *, sharex=False, sharey=False,
+                        width_ratios=None, height_ratios=None,
+-                       empty_sentinel='.', subplot_kw=None, gridspec_kw=None):
++                       empty_sentinel='.', subplot_kw=None, gridspec_kw=None,
++                       per_subplot_kw=None):
+         """
+         Build a layout of Axes based on ASCII art or nested lists.
+ 
+@@ -1852,6 +1900,14 @@
+             For more complex layouts, users should use `.Figure.subfigures`
+             to create the nesting.
+ 
++        per_subplot_kw : dict, optional
++            Dictionary with per-subplot keywords passed to the
++            `.Figure.add_subplot` call used to create each subplot.  This
++            is in addition to any common keywords passed in *subplot_kw*.
++            The keys of *per_subplot_kw* should match the labels in the
++            mosaic, or be a tuple of labels to apply the same kwargs to
++            multiple subplots.
++
+         empty_sentinel : object, optional
+             Entry in the layout to mean "leave this space empty".  Defaults
+             to ``'.'``. Note, if *layout* is a string, it is processed via
+@@ -1885,6 +1941,9 @@
+         # Only accept strict bools to allow a possible future API expansion.
+         _api.check_isinstance(bool, sharex=sharex, sharey=sharey)
+ 
++        # Normalize per_subplot_kw: expand tuple keys into individual keys
++        per_subplot_kw = self._norm_per_subplot_kw(per_subplot_kw)
++
+         def _make_array(inp):
+             """
+             Convert input into 2D array
+@@ -1945,7 +2004,43 @@
+ 
+             return tuple(unique_ids), nested
+ 
+-        def _do_layout(gs, mosaic, unique_ids, nested):
++        # Check that per_subplot_kw keys are in the mosaic
++        if per_subplot_kw is not None:
++            _, nested = _identify_keys_and_nested(mosaic)
++            # Get all unique keys from the mosaic
++            mosaic_keys = set()
++            for row in mosaic:
++                for v in row:
++                    if v != empty_sentinel and cbook.is_scalar_or_string(v):
++                        mosaic_keys.add(v)
++                    # For nested mosaics, we also need to check their keys
++                    # but they should be handled recursively
++
++            # Check for keys in per_subplot_kw that are not in mosaic
++            # (excluding nested mosaic keys which are handled recursively)
++            # Strings are expanded into tuples of characters, so we need
++            # to check each character individually
++            extra_keys = set()
++            for key in per_subplot_kw.keys():
++                if isinstance(key, str):
++                    # Strings are expanded into their characters
++                    for char in key:
++                        if char not in mosaic_keys:
++                            extra_keys.add(char)
++                elif isinstance(key, tuple):
++                    for k in key:
++                        if k not in mosaic_keys:
++                            extra_keys.add(k)
++                else:
++                    if key not in mosaic_keys:
++                        extra_keys.add(key)
++            if extra_keys:
++                raise ValueError(
++                    f"The keys {extra_keys!r} are in 'per_subplot_kw' but "
++                    "not in the mosaic."
++                )
++
++        def _do_layout(gs, mosaic, unique_ids, nested, per_subplot_kw=None):
+             """
+             Recursively do the mosaic.
+ 
+@@ -1958,6 +2053,8 @@
+                 The identified scalar labels at this level of nesting.
+             nested : dict[tuple[int, int]], 2D object array
+                 The identified nested mosaics, if any.
++            per_subplot_kw : dict or None
++                Per-subplot keyword arguments.
+ 
+             Returns
+             -------
+@@ -2010,8 +2107,11 @@
+                     if name in output:
+                         raise ValueError(f"There are duplicate keys {name} "
+                                          f"in the layout\n{mosaic!r}")
++                    # Get per-subplot kwargs if any
++                    per_kw = per_subplot_kw.get(name, {}) if per_subplot_kw else {}
+                     ax = self.add_subplot(
+-                        gs[slc], **{'label': str(name), **subplot_kw}
++                        gs[slc],
++                        **{'label': str(name), **subplot_kw, **per_kw}
+                     )
+                     output[name] = ax
+                 elif method == 'nested':
+@@ -2022,7 +2122,8 @@
+                     nested_output = _do_layout(
+                         gs[j, k].subgridspec(rows, cols),
+                         nested_mosaic,
+-                        *_identify_keys_and_nested(nested_mosaic)
++                        *_identify_keys_and_nested(nested_mosaic),
++                        per_subplot_kw  # Pass per_subplot_kw recursively
+                     )
+                     overlap = set(output) & set(nested_output)
+                     if overlap:
+@@ -2039,7 +2140,8 @@
+         mosaic = _make_array(mosaic)
+         rows, cols = mosaic.shape
+         gs = self.add_gridspec(rows, cols, **gridspec_kw)
+-        ret = _do_layout(gs, mosaic, *_identify_keys_and_nested(mosaic))
++        ret = _do_layout(gs, mosaic, *_identify_keys_and_nested(mosaic),
++                         per_subplot_kw)
+         ax0 = next(iter(ret.values()))
+         for ax in ret.values():
+             if sharex:

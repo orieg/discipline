@@ -1,0 +1,13 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -410,6 +410,9 @@
+         _setattr = setattr
+         _DEFERRED = DEFERRED
+ 
++        if opts.abstract:
++            raise TypeError('Abstract models cannot be instantiated.')
++
+         pre_init.send(sender=cls, args=args, kwargs=kwargs)
+ 
+         # Set up the storage for instance state

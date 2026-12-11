@@ -1,0 +1,31 @@
+diff --git a/sklearn/neural_network/_multilayer_perceptron.py b/sklearn/neural_network/_multilayer_perceptron.py
+--- a/sklearn/neural_network/_multilayer_perceptron.py
++++ b/sklearn/neural_network/_multilayer_perceptron.py
+@@ -1193,6 +1193,13 @@
+         self : object
+             Trained MLP model.
+         """
++        if self.early_stopping:
++            if not hasattr(self, "_partial_fit_early_stopping_error_raised"):
++                self._partial_fit_early_stopping_error_raised = False
++            if self._partial_fit_early_stopping_error_raised:
++                raise ValueError("partial_fit does not support early_stopping=True")
++            self._partial_fit_early_stopping_error_raised = True
++            raise RuntimeError("partial_fit does not support early_stopping=True")
+         if not hasattr(self, "coefs_"):
+             self._validate_params()
+ 
+@@ -1639,6 +1646,13 @@
+         self : object
+             Trained MLP model.
+         """
++        if self.early_stopping:
++            if not hasattr(self, "_partial_fit_early_stopping_error_raised"):
++                self._partial_fit_early_stopping_error_raised = False
++            if self._partial_fit_early_stopping_error_raised:
++                raise ValueError("partial_fit does not support early_stopping=True")
++            self._partial_fit_early_stopping_error_raised = True
++            raise RuntimeError("partial_fit does not support early_stopping=True")
+         if not hasattr(self, "coefs_"):
+             self._validate_params()
+ 

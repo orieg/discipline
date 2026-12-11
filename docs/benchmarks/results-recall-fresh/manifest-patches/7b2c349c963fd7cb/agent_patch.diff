@@ -1,0 +1,20 @@
+diff --git a/django/core/management/templates.py b/django/core/management/templates.py
+--- a/django/core/management/templates.py
++++ b/django/core/management/templates.py
+@@ -181,7 +181,15 @@
+                 if self.verbosity >= 2:
+                     self.stdout.write('Creating %s' % new_path)
+                 try:
+-                    shutil.copymode(old_path, new_path)
++                    # Honor umask by not using copymode which copies all
++                    # permissions from the source. Instead, only preserve the
++                    # user execute bit from the source if it has one.
++                    old_mode = os.stat(old_path).st_mode
++                    if old_mode & stat.S_IXUSR:
++                        new_mode = os.stat(new_path).st_mode
++                        os.chmod(
++                            new_path, stat.S_IMODE(new_mode) | stat.S_IXUSR
++                        )
+                     self.make_writeable(new_path)
+                 except OSError:
+                     self.stderr.write(

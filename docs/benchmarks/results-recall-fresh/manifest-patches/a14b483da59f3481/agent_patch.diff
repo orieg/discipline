@@ -1,0 +1,13 @@
+diff --git a/sympy/parsing/sympy_parser.py b/sympy/parsing/sympy_parser.py
+--- a/sympy/parsing/sympy_parser.py
++++ b/sympy/parsing/sympy_parser.py
+@@ -559,7 +559,8 @@
+                 result.append((NAME, name))
+                 continue
+             elif name in local_dict:
+-                if isinstance(local_dict[name], Symbol) and nextTokVal == '(':
++                if (isinstance(local_dict[name], Symbol) and nextTokVal == '('
++                        and not (prevTok[0] == OP and prevTok[1] == '**')):
+                     result.extend([(NAME, 'Function'),
+                                    (OP, '('),
+                                    (NAME, repr(str(local_dict[name]))),

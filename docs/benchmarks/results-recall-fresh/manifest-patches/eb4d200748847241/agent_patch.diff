@@ -1,0 +1,74 @@
+diff --git a/src/_pytest/hookspec.py b/src/_pytest/hookspec.py
+--- a/src/_pytest/hookspec.py
++++ b/src/_pytest/hookspec.py
+@@ -533,6 +533,30 @@
+     """Restore a report object previously serialized with pytest_report_to_serializable()."""
+ 
+ 
++# -------------------------------------------------------------------------
++# Hooks for customizing the evaluation of skipif/xfail conditions
++# -------------------------------------------------------------------------
++
++
++def pytest_markeval_namespace(
++    config: "Config",
++) -> Dict[str, object]:
++    """Return the namespace used for evaluating ``skipif`` and ``xfail`` conditions.
++
++    The hook is called for each test item, and the returned namespaces are
++    merged with the default globals (``os``, ``sys``, ``platform``, ``config``)
++    and the module's globals.
++
++    When multiple implementations are registered, the returned namespaces are
++    merged in order, with later implementations (e.g. from nested conftest.py
++    files) overriding earlier ones.
++
++    :param _pytest.config.Config config: The pytest config object.
++
++    .. versionadded:: 6.3
++    """
++
++
+ # -------------------------------------------------------------------------
+ # Fixture related hooks
+ # -------------------------------------------------------------------------
+diff --git a/src/_pytest/skipping.py b/src/_pytest/skipping.py
+--- a/src/_pytest/skipping.py
++++ b/src/_pytest/skipping.py
+@@ -81,6 +81,27 @@
+     )
+ 
+ 
++def _get_markeval_namespace(item: Item) -> dict:
++    """Return the merged markeval namespace for the given test item.
++
++    The namespace is collected by calling the ``pytest_markeval_namespace``
++    hook for all plugins, and merging the results. Later implementations
++    (e.g. from nested conftest.py files) override earlier ones.
++
++    :param item: The test item.
++    :returns: The merged namespace dict.
++    """
++    namespaces = item.config.hook.pytest_markeval_namespace(config=item.config)
++    result: dict = {}
++    for namespace in namespaces:
++        if not isinstance(namespace, dict):
++            raise ValueError(
++                f"pytest_markeval_namespace() needs to return a dict, got {namespace!r}"
++            )
++        result.update(namespace)
++    return result
++
++
+ def evaluate_condition(item: Item, mark: Mark, condition: object) -> Tuple[bool, str]:
+     """Evaluate a single skipif/xfail condition.
+ 
+@@ -100,6 +121,8 @@
+         }
+         if hasattr(item, "obj"):
+             globals_.update(item.obj.__globals__)  # type: ignore[attr-defined]
++        # Add the markeval namespace from plugins.
++        globals_.update(_get_markeval_namespace(item))
+         try:
+             filename = f"<{mark.name} condition>"
+             condition_code = compile(condition, filename, "eval")

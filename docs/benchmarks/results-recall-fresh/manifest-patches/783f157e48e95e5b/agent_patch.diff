@@ -1,0 +1,116 @@
+diff --git a/sklearn/datasets/covtype.py b/sklearn/datasets/covtype.py
+--- a/sklearn/datasets/covtype.py
++++ b/sklearn/datasets/covtype.py
+@@ -42,7 +42,7 @@
+ 
+ 
+ def fetch_covtype(data_home=None, download_if_missing=True,
+-                  random_state=None, shuffle=False):
++                  random_state=None, shuffle=False, return_X_y=False):
+     """Load the covertype dataset, downloading it if necessary.
+ 
+     Read more in the :ref:`User Guide <datasets>`.
+@@ -67,6 +67,9 @@
+     shuffle : bool, default=False
+         Whether to shuffle dataset.
+ 
++    return_X_y : bool, default=False
++        If True, returns (data, target) instead of a Bunch object.
++
+     Returns
+     -------
+     dataset : dict-like object with the following attributes:
+@@ -81,6 +84,7 @@
+     dataset.DESCR : string
+         Description of the forest covertype dataset.
+ 
++    (data, target) : tuple if ``return_X_y`` is True
+     """
+ 
+     data_home = get_data_home(data_home=data_home)
+diff --git a/sklearn/datasets/kddcup99.py b/sklearn/datasets/kddcup99.py
+--- a/sklearn/datasets/kddcup99.py
++++ b/sklearn/datasets/kddcup99.py
+@@ -47,7 +47,8 @@
+ 
+ def fetch_kddcup99(subset=None, data_home=None, shuffle=False,
+                    random_state=None,
+-                   percent10=True, download_if_missing=True):
++                   percent10=True, download_if_missing=True,
++                   return_X_y=False):
+     """Load and return the kddcup 99 dataset (classification).
+ 
+     The KDD Cup '99 dataset was created by processing the tcpdump portions
+@@ -155,6 +156,9 @@
+         If False, raise a IOError if the data is not locally available
+         instead of trying to download the data from the source site.
+ 
++    return_X_y : bool, default=False
++        If True, returns (data, target) instead of a Bunch object.
++
+     Returns
+     -------
+     data : Bunch
+@@ -162,6 +166,8 @@
+         'data', the data to learn and 'target', the regression target for each
+         sample.
+ 
++    (data, target) : tuple if ``return_X_y`` is True
++
+ 
+     References
+     ----------
+@@ -230,6 +236,9 @@
+     if shuffle:
+         data, target = shuffle_method(data, target, random_state=random_state)
+ 
++    if return_X_y:
++        return data, target
++
+     return Bunch(data=data, target=target)
+ 
+ 
+diff --git a/sklearn/datasets/tests/test_common.py b/sklearn/datasets/tests/test_common.py
+new file mode 100644
+--- /dev/null
++++ b/sklearn/datasets/tests/test_common.py
+@@ -0,0 +1,39 @@
++"""Common test utilities for dataset loaders."""
++
++import numpy as np
++from sklearn.utils.testing import assert_array_equal
++
++
++def check_return_X_y(bunch, loader, *args, **kwargs):
++    """Check that all loaders support return_X_y option.
++
++    This utility function checks that a dataset loader:
++    - Returns a Bunch by default
++    - Returns a tuple (data, target) when return_X_y=True
++    - The data and target from the tuple match the Bunch's data and target
++
++    Parameters
++    ----------
++    bunch : Bunch
++        A Bunch object returned by the loader (with 'data' and 'target' attrs)
++    loader : callable
++        A dataset loader function (e.g., load_iris, fetch_kddcup99) wrapped
++        in a partial to allow passing extra arguments
++    *args : tuple
++        Positional arguments to pass to the loader (when return_X_y=False)
++    **kwargs : dict
++        Keyword arguments to pass to the loader (when return_X_y=False)
++    """
++    # Get the original data and target from the bunch
++    X, y = bunch.data, bunch.target
++    
++    # Get the (data, target) tuple with return_X_y=True
++    # Use a wrapper to check that a tuple is returned before unpacking
++    result = loader(*args, return_X_y=True, **kwargs)
++    assert isinstance(result, tuple), "Expected tuple when return_X_y=True"
++    assert len(result) == 2, "Expected tuple of (data, target) when return_X_y=True"
++    X_xy, y_xy = result
++    
++    # Check that X and y match
++    assert_array_equal(X, X_xy)
++    assert_array_equal(y, y_xy)

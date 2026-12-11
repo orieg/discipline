@@ -1,0 +1,23 @@
+diff --git a/src/_pytest/nodes.py b/src/_pytest/nodes.py
+--- a/src/_pytest/nodes.py
++++ b/src/_pytest/nodes.py
+@@ -361,11 +361,17 @@
+         else:
+             truncate_locals = True
+ 
++        # Determine whether we should use absolute paths.
++        # Use absolute paths if:
++        # 1. The current directory no longer exists (OSError), or
++        # 2. The current working directory has changed since pytest invocation,
++        #    to ensure the path in error messages is correct (#6428).
+         try:
+-            os.getcwd()
+-            abspath = False
++            cwd = os.getcwd()
+         except OSError:
+             abspath = True
++        else:
++            abspath = py.path.local(cwd) != self.config.invocation_dir
+ 
+         return excinfo.getrepr(
+             funcargs=True,

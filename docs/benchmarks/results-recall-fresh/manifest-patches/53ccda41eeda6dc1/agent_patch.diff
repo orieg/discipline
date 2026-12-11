@@ -1,0 +1,55 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -17,7 +17,7 @@
+     NonInteractiveMigrationQuestioner,
+ )
+ from django.db.migrations.state import ProjectState
+-from django.db.migrations.utils import get_migration_name_timestamp
++from django.db.migrations.utils import get_migration_name_merge, get_migration_name_timestamp
+ from django.db.migrations.writer import MigrationWriter
+ 
+ 
+@@ -297,7 +297,7 @@
+                 })
+                 migration_name = "%04i_%s" % (
+                     biggest_number + 1,
+-                    self.migration_name or ("merge_%s" % get_migration_name_timestamp())
++                    self.migration_name or ("merge_%s" % get_migration_name_merge(merge_migrations))
+                 )
+                 new_migration = subclass(migration_name, app_label)
+                 writer = MigrationWriter(new_migration, self.include_header)
+diff --git a/django/db/migrations/utils.py b/django/db/migrations/utils.py
+--- a/django/db/migrations/utils.py
++++ b/django/db/migrations/utils.py
+@@ -3,6 +3,10 @@
+ 
+ COMPILED_REGEX_TYPE = type(re.compile(''))
+ 
++# Maximum allowed length for a merge migration name (excluding the leading
++# migration number and the 'merge_' prefix).
++MAX_CONFLICTING_MIGRATION_NAMES_LENGTH = 80
++
+ 
+ class RegexObject:
+     def __init__(self, obj):
+@@ -15,3 +19,19 @@
+ 
+ def get_migration_name_timestamp():
+     return datetime.datetime.now().strftime("%Y%m%d_%H%M")
++
++
++def get_migration_name_merge(migrations):
++    """
++    Return a merge migration name based on the names of the migrations being
++    merged.
++
++    Falls back to a timestamp-based name if the generated name is too long.
++    """
++    merge_names = []
++    for migration in migrations:
++        merge_names.append(migration.name)
++    merge_name = "_".join(merge_names)
++    if len(merge_name) > MAX_CONFLICTING_MIGRATION_NAMES_LENGTH:
++        merge_name = get_migration_name_timestamp()
++    return merge_name

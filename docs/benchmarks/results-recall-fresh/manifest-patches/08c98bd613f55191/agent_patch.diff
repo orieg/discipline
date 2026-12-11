@@ -1,0 +1,94 @@
+diff --git a/django/db/models/fields/json.py b/django/db/models/fields/json.py
+--- a/django/db/models/fields/json.py
++++ b/django/db/models/fields/json.py
+@@ -365,15 +365,28 @@
+ 
+ class KeyTransformIsNull(lookups.IsNull):
+     # key__isnull=False is the same as has_key='key'
++    # key__isnull=True means the key does not exist.
+     def as_oracle(self, compiler, connection):
+         if not self.rhs:
+             return HasKey(self.lhs.lhs, self.lhs.key_name).as_oracle(compiler, connection)
+-        return super().as_sql(compiler, connection)
++        # NOT EXISTS because JSON_EXISTS returns TRUE if the key exists,
++        # we need the opposite.
++        lhs, lhs_params, key_transforms = self.lhs.preprocess_lhs(compiler, connection)
++        json_path = compile_json_path(key_transforms)
++        return (
++            "NOT JSON_EXISTS(%s, '%%s')" % lhs,
++            tuple(lhs_params) + (json_path,),
++        )
+ 
+     def as_sqlite(self, compiler, connection):
+         if not self.rhs:
+             return HasKey(self.lhs.lhs, self.lhs.key_name).as_sqlite(compiler, connection)
+-        return super().as_sql(compiler, connection)
++        # Use JSON_TYPE instead of JSON_EXTRACT because JSON_EXTRACT
++        # returns NULL for both missing keys and JSON null values.
++        # JSON_TYPE returns NULL only for missing keys.
++        lhs, lhs_params, key_transforms = self.lhs.preprocess_lhs(compiler, connection)
++        json_path = compile_json_path(key_transforms)
++        return "JSON_TYPE(%s, '%%s') IS NULL" % lhs, tuple(lhs_params) + (json_path,)
+ 
+ 
+ class KeyTransformIn(lookups.In):
+diff --git a/test_query.py b/test_query.py
+new file mode 100644
+--- /dev/null
++++ b/test_query.py
+@@ -0,0 +1,55 @@
++import os
++import sys
++
++os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'test_sqlite')
++
++import django
++from django.conf import settings
++
++# Set up a minimal settings with SQLite
++settings.configure(
++    DATABASES={
++        'default': {
++            'ENGINE': 'django.db.backends.sqlite3',
++            'NAME': ':memory:',
++        }
++    },
++    INSTALLED_APPS=[
++        'django.contrib.contenttypes',
++        'django.contrib.auth',
++    ],
++    DEFAULT_AUTO_FIELD='django.db.models.BigAutoField',
++)
++django.setup()
++
++# Define a simple model for testing
++from django.db import models
++
++class TestModel(models.Model):
++    value = models.JSONField(null=True)
++    
++    class Meta:
++        app_label = 'test_app'
++
++# Create the table
++from django.db import connection
++with connection.schema_editor() as schema_editor:
++    schema_editor.create_model(TestModel)
++
++# Create some test data
++TestModel.objects.create(value=None)
++TestModel.objects.create(value={})
++TestModel.objects.create(value={'a': 'b', 'c': 14})
++TestModel.objects.create(value={'a': 'b', 'j': None})
++TestModel.objects.create(value={'j': 'not_null'})
++
++# Test the query
++print('\n=== Testing with raw SQL ===')
++cursor = connection.cursor()
++cursor.execute("SELECT id, value FROM test_app_testmodel WHERE JSON_TYPE(value, '$.\"j\"') IS NULL")
++print('Raw SQL result:', cursor.fetchall())
++
++print('\n=== Testing with QuerySet ===')
++qs = TestModel.objects.filter(value__j__isnull=True)
++for obj in qs:
++    print(' - PK:', obj.pk, 'value:', obj.value)

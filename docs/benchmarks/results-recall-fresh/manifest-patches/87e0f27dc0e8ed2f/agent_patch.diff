@@ -1,0 +1,67 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -345,7 +345,7 @@
+         prefix = ''
+         if hasattr(operation, 'code'):
+             code = operation.reverse_code if backwards else operation.code
+-            action = code.__doc__ if code else ''
++            action = code.__doc__ if code and code.__doc__ else '' if code else None
+         elif hasattr(operation, 'sql'):
+             action = operation.reverse_sql if backwards else operation.sql
+         else:
+diff --git a/tests/migrations/test_migrations_plan/0001_initial.py b/tests/migrations/test_migrations_plan/0001_initial.py
+--- a/tests/migrations/test_migrations_plan/0001_initial.py
++++ b/tests/migrations/test_migrations_plan/0001_initial.py
+@@ -17,7 +17,7 @@
+ 
+     operations = [
+         migrations.CreateModel(
+-            'Salamander',
++            'Lizard',
+             [
+                 ('id', models.AutoField(primary_key=True)),
+                 ('tail', models.IntegerField(default=0)),
+diff --git a/tests/migrations/test_migrations_plan/0002_second.py b/tests/migrations/test_migrations_plan/0002_second.py
+--- a/tests/migrations/test_migrations_plan/0002_second.py
++++ b/tests/migrations/test_migrations_plan/0002_second.py
+@@ -15,6 +15,6 @@
+                 ('id', models.AutoField(primary_key=True)),
+             ],
+         ),
+-        migrations.RunSQL(['SELECT * FROM migrations_book'], ['SELECT * FROM migrations_salamander'])
++        migrations.RunSQL(['SELECT * FROM migrations_book'], ['SELECT * FROM migrations_lizard'])
+ 
+     ]
+diff --git a/tests/migrations/test_migrations_plan/0005_fifth.py b/tests/migrations/test_migrations_plan/0005_fifth.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_plan/0005_fifth.py
+@@ -0,0 +1,27 @@
++from django.db import migrations
++
++
++def feed_salamander(apps, schema_editor):
++    """Feed salamander."""
++    pass
++
++
++def feed_salamander_reverse(apps, schema_editor):
++    pass
++
++
++def do_nothing(apps, schema_editor):
++    pass
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('migrations', '0004_fourth'),
++    ]
++
++    operations = [
++        migrations.RunPython(do_nothing),
++        migrations.RunPython(do_nothing),
++        migrations.RunPython(feed_salamander, feed_salamander_reverse),
++    ]

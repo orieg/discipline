@@ -1,0 +1,15 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -1071,6 +1071,11 @@
+         sql = template % template_params
+         return sql, sql_params
+ 
++    def get_group_by_cols(self, alias=None):
++        # A subquery in the SELECT clause doesn't need to be added to the
++        # GROUP BY clause since it's a correlated scalar subquery.
++        return []
++
+     def _prepare(self, output_field):
+         # This method will only be called if this instance is the "rhs" in an
+         # expression: the wrapping () must be removed (as the expression that

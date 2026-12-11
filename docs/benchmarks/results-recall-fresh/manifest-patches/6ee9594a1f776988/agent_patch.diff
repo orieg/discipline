@@ -1,0 +1,29 @@
+diff --git a/tests/expressions/models.py b/tests/expressions/models.py
+--- a/tests/expressions/models.py
++++ b/tests/expressions/models.py
+@@ -97,3 +97,25 @@
+ 
+     def __str__(self):
+         return "%s" % self.uuid
++
++
++class Customer(models.Model):
++	name = models.TextField()
++
++
++class Item(models.Model):
++	pass
++
++
++class Invoice(models.Model):
++	INVOICE = 'invoice'
++	EXPENSE = 'expense'
++
++	KIND_CHOICES = (
++		(INVOICE, 'Invoice'),
++		(EXPENSE, 'Expense'),
++	)
++
++	kind = models.CharField(choices=KIND_CHOICES, max_length=255, default=None)
++	owner = models.ForeignKey(Customer, models.CASCADE)
++	items = models.ManyToManyField(Item, related_name='invoices')

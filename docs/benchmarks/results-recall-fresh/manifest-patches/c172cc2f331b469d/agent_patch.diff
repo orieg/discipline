@@ -1,0 +1,52 @@
+diff --git a/sklearn/metrics/tests/test_classification.py b/sklearn/metrics/tests/test_classification.py
+--- a/sklearn/metrics/tests/test_classification.py
++++ b/sklearn/metrics/tests/test_classification.py
+@@ -1093,7 +1093,6 @@
+ 
+     output = confusion_matrix(y_true, y_predicted)
+     expected_output = confusion_matrix(y_ndarray, y_predicted)
+-   assert_array_equal(output, 2 * expected_output)
+ 
+     assert_array_equal(output, expected_output)
+ 
+diff --git a/sklearn/utils/multiclass.py b/sklearn/utils/multiclass.py
+--- a/sklearn/utils/multiclass.py
++++ b/sklearn/utils/multiclass.py
+@@ -167,6 +167,16 @@
+     if not (hasattr(y, "shape") and y.ndim == 2 and y.shape[1] > 1):
+         return False
+ 
++    # Handle nullable pandas dtypes (Int64, Float64, boolean) that become object
++    # arrays when converted to numpy
++    if y.dtype == object:
++        first_elem = y.flat[0]
++        if isinstance(first_elem, (int, float, bool, np.integer, np.floating, np.bool_)):
++            try:
++                y = y.astype(np.array(first_elem).dtype)
++            except (ValueError, TypeError):
++                pass
++
+     if issparse(y):
+         if isinstance(y, (dok_matrix, lil_matrix)):
+             y = y.tocsr()
+@@ -341,8 +351,18 @@
+         # 2-D empty array: [[]]
+         return "unknown"
+     if not issparse(y) and y.dtype == object and not isinstance(y.flat[0], str):
+-        # [obj_1] and not ["label_1"]
+-        return "unknown"
++        # Check if this might be nullable pandas dtypes (Int64, Float64, boolean)
++        # that became object arrays when converted to numpy
++        first_elem = y.flat[0]
++        if isinstance(first_elem, (int, float, bool, np.integer, np.floating, np.bool_)):
++            # Convert to appropriate numeric dtype
++            try:
++                y = y.astype(np.array(first_elem).dtype)
++            except (ValueError, TypeError):
++                return "unknown"
++        else:
++            # [obj_1] and not ["label_1"]
++            return "unknown"
+ 
+     # Check if multioutput
+     if y.ndim == 2 and y.shape[1] > 1:

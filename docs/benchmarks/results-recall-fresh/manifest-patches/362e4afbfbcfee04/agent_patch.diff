@@ -1,0 +1,23 @@
+diff --git a/xarray/core/utils.py b/xarray/core/utils.py
+--- a/xarray/core/utils.py
++++ b/xarray/core/utils.py
+@@ -146,8 +146,8 @@
+ 
+ def equivalent(first: T, second: T) -> bool:
+     """Compare two objects for equivalence (identity or equality), using
+-    array_equiv if either object is an ndarray. If both objects are lists,
+-    equivalent is sequentially called on all the elements.
++    array_equiv if either object is an ndarray. If both objects are lists or
++    dicts, equivalent is sequentially called on all the elements/items.
+     """
+     # TODO: refactor to avoid circular import
+     from . import duck_array_ops
+@@ -156,6 +156,8 @@
+         return duck_array_ops.array_equiv(first, second)
+     elif isinstance(first, list) or isinstance(second, list):
+         return list_equiv(first, second)
++    elif is_dict_like(first) or is_dict_like(second):
++        return dict_equiv(first, second)
+     else:
+         return (
+             (first is second)

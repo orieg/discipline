@@ -1,0 +1,44 @@
+diff --git a/astropy/wcs/wcs.py b/astropy/wcs/wcs.py
+--- a/astropy/wcs/wcs.py
++++ b/astropy/wcs/wcs.py
+@@ -1212,12 +1212,26 @@
+         """
+ 
+         def _return_list_of_arrays(axes, origin):
++            # Store original values before broadcasting
++            original_axes = [np.asarray(x) for x in axes]
++
+             try:
+                 axes = np.broadcast_arrays(*axes)
+             except ValueError:
+                 raise ValueError(
+                     "Coordinate arrays are not broadcastable to each other")
+ 
++            # Handle empty arrays after broadcasting
++            if any(x.size == 0 for x in axes):
++                # Return original non-empty arrays and empty arrays for empty inputs
++                if ra_dec_order and sky == 'output':
++                    return tuple(np.asarray(x, dtype=float)
++                                 if x.size > 0 else np.empty(0, dtype=float)
++                                 for x in original_axes)
++                return [np.asarray(x, dtype=float)
++                        if x.size > 0 else np.empty(0, dtype=float)
++                        for x in original_axes]
++
+             xy = np.hstack([x.reshape((x.size, 1)) for x in axes])
+ 
+             if ra_dec_order and sky == 'input':
+@@ -1235,6 +1249,13 @@
+                 raise ValueError(
+                     "When providing two arguments, the array must be "
+                     "of shape (N, {0})".format(self.naxis))
++
++            # Handle empty arrays
++            if xy.shape[0] == 0:
++                if ra_dec_order and sky == 'output':
++                    return np.empty((0, 0), dtype=float)
++                return np.empty((0, self.wcs.naxis), dtype=float)
++
+             if ra_dec_order and sky == 'input':
+                 xy = self._denormalize_sky(xy)
+             result = func(xy, origin)

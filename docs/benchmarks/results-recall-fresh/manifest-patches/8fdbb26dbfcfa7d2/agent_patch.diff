@@ -1,0 +1,22 @@
+diff --git a/lib/matplotlib/image.py b/lib/matplotlib/image.py
+--- a/lib/matplotlib/image.py
++++ b/lib/matplotlib/image.py
+@@ -291,6 +291,8 @@
+ 
+         return self._A.shape[:2]
+ 
++    get_shape = get_size
++
+     def set_alpha(self, alpha):
+         """
+         Set the alpha value used for blending - not supported on all backends.
+diff --git a/lib/matplotlib/tests/test_image.py b/lib/matplotlib/tests/test_image.py
+--- a/lib/matplotlib/tests/test_image.py
++++ b/lib/matplotlib/tests/test_image.py
+@@ -1478,5 +1478,5 @@
+         im.get_shape()
+     z = np.arange(12, dtype=float).reshape((4, 3))
+     im.set_data(z)
+-   assert im.get_shape() == (4, 4)
++    assert im.get_shape() == (4, 3)
+     assert im.get_size() == im.get_shape()

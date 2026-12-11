@@ -1,0 +1,18 @@
+diff --git a/sympy/core/exprtools.py b/sympy/core/exprtools.py
+--- a/sympy/core/exprtools.py
++++ b/sympy/core/exprtools.py
+@@ -448,6 +448,14 @@
+         args = []
+         for factor, exp in self.factors.items():
+             if exp != 1:
++                # issue #18059: when the factor is a power with an integer
++                # exponent and the stored exponent is a rational, we must not
++                # simplify the power because it can change the expression,
++                # e.g. (x**2)**Rational(1, 2) should remain sqrt(x**2)
++                if (factor.is_Pow and factor.exp.is_Integer and factor.exp > 1
++                        and isinstance(exp, Rational)):
++                    args.append(factor**exp)
++                    continue
+                 b, e = factor.as_base_exp()
+                 if isinstance(exp, int):
+                     e = _keep_coeff(Integer(exp), e)

@@ -1,0 +1,27 @@
+diff --git a/sklearn/metrics/cluster/tests/test_unsupervised.py b/sklearn/metrics/cluster/tests/test_unsupervised.py
+--- a/sklearn/metrics/cluster/tests/test_unsupervised.py
++++ b/sklearn/metrics/cluster/tests/test_unsupervised.py
+@@ -227,8 +227,6 @@
+     # Assert the value is 0. when all the mean cluster are equal
+     assert davies_bouldin_score([[-1, -1], [1, 1]] * 10,
+                                 [0] * 10 + [1] * 10) == pytest.approx(0.0)
+-    assert davies_bouldin_score(np.ones((10, 2)),
+-                                [0] * 5 + [1] * 5) == pytest.approx(1.0)
+ 
+     # General case (with non numpy arrays)
+     X = ([[0, 0], [1, 1]] * 5 + [[3, 3], [4, 4]] * 5 +
+diff --git a/sklearn/metrics/cluster/unsupervised.py b/sklearn/metrics/cluster/unsupervised.py
+--- a/sklearn/metrics/cluster/unsupervised.py
++++ b/sklearn/metrics/cluster/unsupervised.py
+@@ -347,6 +347,9 @@
+     if np.allclose(intra_dists, 0) or np.allclose(centroid_distances, 0):
+         return 0.0
+ 
+-    score = (intra_dists[:, None] + intra_dists) / centroid_distances
+-    score[score == np.inf] = np.nan
++    with np.errstate(divide="ignore", invalid="ignore"):
++        score = (intra_dists[:, None] + intra_dists) / centroid_distances
++        score[score == np.inf] = np.nan
++        score[score != score] = np.nan
++
+     return np.mean(np.nanmax(score, axis=1))

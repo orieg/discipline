@@ -1,0 +1,103 @@
+diff --git a/django/core/checks/model_checks.py b/django/core/checks/model_checks.py
+--- a/django/core/checks/model_checks.py
++++ b/django/core/checks/model_checks.py
+@@ -10,11 +10,13 @@
+ @register(Tags.models)
+ def check_all_models(app_configs=None, **kwargs):
+     db_table_models = defaultdict(list)
++    index_names = defaultdict(list)
++    constraint_names = defaultdict(list)
+     errors = []
+     if app_configs is None:
+-        models = apps.get_models()
++        models = list(apps.get_models())
+     else:
+-        models = chain.from_iterable(app_config.get_models() for app_config in app_configs)
++        models = list(chain.from_iterable(app_config.get_models() for app_config in app_configs))
+     for model in models:
+         if model._meta.managed and not model._meta.proxy:
+             db_table_models[model._meta.db_table].append(model._meta.label)
+@@ -29,14 +31,77 @@
+             )
+         else:
+             errors.extend(model.check(**kwargs))
+-    for db_table, model_labels in db_table_models.items():
+-        if len(model_labels) != 1:
++        # Collect indexes and constraints for each model.
++        for index in model._meta.indexes:
++            if index.name:
++                index_names[index.name].append(model._meta.label)
++        for constraint in model._meta.constraints:
++            if constraint.name:
++                constraint_names[constraint.name].append(model._meta.label)
++    # Check for non-unique index names within the same model.
++    for model in models:
++        names = []
++        for index in model._meta.indexes:
++            if index.name and index.name not in names:
++                names.append(index.name)
++        if len(names) != len(model._meta.indexes):
++            # Find the first duplicate name.
++            seen = set()
++            for index in model._meta.indexes:
++                if index.name:
++                    if index.name in seen:
++                        break
++                    seen.add(index.name)
++            errors.append(
++                Error(
++                    "index name '%s' is not unique for model %s."
++                    % (index.name, model._meta.label),
++                    id='models.E029',
++                )
++            )
++    # Check for non-unique index names amongst different models.
++    for index_name, model_labels in index_names.items():
++        # Get unique model labels only.
++        unique_model_labels = list(dict.fromkeys(model_labels))
++        if len(unique_model_labels) != 1:
++            errors.append(
++                Error(
++                    "index name '%s' is not unique amongst models: %s."
++                    % (index_name, ', '.join(unique_model_labels)),
++                    id='models.E030',
++                )
++            )
++    # Check for non-unique constraint names within the same model.
++    for model in models:
++        names = []
++        for constraint in model._meta.constraints:
++            if constraint.name and constraint.name not in names:
++                names.append(constraint.name)
++        if len(names) != len([c for c in model._meta.constraints if c.name]):
++            # Find the first duplicate name.
++            seen = set()
++            for constraint in model._meta.constraints:
++                if constraint.name:
++                    if constraint.name in seen:
++                        break
++                    seen.add(constraint.name)
++            errors.append(
++                Error(
++                    "constraint name '%s' is not unique for model %s."
++                    % (constraint.name, model._meta.label),
++                    id='models.E031',
++                )
++            )
++    # Check for non-unique constraint names amongst different models.
++    for constraint_name, model_labels in constraint_names.items():
++        # Get unique model labels only.
++        unique_model_labels = list(dict.fromkeys(model_labels))
++        if len(unique_model_labels) != 1:
+             errors.append(
+                 Error(
+-                    "db_table '%s' is used by multiple models: %s."
+-                    % (db_table, ', '.join(db_table_models[db_table])),
+-                    obj=db_table,
+-                    id='models.E028',
++                    "constraint name '%s' is not unique amongst models: %s."
++                    % (constraint_name, ', '.join(unique_model_labels)),
++                    id='models.E032',
+                 )
+             )
+     return errors

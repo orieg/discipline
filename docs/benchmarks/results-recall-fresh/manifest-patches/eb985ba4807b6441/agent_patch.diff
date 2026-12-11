@@ -1,0 +1,98 @@
+diff --git a/sklearn/metrics/ranking.py b/sklearn/metrics/ranking.py
+--- a/sklearn/metrics/ranking.py
++++ b/sklearn/metrics/ranking.py
+@@ -217,7 +217,8 @@
+                                  sample_weight=sample_weight)
+ 
+ 
+-def roc_auc_score(y_true, y_score, average="macro", sample_weight=None):
++def roc_auc_score(y_true, y_score, average="macro", sample_weight=None,
++                  max_fpr=None):
+     """Compute Area Under the Receiver Operating Characteristic Curve (ROC AUC)
+     from prediction scores.
+ 
+@@ -257,16 +258,27 @@
+     sample_weight : array-like of shape = [n_samples], optional
+         Sample weights.
+ 
++    max_fpr : float, optional (default=None)
++        If not None, the standardized partial AUC [1]_ is returned.
++        It computes the area under the ROC curve from the false positive rate
++        of zero to a specified value (`max_fpr`) using the trapezoidal rule.
++        The returned value is the normalized partial AUC, i.e. a random
++        classifier gets a value of 0.5, and a perfect classifier gets a value
++        of 1.0.
++
+     Returns
+     -------
+     auc : float
+ 
+     References
+     ----------
+-    .. [1] `Wikipedia entry for the Receiver operating characteristic
++    .. [1] `McClish, "Analyzing AUC: The Area Under the ROC Curve", 1989
++           <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2678517/>`_
++
++    .. [2] `Wikipedia entry for the Receiver operating characteristic
+             <https://en.wikipedia.org/wiki/Receiver_operating_characteristic>`_
+ 
+-    .. [2] Fawcett T. An introduction to ROC analysis[J]. Pattern Recognition
++    .. [3] Fawcett T. An introduction to ROC analysis[J]. Pattern Recognition
+            Letters, 2006, 27(8):861-874.
+ 
+     See also
+@@ -285,14 +297,51 @@
+     0.75
+ 
+     """
++    if max_fpr is not None:
++        if max_fpr <= 0 or max_fpr > 1:
++            raise ValueError("max_fpr should be in (0, 1], got: %r" %
++                             max_fpr)
++
+     def _binary_roc_auc_score(y_true, y_score, sample_weight=None):
+         if len(np.unique(y_true)) != 2:
+             raise ValueError("Only one class present in y_true. ROC AUC score "
+                              "is not defined in that case.")
+ 
+-        fpr, tpr, tresholds = roc_curve(y_true, y_score,
+-                                        sample_weight=sample_weight)
+-        return auc(fpr, tpr)
++        fpr, tpr, thresholds = roc_curve(y_true, y_score,
++                                         sample_weight=sample_weight)
++
++        if max_fpr is None:
++            return auc(fpr, tpr)
++
++        # Compute partial AUC
++        # Interpolate FPR values and corresponding TPR values
++        # The partial AUC is computed using the trapezoidal rule
++        fpr_subset = fpr[fpr <= max_fpr]
++        tpr_subset = tpr[fpr <= max_fpr]
++
++        # Interpolate at max_fpr if needed
++        if fpr_subset[-1] != max_fpr:
++            # Find the two points to interpolate between
++            idx = np.argmax(fpr > max_fpr)
++            # Points: (fpr[idx-1], tpr[idx-1]) and (fpr[idx], tpr[idx])
++            x_interp = [fpr[idx - 1], fpr[idx]]
++            y_interp = [tpr[idx - 1], tpr[idx]]
++            tpr_at_max_fpr = np.interp(max_fpr, x_interp, y_interp)
++            fpr_subset = np.append(fpr_subset, max_fpr)
++            tpr_subset = np.append(tpr_subset, tpr_at_max_fpr)
++
++        # Compute partial AUC
++        partial_auc = auc(fpr_subset, tpr_subset)
++
++        # Apply McClish correction for normalization
++        # min_area: area under diagonal from 0 to max_fpr
++        # max_area: area of rectangle from 0 to max_fpr
++        min_area = 0.5 * max_fpr * max_fpr
++        max_area = max_fpr
++
++        partial_auc_normalized = 0.5 * (1 + (partial_auc - min_area) /
++                                       (max_area - min_area))
++        return partial_auc_normalized
+ 
+     y_type = type_of_target(y_true)
+     if y_type == "binary":

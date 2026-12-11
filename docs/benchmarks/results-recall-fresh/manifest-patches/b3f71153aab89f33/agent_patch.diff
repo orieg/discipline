@@ -1,0 +1,69 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -1926,6 +1926,65 @@
+                         id='models.W038',
+                     )
+                 )
++        # Check fields of UniqueConstraints.
++        errors.extend(cls._check_unique_constraints_fields())
++        return errors
++
++    @classmethod
++    def _check_unique_constraints_fields(cls):
++        """Check fields of UniqueConstraint."""
++        from django.db import models
++
++        errors = []
++        # Collect all fields from all UniqueConstraint instances.
++        unique_constraint_fields = [
++            field
++            for constraint in cls._meta.constraints
++            if isinstance(constraint, UniqueConstraint)
++            for field in constraint.fields
++        ]
++        if not unique_constraint_fields:
++            return errors
++
++        # In order to avoid hitting the relation tree prematurely, we use our
++        # own fields_map instead of using get_field()
++        forward_fields_map = {}
++        for field in cls._meta._get_fields(reverse=False):
++            forward_fields_map[field.name] = field
++            if hasattr(field, 'attname'):
++                forward_fields_map[field.attname] = field
++
++        for field_name in unique_constraint_fields:
++            try:
++                field = forward_fields_map[field_name]
++            except KeyError:
++                errors.append(
++                    checks.Error(
++                        "'constraints' refers to the nonexistent field '%s'." % field_name,
++                        obj=cls,
++                        id='models.E012',
++                    )
++                )
++            else:
++                if isinstance(field.remote_field, models.ManyToManyRel):
++                    errors.append(
++                        checks.Error(
++                            "'constraints' refers to a ManyToManyField '%s', but "
++                            "ManyToManyFields are not permitted in 'constraints'." % field_name,
++                            obj=cls,
++                            id='models.E014',
++                        )
++                    )
++                elif field not in cls._meta.local_fields:
++                    errors.append(
++                        checks.Error(
++                            "'constraints' refers to field '%s' which is not local "
++                            "to model '%s'." % (field_name, cls._meta.object_name),
++                            hint="This issue may be caused by multi-table inheritance.",
++                            obj=cls,
++                            id='models.E016',
++                        )
++                    )
+         return errors
+ 
+ 

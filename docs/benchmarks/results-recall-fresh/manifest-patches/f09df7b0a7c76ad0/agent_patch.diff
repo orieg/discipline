@@ -1,0 +1,50 @@
+diff --git a/django/template/defaultfilters.py b/django/template/defaultfilters.py
+--- a/django/template/defaultfilters.py
++++ b/django/template/defaultfilters.py
+@@ -121,6 +121,12 @@
+ 
+     If the input float is infinity or NaN, display the string representation
+     of that value.
++
++    If arg is a string ending in 'g', force grouping (thousand separators)
++    in addition to the specified number of decimal places:
++
++    * {{ num1|floatformat:"2g" }} displays "34.23" with grouping if enabled
++    * {{ num1|floatformat:"g" }} displays "34" with grouping if enabled
+     """
+     try:
+         input_val = repr(text)
+@@ -131,6 +137,11 @@
+         except (ValueError, InvalidOperation, TypeError):
+             return ''
+     try:
++        if isinstance(arg, str) and arg.endswith('g'):
++            force_grouping = True
++            arg = arg[:-1]
++        else:
++            force_grouping = False
+         p = int(arg)
+     except ValueError:
+         return input_val
+@@ -141,7 +152,9 @@
+         return input_val
+ 
+     if not m and p < 0:
+-        return mark_safe(formats.number_format('%d' % (int(d)), 0))
++        return mark_safe(
++            formats.number_format('%d' % (int(d)), 0, force_grouping=force_grouping)
++        )
+ 
+     exp = Decimal(1).scaleb(-abs(p))
+     # Set the precision high enough to avoid an exception (#15789).
+@@ -161,7 +174,9 @@
+     if sign and rounded_d:
+         digits.append('-')
+     number = ''.join(reversed(digits))
+-    return mark_safe(formats.number_format(number, abs(p)))
++    return mark_safe(
++        formats.number_format(number, abs(p), force_grouping=force_grouping)
++    )
+ 
+ 
+ @register.filter(is_safe=True)

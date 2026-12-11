@@ -1,0 +1,16 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -239,6 +239,12 @@
+         if getattr(group, 'name', None) is None:
+             raise ValueError('`group` must have a name')
+ 
++        if group.size == 0:
++            raise TypeError(
++                f"'{group.name}' must not be empty. "
++                "An empty DataArray or Dataset was provided."
++            )
++
+         group, obj, stacked_dim, inserted_dims = _ensure_1d(group, obj)
+         group_dim, = group.dims
+ 

@@ -1,0 +1,74 @@
+diff --git a/django/core/exceptions.py b/django/core/exceptions.py
+--- a/django/core/exceptions.py
++++ b/django/core/exceptions.py
+@@ -182,6 +182,70 @@
+     def __repr__(self):
+         return 'ValidationError(%s)' % self
+ 
++    def __eq__(self, other):
++        if not isinstance(other, ValidationError):
++            return NotImplemented
++        # Both must have the same structure (simple, list, or dict)
++        if hasattr(self, 'error_dict') != hasattr(other, 'error_dict'):
++            return False
++        if hasattr(self, 'message') != hasattr(other, 'message'):
++            return False
++        if hasattr(self, 'message'):
++            # Simple ValidationError
++            return (
++                self.message == other.message
++                and self.code == other.code
++                and self.params == other.params
++            )
++        elif hasattr(self, 'error_dict'):
++            # Dict-based ValidationError
++            if set(self.error_dict) != set(other.error_dict):
++                return False
++            return all(
++                self.error_dict[field] == other.error_dict[field]
++                for field in self.error_dict
++            )
++        else:
++            # List-based ValidationError - compare recursively (order independent)
++            return _errors_list_equal(self.error_list, other.error_list)
++
++    def __hash__(self):
++        if hasattr(self, 'message'):
++            # Simple ValidationError
++            return hash((self.message, self.code, frozenset(self.params.items()) if self.params else None))
++        elif hasattr(self, 'error_dict'):
++            # Dict-based ValidationError - use frozenset for order independence
++            return hash(frozenset(
++                (field, _errors_list_hash(sub_errors))
++                for field, sub_errors in self.error_dict.items()
++            ))
++        else:
++            # List-based ValidationError - use frozenset for order independence
++            return _errors_list_hash(self.error_list)
++
++
++def _errors_list_equal(errors1, errors2):
++    """Compare two lists of ValidationError objects for equality (order independent)."""
++    if len(errors1) != len(errors2):
++        return False
++    # Create a copy to track matched items
++    errors2_copy = list(errors2)
++    for e1 in errors1:
++        found = False
++        for i, e2 in enumerate(errors2_copy):
++            if e1 == e2:
++                errors2_copy.pop(i)
++                found = True
++                break
++        if not found:
++            return False
++    return True
++
++
++def _errors_list_hash(errors):
++    """Compute a hash for a list of ValidationError objects (order independent)."""
++    return hash(frozenset(e for e in errors))
++
+ 
+ class EmptyResultSet(Exception):
+     """A database query predicate is impossible."""

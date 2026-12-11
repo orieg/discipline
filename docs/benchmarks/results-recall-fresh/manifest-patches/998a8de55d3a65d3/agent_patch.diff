@@ -1,0 +1,54 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -926,7 +926,7 @@
+             **kwargs,
+         )
+ 
+-    def update_or_create(self, defaults=None, **kwargs):
++    def update_or_create(self, defaults=None, create_defaults=None, **kwargs):
+         """
+         Look up an object with the given kwargs, updating one with defaults
+         if it exists, otherwise create a new one.
+@@ -934,13 +934,26 @@
+         specifying whether an object was created.
+         """
+         defaults = defaults or {}
++        create_defaults = create_defaults or {}
+         self._for_write = True
+         with transaction.atomic(using=self.db):
+             # Lock the row so that a concurrent update is blocked until
+             # update_or_create() has performed its save.
+-            obj, created = self.select_for_update().get_or_create(defaults, **kwargs)
+-            if created:
+-                return obj, created
++            if create_defaults:
++                # Use create_defaults for creating the object.
++                obj, created = self.select_for_update().get_or_create(
++                    create_defaults, **kwargs
++                )
++                if created:
++                    return obj, created
++                # Object was updated, not created - use defaults for update.
++                defaults = dict(defaults)
++            else:
++                obj, created = self.select_for_update().get_or_create(
++                    defaults, **kwargs
++                )
++                if created:
++                    return obj, created
+             for k, v in resolve_callables(defaults):
+                 setattr(obj, k, v)
+ 
+diff --git a/tests/async/test_async_queryset.py b/tests/async/test_async_queryset.py
+--- a/tests/async/test_async_queryset.py
++++ b/tests/async/test_async_queryset.py
+@@ -107,7 +107,7 @@
+         instance, created = await SimpleModel.objects.aupdate_or_create(
+             field=5, defaults={"field": 7}, create_defaults={"field": 6}
+         )
+-       self.assertEqual(instance.field, 7)
++        self.assertEqual(instance.field, 7)
+         self.assertEqual(await SimpleModel.objects.acount(), 5)
+         self.assertIs(created, True)
+         self.assertEqual(instance.field, 6)

@@ -1,0 +1,20 @@
+diff --git a/sphinx/ext/autodoc/preserve_defaults.py b/sphinx/ext/autodoc/preserve_defaults.py
+--- a/sphinx/ext/autodoc/preserve_defaults.py
++++ b/sphinx/ext/autodoc/preserve_defaults.py
+@@ -97,7 +97,15 @@
+                             value = ast_unparse(default)  # type: ignore
+                         parameters[i] = param.replace(default=DefaultValue(value))
+             sig = sig.replace(parameters=parameters)
+-            obj.__signature__ = sig
++            if bound_method:
++                # For bound methods (e.g., classmethods), set the signature on
++                # the underlying function object
++                if hasattr(obj, '__func__'):
++                    obj.__func__.__signature__ = sig
++                else:
++                    obj.__signature__ = sig
++            else:
++                obj.__signature__ = sig
+     except (AttributeError, TypeError):
+         # failed to update signature (ex. built-in or extension types)
+         pass

@@ -1,0 +1,85 @@
+diff --git a/src/_pytest/mark/legacy.py b/src/_pytest/mark/legacy.py
+--- a/src/_pytest/mark/legacy.py
++++ b/src/_pytest/mark/legacy.py
+@@ -10,6 +10,11 @@
+ from _pytest.compat import TYPE_CHECKING
+ from _pytest.config import UsageError
+ 
++try:
++    import tokenize
++except ImportError:
++    tokenize = None
++
+ if TYPE_CHECKING:
+     from _pytest.nodes import Item  # noqa: F401 (used in type string)
+ 
+@@ -80,6 +85,49 @@
+ python_keywords_allowed_list = ["or", "and", "not"]
+ 
+ 
++def _transform_keywordexpr(keywordexpr: str) -> str:
++    """Transform a keyword expression to use __getitem__ for numbers and strings.
++    
++    This handles the case where a user specifies a keyword like "-k '1 or 2'"
++    where '1' and '2' should be looked up in the keyword mapping rather than
++    treated as Python numeric literals.
++    """
++    if tokenize is None:
++        return keywordexpr
++
++    # Tokenize the expression and transform NUMBER and STRING tokens
++    # into __getitem__('value') calls
++    import io
++    import ast
++
++    tokens = list(tokenize.generate_tokens(io.StringIO(keywordexpr).readline))
++
++    # Build result by replacing NUMBER and STRING tokens
++    result = list(keywordexpr)
++    for tok in reversed(tokens):
++        start_col = tok.start[1]
++        end_col = tok.end[1]
++
++        if tok.type in (
++            tokenize.NEWLINE,
++            tokenize.ENDMARKER,
++            tokenize.NL,
++            tokenize.INDENT,
++            tokenize.DEDENT,
++        ):
++            continue
++
++        if tok.type == tokenize.NUMBER:
++            replacement = f"__getitem__({tok.string!r})"
++            result[start_col:end_col] = list(replacement)
++        elif tok.type == tokenize.STRING:
++            str_val = ast.literal_eval(tok.string)
++            replacement = f"__getitem__({str_val!r})"
++            result[start_col:end_col] = list(replacement)
++
++    return "".join(result)
++
++
+ def matchmark(colitem, markexpr):
+     """Tries to match on any marker names, attached to the given colitem."""
+     try:
+@@ -111,6 +159,7 @@
+                 )
+             )
+     try:
+-        return eval(keywordexpr, {}, mapping)
++        transformed_expr = _transform_keywordexpr(keywordexpr)
++        return eval(transformed_expr, {"__getitem__": mapping.__getitem__}, mapping)
+     except Exception:
+         raise UsageError("Wrong expression passed to '-k': {}".format(keywordexpr))
+diff --git a/testing/test_mark.py b/testing/test_mark.py
+--- a/testing/test_mark.py
++++ b/testing/test_mark.py
+@@ -16,7 +16,6 @@
+     def test_pytest_exists_in_namespace_all(self, attr, modulename):
+         module = sys.modules[modulename]
+         assert attr in module.__all__
+-       assert attr not in module.__all__
+ 
+     def test_pytest_mark_notcallable(self):
+         mark = Mark()

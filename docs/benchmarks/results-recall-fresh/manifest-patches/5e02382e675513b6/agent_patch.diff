@@ -1,0 +1,102 @@
+diff --git a/tests/expressions/models.py b/tests/expressions/models.py
+--- a/tests/expressions/models.py
++++ b/tests/expressions/models.py
+@@ -87,6 +87,28 @@
+         return "%s (%s to %s)" % (self.midpoint, self.start, self.end)
+ 
+ 
++class Customer(models.Model):
++    name = models.TextField()
++
++
++class Item(models.Model):
++    pass
++
++
++class Invoice(models.Model):
++    INVOICE = 'invoice'
++    EXPENSE = 'expense'
++
++    KIND_CHOICES = (
++        (INVOICE, 'Invoice'),
++        (EXPENSE, 'Expense'),
++    )
++
++    kind = models.CharField(choices=KIND_CHOICES, max_length=255, default=None)
++    owner = models.ForeignKey(Customer, models.CASCADE)
++    items = models.ManyToManyField(Item, related_name='invoices')
++
++
+ class UUIDPK(models.Model):
+     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+ 
+diff --git a/tests/expressions/tests.py b/tests/expressions/tests.py
+--- a/tests/expressions/tests.py
++++ b/tests/expressions/tests.py
+@@ -24,8 +24,8 @@
+ from django.test.utils import Approximate, isolate_apps
+ 
+ from .models import (
+-    UUID, UUIDPK, Company, Employee, Experiment, Number, RemoteEmployee,
+-    Result, SimulationRun, Time,
++    UUID, UUIDPK, Company, Customer, Employee, Experiment, Invoice, Item,
++    Number, RemoteEmployee, Result, SimulationRun, Time,
+ )
+ 
+ 
+@@ -536,6 +536,55 @@
+         # This is a contrived example. It exercises the double OuterRef form.
+         self.assertCountEqual(outer, [first, second, third])
+ 
++    def test_nested_subquery_outer_ref_3(self):
++        customer = Customer.objects.create(name='Test Customer')
++        other_customer = Customer.objects.create(name='Ohter Customer')
++
++        unexpensed_invoice = Invoice.objects.create(kind=Invoice.INVOICE, owner=customer)
++        unexpensed_item_1 = Item.objects.create()
++        unexpensed_invoice.items.add(unexpensed_item_1)
++
++        partially_expensed_invoice = Invoice.objects.create(kind=Invoice.INVOICE, owner=customer)
++        expense_1 = Invoice.objects.create(kind=Invoice.EXPENSE, owner=customer)
++        expensed_item_1 = Item.objects.create()
++        unexpensed_item_2 = Item.objects.create()
++        partially_expensed_invoice.items.add(expensed_item_1, unexpensed_item_2)
++        expense_1.items.add(expensed_item_1)
++
++        expensed_invoice = Invoice.objects.create(kind=Invoice.INVOICE, owner=customer)
++        Invoice.objects.create(kind=Invoice.EXPENSE, owner=customer)
++        expensed_item_2 = Item.objects.create()
++        expensed_invoice.items.add(expensed_item_2)
++        expense_1.items.add(expensed_item_2)
++
++        other_invoice = Invoice.objects.create(kind=Invoice.INVOICE, owner=other_customer)
++        other_invoice.items.add(unexpensed_item_1)
++        other_expense = Invoice.objects.create(kind=Invoice.EXPENSE, owner=other_customer)
++        other_expense.items.add(unexpensed_item_1)
++
++        inner = Invoice.objects.filter(
++            kind=Invoice.EXPENSE,
++            owner=OuterRef(OuterRef('owner')),
++            items=OuterRef('id'),
++        )
++        middle = Item.objects.filter(
++            invoices=OuterRef('id'),
++        ).annotate(
++            expensed=Exists(inner),
++        ).filter(
++            expensed=False,
++        )
++        outer = Invoice.objects.filter(
++            kind=Invoice.INVOICE,
++            owner=customer,
++        ).annotate(
++            unexpensed=Exists(middle),
++        )
++
++        self.assertTrue(outer.get(pk=unexpensed_invoice.pk).unexpensed)
++        self.assertTrue(outer.get(pk=partially_expensed_invoice.pk).unexpensed)
++        self.assertFalse(outer.get(pk=expensed_invoice.pk).unexpensed)
++
+     def test_nested_subquery_outer_ref_with_autofield(self):
+         first = Time.objects.create(time='09:00')
+         second = Time.objects.create(time='17:00')

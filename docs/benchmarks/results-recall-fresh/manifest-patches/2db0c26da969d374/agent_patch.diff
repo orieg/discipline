@@ -1,0 +1,76 @@
+diff --git a/sklearn/datasets/base.py b/sklearn/datasets/base.py
+--- a/sklearn/datasets/base.py
++++ b/sklearn/datasets/base.py
+@@ -767,16 +767,10 @@
+     >>> first_img_data.dtype               #doctest: +SKIP
+     dtype('uint8')
+     """
+-    # Try to import imread from scipy. We do this lazily here to prevent
+-    # this module from depending on PIL.
+     try:
+-        try:
+-            from scipy.misc import imread
+-        except ImportError:
+-            from scipy.misc.pilutil import imread
++        from matplotlib.pyplot import imread
+     except ImportError:
+-        raise ImportError("The Python Imaging Library (PIL) "
+-                          "is required to load data from jpeg files")
++        raise ImportError("matplotlib is required to load images")
+     module_path = join(dirname(__file__), "images")
+     with open(join(module_path, 'README.txt')) as f:
+         descr = f.read()
+diff --git a/sklearn/externals/_pilutil.py b/sklearn/externals/_pilutil.py
+new file mode 100644
+--- /dev/null
++++ b/sklearn/externals/_pilutil.py
+@@ -0,0 +1,49 @@
++"""
++A collection of image utilities using the Python Imaging Library (PIL).
++
++This is a local version of utility functions from scipy that are wrapping PIL
++functionality. These functions are deprecated in scipy 1.0.0 and will be
++removed in scipy 1.2.0. Therefore, the functionality used in sklearn is copied
++here.
++"""
++import numpy
++
++try:
++    try:
++        from PIL import Image
++    except ImportError:
++        import Image
++    pillow_installed = True
++    if not hasattr(Image, 'frombytes'):
++        Image.frombytes = Image.fromstring
++except ImportError:
++    pillow_installed = False
++
++
++def imsave(fname, arr, verbose=True):
++    """Save a numpy array as an image.
++    
++    Parameters
++    ----------
++    fname : str or file-like object
++        Filename or file-like object to save the image to.
++    arr : ndarray
++        Numpy array to save.
++    verbose : bool, default=True
++        If True, prints information about the saved image.
++    """
++    if not pillow_installed:
++        raise ImportError("The Python Imaging Library (PIL) is required "
++                          "to save images")
++    
++    # Convert array to appropriate format
++    if arr.dtype == numpy.float64 or arr.dtype == numpy.float32:
++        arr = (arr * 255).astype(numpy.uint8)
++    elif arr.dtype != numpy.uint8:
++        arr = arr.astype(numpy.uint8)
++    
++    img = Image.fromarray(arr)
++    img.save(fname)
++    
++    if verbose:
++        print("Saved image to %s" % fname)

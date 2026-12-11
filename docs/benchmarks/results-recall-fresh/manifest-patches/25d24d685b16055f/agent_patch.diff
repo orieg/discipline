@@ -1,0 +1,30 @@
+diff --git a/sklearn/preprocessing/label.py b/sklearn/preprocessing/label.py
+--- a/sklearn/preprocessing/label.py
++++ b/sklearn/preprocessing/label.py
+@@ -127,6 +127,9 @@
+         check_is_fitted(self, 'classes_')
+         y = column_or_1d(y, warn=True)
+ 
++        if len(y) == 0:
++            return np.asarray(y)
++
+         classes = np.unique(y)
+         if len(np.intersect1d(classes, self.classes_)) < len(classes):
+             diff = np.setdiff1d(classes, self.classes_)
+@@ -148,11 +151,15 @@
+         """
+         check_is_fitted(self, 'classes_')
+ 
++        y = np.asarray(y)
++
++        if len(y) == 0:
++            return y
++
+         diff = np.setdiff1d(y, np.arange(len(self.classes_)))
+         if len(diff):
+             raise ValueError(
+                     "y contains previously unseen labels: %s" % str(diff))
+-        y = np.asarray(y)
+         return self.classes_[y]
+ 
+ 

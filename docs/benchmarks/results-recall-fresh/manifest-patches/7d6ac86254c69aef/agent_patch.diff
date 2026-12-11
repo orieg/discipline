@@ -1,0 +1,16 @@
+diff --git a/sklearn/preprocessing/_encoders.py b/sklearn/preprocessing/_encoders.py
+--- a/sklearn/preprocessing/_encoders.py
++++ b/sklearn/preprocessing/_encoders.py
+@@ -80,8 +80,11 @@
+         X_list, n_samples, n_features = self._check_X(X)
+ 
+         if self._categories != 'auto':
++            if not isinstance(self._categories, (list, tuple)):
++                raise TypeError("categories should be a list of array-like "
++                                "objects, got %r" % type(self._categories))
+             if len(self._categories) != n_features:
+-                raise ValueError("Shape mismatch: if n_values is an array,"
++                raise ValueError("Shape mismatch: if categories is an array,"
+                                  " it has to be of shape (n_features,).")
+ 
+         self.categories_ = []

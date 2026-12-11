@@ -1,0 +1,147 @@
+diff --git a/xarray/core/formatting_html.py b/xarray/core/formatting_html.py
+--- a/xarray/core/formatting_html.py
++++ b/xarray/core/formatting_html.py
+@@ -6,6 +6,7 @@
+ import pkg_resources
+ 
+ from .formatting import inline_variable_array_repr, short_data_repr
++from .options import OPTIONS
+ 
+ STATIC_FILES = ("static/html/icons-svg-inline.html", "static/css/style.css")
+ 
+@@ -164,9 +165,17 @@
+     )
+ 
+ 
+-def _mapping_section(mapping, name, details_func, max_items_collapse, enabled=True):
++def _mapping_section(mapping, name, details_func, max_items_collapse, enabled=True, expand_option=None):
+     n_items = len(mapping)
+-    collapsed = n_items >= max_items_collapse
++    # If expand_option is False, always collapse
++    # If expand_option is True, expand if n_items < max_items_collapse
++    # If expand_option is None, use the default behavior (collapse if n_items >= max_items_collapse)
++    if expand_option is False:
++        collapsed = True
++    elif n_items >= max_items_collapse:
++        collapsed = True
++    else:
++        collapsed = False
+ 
+     return collapsible_section(
+         name,
+@@ -188,7 +197,10 @@
+ def array_section(obj):
+     # "unique" id to expand/collapse the section
+     data_id = "section-" + str(uuid.uuid4())
+-    collapsed = "checked"
++    if OPTIONS["display_expand_data"]:
++        collapsed = "checked"
++    else:
++        collapsed = ""
+     variable = getattr(obj, "variable", obj)
+     preview = escape(inline_variable_array_repr(variable, max_width=70))
+     data_repr = short_data_repr_html(obj)
+@@ -204,28 +216,34 @@
+     )
+ 
+ 
+-coord_section = partial(
+-    _mapping_section,
+-    name="Coordinates",
+-    details_func=summarize_coords,
+-    max_items_collapse=25,
+-)
++def coord_section(variables):
++    return _mapping_section(
++        variables,
++        name="Coordinates",
++        details_func=summarize_coords,
++        max_items_collapse=25,
++        expand_option=OPTIONS["display_expand_coords"],
++    )
+ 
+ 
+-datavar_section = partial(
+-    _mapping_section,
+-    name="Data variables",
+-    details_func=summarize_vars,
+-    max_items_collapse=15,
+-)
++def datavar_section(variables):
++    return _mapping_section(
++        variables,
++        name="Data variables",
++        details_func=summarize_vars,
++        max_items_collapse=15,
++        expand_option=OPTIONS["display_expand_data_vars"],
++    )
+ 
+ 
+-attr_section = partial(
+-    _mapping_section,
+-    name="Attributes",
+-    details_func=summarize_attrs,
+-    max_items_collapse=10,
+-)
++def attr_section(attrs):
++    return _mapping_section(
++        attrs,
++        name="Attributes",
++        details_func=summarize_attrs,
++        max_items_collapse=10,
++        expand_option=OPTIONS["display_expand_attrs"],
++    )
+ 
+ 
+ def _obj_repr(obj, header_components, sections):
+diff --git a/xarray/core/options.py b/xarray/core/options.py
+--- a/xarray/core/options.py
++++ b/xarray/core/options.py
+@@ -3,6 +3,10 @@
+ ARITHMETIC_JOIN = "arithmetic_join"
+ CMAP_DIVERGENT = "cmap_divergent"
+ CMAP_SEQUENTIAL = "cmap_sequential"
++DISPLAY_EXPAND_ATTRS = "display_expand_attrs"
++DISPLAY_EXPAND_COORDS = "display_expand_coords"
++DISPLAY_EXPAND_DATA = "display_expand_data"
++DISPLAY_EXPAND_DATA_VARS = "display_expand_data_vars"
+ DISPLAY_MAX_ROWS = "display_max_rows"
+ DISPLAY_STYLE = "display_style"
+ DISPLAY_WIDTH = "display_width"
+@@ -16,6 +20,10 @@
+     ARITHMETIC_JOIN: "inner",
+     CMAP_DIVERGENT: "RdBu_r",
+     CMAP_SEQUENTIAL: "viridis",
++    DISPLAY_EXPAND_ATTRS: True,
++    DISPLAY_EXPAND_COORDS: True,
++    DISPLAY_EXPAND_DATA: True,
++    DISPLAY_EXPAND_DATA_VARS: True,
+     DISPLAY_MAX_ROWS: 12,
+     DISPLAY_STYLE: "html",
+     DISPLAY_WIDTH: 80,
+@@ -35,6 +43,10 @@
+ 
+ _VALIDATORS = {
+     ARITHMETIC_JOIN: _JOIN_OPTIONS.__contains__,
++    DISPLAY_EXPAND_ATTRS: lambda value: isinstance(value, bool),
++    DISPLAY_EXPAND_COORDS: lambda value: isinstance(value, bool),
++    DISPLAY_EXPAND_DATA: lambda value: isinstance(value, bool),
++    DISPLAY_EXPAND_DATA_VARS: lambda value: isinstance(value, bool),
+     DISPLAY_MAX_ROWS: _positive_integer,
+     DISPLAY_STYLE: _DISPLAY_OPTIONS.__contains__,
+     DISPLAY_WIDTH: _positive_integer,
+@@ -108,6 +120,14 @@
+       Default: ``'default'``.
+     - ``display_style``: display style to use in jupyter for xarray objects.
+       Default: ``'text'``. Other options are ``'html'``.
++    - ``display_expand_data``: whether to expand or collapse the data repr
++      of DataArrays in the HTML display. Default: ``True``.
++    - ``display_expand_coords``: whether to expand or collapse the coords
++      section of Datasets in the HTML display. Default: ``True``.
++    - ``display_expand_data_vars``: whether to expand or collapse the data
++      vars section of Datasets in the HTML display. Default: ``True``.
++    - ``display_expand_attrs``: whether to expand or collapse the attrs
++      section of Datasets in the HTML display. Default: ``True``.
+ 
+ 
+     You can use ``set_options`` either as a context manager:

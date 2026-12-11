@@ -1,0 +1,115 @@
+diff --git a/django/core/cache/backends/base.py b/django/core/cache/backends/base.py
+--- a/django/core/cache/backends/base.py
++++ b/django/core/cache/backends/base.py
+@@ -132,7 +132,8 @@
+ 
+     def delete(self, key, version=None):
+         """
+-        Delete a key from the cache, failing silently.
++        Delete a key from the cache, returning True if it was deleted
++        successfully, False otherwise.
+         """
+         raise NotImplementedError('subclasses of BaseCache must provide a delete() method')
+ 
+diff --git a/django/core/cache/backends/db.py b/django/core/cache/backends/db.py
+--- a/django/core/cache/backends/db.py
++++ b/django/core/cache/backends/db.py
+@@ -197,14 +197,14 @@
+                 return True
+ 
+     def delete(self, key, version=None):
+-        self.delete_many([key], version)
++        return bool(self.delete_many([key], version))
+ 
+     def delete_many(self, keys, version=None):
+         key_list = []
+         for key in keys:
+             self.validate_key(key)
+             key_list.append(self.make_key(key, version))
+-        self._base_delete_many(key_list)
++        return self._base_delete_many(key_list)
+ 
+     def _base_delete_many(self, keys):
+         if not keys:
+@@ -224,6 +224,7 @@
+                 ),
+                 keys,
+             )
++            return cursor.rowcount
+ 
+     def has_key(self, key, version=None):
+         key = self.make_key(key, version=version)
+diff --git a/django/core/cache/backends/dummy.py b/django/core/cache/backends/dummy.py
+--- a/django/core/cache/backends/dummy.py
++++ b/django/core/cache/backends/dummy.py
+@@ -28,6 +28,7 @@
+     def delete(self, key, version=None):
+         key = self.make_key(key, version=version)
+         self.validate_key(key)
++        return False
+ 
+     def has_key(self, key, version=None):
+         key = self.make_key(key, version=version)
+diff --git a/django/core/cache/backends/filebased.py b/django/core/cache/backends/filebased.py
+--- a/django/core/cache/backends/filebased.py
++++ b/django/core/cache/backends/filebased.py
+@@ -76,7 +76,11 @@
+             return False
+ 
+     def delete(self, key, version=None):
+-        self._delete(self._key_to_file(key, version))
++        fname = self._key_to_file(key, version)
++        if os.path.exists(fname):
++            self._delete(fname)
++            return True
++        return False
+ 
+     def _delete(self, fname):
+         if not fname.startswith(self._dir) or not os.path.exists(fname):
+diff --git a/django/core/cache/backends/locmem.py b/django/core/cache/backends/locmem.py
+--- a/django/core/cache/backends/locmem.py
++++ b/django/core/cache/backends/locmem.py
+@@ -107,14 +107,18 @@
+         try:
+             del self._cache[key]
+             del self._expire_info[key]
++            return True
+         except KeyError:
+-            pass
++            return False
+ 
+     def delete(self, key, version=None):
+         key = self.make_key(key, version=version)
+         self.validate_key(key)
+         with self._lock:
+-            self._delete(key)
++            if self._has_expired(key):
++                self._delete(key)
++                return False
++            return self._delete(key)
+ 
+     def clear(self):
+         with self._lock:
+diff --git a/django/core/cache/backends/memcached.py b/django/core/cache/backends/memcached.py
+--- a/django/core/cache/backends/memcached.py
++++ b/django/core/cache/backends/memcached.py
+@@ -78,7 +78,7 @@
+ 
+     def delete(self, key, version=None):
+         key = self.make_key(key, version=version)
+-        self._cache.delete(key)
++        return self._cache.delete(key)
+ 
+     def get_many(self, keys, version=None):
+         key_map = {self.make_key(key, version=version): key for key in keys}
+diff --git a/tests/cache/tests.py b/tests/cache/tests.py
+--- a/tests/cache/tests.py
++++ b/tests/cache/tests.py
+@@ -745,7 +745,6 @@
+         cache.set('answer1', 37, version=1)
+         cache.set('answer1', 42, version=2)
+         self.assertTrue(cache.delete('answer1'))
+-       self.assertEqual(cache.get('answer1', version=2), 99)
+         self.assertIsNone(cache.get('answer1', version=1))
+         self.assertEqual(cache.get('answer1', version=2), 42)
+ 

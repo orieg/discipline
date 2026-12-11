@@ -1,0 +1,49 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1647,12 +1647,21 @@
+             if hasattr(self.object, '__orig_bases__') and len(self.object.__orig_bases__):
+                 # A subclass of generic types
+                 # refs: PEP-560 <https://www.python.org/dev/peps/pep-0560/>
+-                bases = [restify(cls) for cls in self.object.__orig_bases__]
+-                self.add_line('   ' + _('Bases: %s') % ', '.join(bases), sourcename)
++                bases = list(self.object.__orig_bases__)
+             elif hasattr(self.object, '__bases__') and len(self.object.__bases__):
+                 # A normal class
+-                bases = [restify(cls) for cls in self.object.__bases__]
+-                self.add_line('   ' + _('Bases: %s') % ', '.join(bases), sourcename)
++                bases = list(self.object.__bases__)
++            else:
++                bases = []
++
++            result = self.env.events.emit_firstresult(
++                'autodoc-process-bases', self.fullname,
++                self.object, self.options, bases)
++            if result:
++                self.add_line('   ' + result, sourcename)
++            else:
++                formatted_bases = [restify(base) for base in bases]
++                self.add_line('   ' + _('Bases: %s') % ', '.join(formatted_bases), sourcename)
+ 
+     def get_object_members(self, want_all: bool) -> Tuple[bool, ObjectMembers]:
+         members = get_class_members(self.object, self.objpath, self.get_attr)
+@@ -2736,6 +2745,7 @@
+     app.add_event('autodoc-before-process-signature')
+     app.add_event('autodoc-process-docstring')
+     app.add_event('autodoc-process-signature')
++    app.add_event('autodoc-process-bases')
+     app.add_event('autodoc-skip-member')
+ 
+     app.connect('config-inited', migrate_autodoc_member_order, priority=800)
+diff --git a/tests/test_ext_autodoc_autoclass.py b/tests/test_ext_autodoc_autoclass.py
+--- a/tests/test_ext_autodoc_autoclass.py
++++ b/tests/test_ext_autodoc_autoclass.py
+@@ -270,7 +270,7 @@
+     def autodoc_process_bases(app, name, obj, options, bases):
+         assert name == 'target.classes.Quux'
+         assert obj.__module__ == 'target.classes'
+-        assert obj.__name__ == 'Bar'
++        assert obj.__name__ == 'Quux'
+         assert options == {'show-inheritance': True,
+                            'members': []}
+         assert bases == [List[Union[int, float]]]

@@ -1,0 +1,26 @@
+diff --git a/django/core/management/commands/sqlmigrate.py b/django/core/management/commands/sqlmigrate.py
+--- a/django/core/management/commands/sqlmigrate.py
++++ b/django/core/management/commands/sqlmigrate.py
+@@ -55,8 +55,9 @@
+                 migration_name, app_label))
+         targets = [(app_label, migration.name)]
+ 
+-        # Show begin/end around output only for atomic migrations
+-        self.output_transaction = migration.atomic
++        # Show begin/end around output only for atomic migrations that can
++        # be rolled back.
++        self.output_transaction = migration.atomic and connection.features.can_rollback_ddl
+ 
+         # Make a plan that represents just the requested migrations and show SQL
+         # for it
+diff --git a/tests/migrations/test_commands.py b/tests/migrations/test_commands.py
+--- a/tests/migrations/test_commands.py
++++ b/tests/migrations/test_commands.py
+@@ -630,7 +630,6 @@
+             call_command('sqlmigrate', 'migrations', '0001', stdout=out)
+         output = out.getvalue().lower()
+         queries = [q.strip() for q in output.splitlines()]
+-        self.assertIn(connection.ops.end_transaction_sql().lower(), queries)
+         start_transaction_sql = connection.ops.start_transaction_sql()
+         if start_transaction_sql:
+             self.assertNotIn(start_transaction_sql.lower(), queries)

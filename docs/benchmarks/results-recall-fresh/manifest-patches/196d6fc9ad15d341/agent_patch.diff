@@ -1,0 +1,22 @@
+diff --git a/src/_pytest/unittest.py b/src/_pytest/unittest.py
+--- a/src/_pytest/unittest.py
++++ b/src/_pytest/unittest.py
+@@ -194,6 +194,18 @@
+         if hasattr(self, "_request"):
+             self._request._fillfixtures()
+ 
++    def _getobj(self) -> types.FunctionType:
++        """Get the underlying Python object.
++
++        This is needed for getting the test method function object when
++        the parent class has a custom __init__ that requires arguments.
++        """
++        assert self.parent is not None
++        # Instantiate the test case with the test method name to handle
++        # classes with custom __init__ that require the test method argument.
++        obj = self.parent.obj(self.name)  # type: ignore[attr-defined]
++        return getattr(obj, self.name)
++
+     def teardown(self) -> None:
+         if self._explicit_tearDown is not None:
+             self._explicit_tearDown()

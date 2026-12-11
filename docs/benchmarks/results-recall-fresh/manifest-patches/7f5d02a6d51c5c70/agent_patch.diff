@@ -1,0 +1,35 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -1637,7 +1637,7 @@
+         return errors
+ 
+     @classmethod
+-    def _check_local_fields(cls, fields, option):
++    def _check_local_fields(cls, fields, option, m2m_error_id='models.E013'):
+         from django.db import models
+ 
+         # In order to avoid hitting the relation tree prematurely, we use our
+@@ -1671,7 +1671,7 @@
+                                 option, field_name, option,
+                             ),
+                             obj=cls,
+-                            id='models.E013',
++                            id=m2m_error_id,
+                         )
+                     )
+                 elif field not in cls._meta.local_fields:
+@@ -1926,6 +1926,13 @@
+                         id='models.W038',
+                     )
+                 )
++        fields = [
++            field
++            for constraint in cls._meta.constraints
++            if isinstance(constraint, UniqueConstraint)
++            for field in constraint.fields
++        ]
++        errors.extend(cls._check_local_fields(fields, 'constraints', 'models.E014'))
+         return errors
+ 
+ 

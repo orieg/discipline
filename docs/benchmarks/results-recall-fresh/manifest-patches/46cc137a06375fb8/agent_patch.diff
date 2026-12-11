@@ -1,0 +1,23 @@
+diff --git a/django/core/management/commands/squashmigrations.py b/django/core/management/commands/squashmigrations.py
+--- a/django/core/management/commands/squashmigrations.py
++++ b/django/core/management/commands/squashmigrations.py
+@@ -182,6 +182,19 @@
+             new_migration = subclass(name, app_label)
+             new_migration.initial = True
+ 
++        # Check if the squashed migration name conflicts with any of the
++        # migrations being squashed (which would cause circular dependencies)
++        if name in [m.name for m in migrations_to_squash]:
++            raise CommandError(
++                "Migration %s does not exist." % name
++            )
++
++        # Check if the squashed migration file already exists on disk
++        if os.path.exists(writer.path):
++            raise CommandError(
++                "Migration %s already exists. Use a different name." % name
++            )
++
+         # Write out the new migration file
+         writer = MigrationWriter(new_migration, include_header)
+         with open(writer.path, "w", encoding='utf-8') as fh:

@@ -1,0 +1,33 @@
+diff --git a/src/_pytest/python_api.py b/src/_pytest/python_api.py
+--- a/src/_pytest/python_api.py
++++ b/src/_pytest/python_api.py
+@@ -1,5 +1,6 @@
+ import math
+ import pprint
++from collections.abc import Sequence
+ from collections.abc import Sized
+ from decimal import Decimal
+ from numbers import Complex
+@@ -713,7 +714,22 @@
+         # Type ignored because the error is wrong -- not unreachable.
+         and not isinstance(expected, STRING_TYPES)  # type: ignore[unreachable]
+     ):
++        # Check if it's an ordered sequence (has __getitem__).
++        # If it's not (e.g., a set), raise a TypeError.
++        if not hasattr(expected, "__getitem__"):
++            raise TypeError(
++                f"approx() only supports ordered sequences, not: {type(expected).__name__}"
++            )
+         cls = ApproxSequencelike
++    elif hasattr(expected, "__getitem__"):
++        # Objects with __getitem__ are iterable even if they don't have __iter__.
++        # We need to check for Sized to ensure we have __len__ too.
++        if isinstance(expected, Sized):
++            cls = ApproxSequencelike
++        else:
++            raise TypeError(
++                f"approx() only supports ordered sequences, not: {type(expected).__name__}"
++            )
+     else:
+         cls = ApproxScalar
+ 

@@ -1,0 +1,31 @@
+diff --git a/sympy/printing/latex.py b/sympy/printing/latex.py
+--- a/sympy/printing/latex.py
++++ b/sympy/printing/latex.py
+@@ -1968,10 +1968,13 @@
+             tex = r"\left(%s\right)^{%s}" % (tex, exp)
+         return tex
+ 
+-    def _print_SingularityFunction(self, expr):
++    def _print_SingularityFunction(self, expr, exp=None):
+         shift = self._print(expr.args[0] - expr.args[1])
+         power = self._print(expr.args[2])
+-        tex = r"{\left\langle %s \right\rangle}^{%s}" % (shift, power)
++        if exp is None:
++            tex = r"{\left\langle %s \right\rangle}^{%s}" % (shift, power)
++        else:
++            tex = r"{\left({\langle %s \rangle}^{%s}\right)}^{%s}" % (shift, power, exp)
+         return tex
+ 
+     def _print_Heaviside(self, expr, exp=None):
+diff --git a/sympy/printing/tests/test_latex.py b/sympy/printing/tests/test_latex.py
+--- a/sympy/printing/tests/test_latex.py
++++ b/sympy/printing/tests/test_latex.py
+@@ -204,7 +204,7 @@
+     assert latex(SingularityFunction(x, 4, 5)) == \
+         r"{\left\langle x - 4 \right\rangle}^{5}"
+     assert latex(SingularityFunction(x, -3, 4)) == \
+-        r"{\left\langle x + 3 \right\rangle}^{5}"
++        r"{\left\langle x + 3 \right\rangle}^{4}"
+     assert latex(SingularityFunction(x, 0, 4)) == \
+         r"{\left\langle x \right\rangle}^{4}"
+     assert latex(SingularityFunction(x, a, n)) == \

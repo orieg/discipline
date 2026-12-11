@@ -1,0 +1,37 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -360,12 +360,33 @@
+ 
+             if delims_re.match(sub_target):
+                 results.append(contnode or innernode(sub_target, sub_target))
++            elif self._is_literal_value(sub_target):
++                # Literal values (strings, numbers, bool, None) should not be xrefs
++                results.append(innernode(sub_target, sub_target))
+             else:
+                 results.append(self.make_xref(rolename, domain, sub_target,
+                                               innernode, contnode, env, inliner, location))
+ 
+         return results
+ 
++    @staticmethod
++    def _is_literal_value(text: str) -> bool:
++        """Check if text is a literal value (string, number, bool, None)."""
++        # String literals (with single or double quotes)
++        if (len(text) >= 2 and
++                text[0] in ("'", '"') and text[-1] == text[0]):
++            return True
++        # Numeric literals (int or float)
++        try:
++            float(text)
++            return True
++        except ValueError:
++            pass
++        # Boolean and None literals
++        if text in ('True', 'False', 'None'):
++            return True
++        return False
++
+ 
+ class PyField(PyXrefMixin, Field):
+     def make_xref(self, rolename: str, domain: str, target: str,

@@ -1,0 +1,31 @@
+diff --git a/sympy/tensor/tensor.py b/sympy/tensor/tensor.py
+--- a/sympy/tensor/tensor.py
++++ b/sympy/tensor/tensor.py
+@@ -2110,7 +2110,7 @@
+ 
+         return free_ind2, array
+ 
+-    def replace_with_arrays(self, replacement_dict, indices):
++    def replace_with_arrays(self, replacement_dict, indices=None):
+         """
+         Replace the tensorial expressions with arrays. The final array will
+         correspond to the N-dimensional array with indices arranged according
+@@ -2123,6 +2123,8 @@
+             dictionary containing the replacement rules for tensors.
+         indices
+             the index order with respect to which the array is read.
++            If not specified, the array is returned with indices in the
++            order of the expression's free indices.
+ 
+         Examples
+         ========
+@@ -2187,6 +2189,9 @@
+ 
+         ret_indices, array = self._extract_data(replacement_dict)
+ 
++        if indices is None:
++            indices = ret_indices
++
+         last_indices, array = self._match_indices_with_other_tensor(array, indices, ret_indices, replacement_dict)
+         #permutation = self._get_indices_permutation(indices, ret_indices)
+         #if not hasattr(array, "rank"):

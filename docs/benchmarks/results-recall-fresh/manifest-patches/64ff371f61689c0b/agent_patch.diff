@@ -1,0 +1,66 @@
+diff --git a/sklearn/metrics/regression.py b/sklearn/metrics/regression.py
+--- a/sklearn/metrics/regression.py
++++ b/sklearn/metrics/regression.py
+@@ -191,7 +191,8 @@
+ 
+ def mean_squared_error(y_true, y_pred,
+                        sample_weight=None,
+-                       multioutput='uniform_average'):
++                       multioutput='uniform_average',
++                       squared=True):
+     """Mean squared error regression loss
+ 
+     Read more in the :ref:`User Guide <mean_squared_error>`.
+@@ -218,11 +219,20 @@
+         'uniform_average' :
+             Errors of all outputs are averaged with uniform weight.
+ 
++    squared : bool, optional, default=True
++        If True returns MSE value, if False returns RMSE value.
++
+     Returns
+     -------
+     loss : float or ndarray of floats
+-        A non-negative floating point value (the best value is 0.0), or an
+-        array of floating point values, one for each individual target.
++        If squared is True, returns the mean squared error of the regression
++        model.
++        If squared is False, returns the root mean squared error of the
++        regression model.
++
++        In both cases, a non-negative floating point value (the best value is
++        0.0), or an array of floating point values, one for each individual
++        target, is returned.
+ 
+     Examples
+     --------
+@@ -239,6 +249,8 @@
+     array([0.41666667, 1.        ])
+     >>> mean_squared_error(y_true, y_pred, multioutput=[0.3, 0.7])
+     0.825...
++    >>> mean_squared_error(y_true, y_pred, squared=False)
++    0.841...
+ 
+     """
+     y_type, y_true, y_pred, multioutput = _check_reg_targets(
+@@ -248,12 +260,18 @@
+                                weights=sample_weight)
+     if isinstance(multioutput, str):
+         if multioutput == 'raw_values':
+-            return output_errors
++            if squared:
++                return output_errors
++            else:
++                return np.sqrt(output_errors)
+         elif multioutput == 'uniform_average':
+             # pass None as weights to np.average: uniform mean
+             multioutput = None
+ 
+-    return np.average(output_errors, weights=multioutput)
++    result = np.average(output_errors, weights=multioutput)
++    if not squared:
++        result = np.sqrt(result)
++    return result
+ 
+ 
+ def mean_squared_log_error(y_true, y_pred,

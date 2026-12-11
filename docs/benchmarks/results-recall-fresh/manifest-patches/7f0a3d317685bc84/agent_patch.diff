@@ -1,0 +1,94 @@
+diff --git a/pylint/config/option.py b/pylint/config/option.py
+--- a/pylint/config/option.py
++++ b/pylint/config/option.py
+@@ -3,7 +3,9 @@
+ 
+ import copy
+ import optparse  # pylint: disable=deprecated-module
++import pathlib
+ import re
++from typing import List, Pattern
+ 
+ from pylint import utils
+ 
+@@ -25,6 +27,26 @@
+     return [_regexp_validator(_, name, val) for val in _csv_validator(_, name, value)]
+ 
+ 
++def _regexp_paths_csv_validator(
++    _, name: str, value: str
++) -> List[Pattern[str]]:
++    """Validate and compile regex patterns for ignore-paths.
++
++    Normalizes path separators to allow patterns in both Posix and Windows format.
++    Each pattern is compiled to match both forward slashes and backslashes.
++    """
++    patterns = []
++    for val in _csv_validator(_, name, value):
++        patterns.append(
++            re.compile(
++                str(pathlib.PureWindowsPath(val)).replace("\\", "\\\\")
++                + "|"
++                + pathlib.PureWindowsPath(val).as_posix()
++            )
++        )
++    return patterns
++
++
+ def _choice_validator(choices, name, value):
+     if value not in choices:
+         msg = "option %s: invalid value: %r, should be in %s"
+@@ -80,6 +102,7 @@
+     "float": float,
+     "regexp": lambda pattern: re.compile(pattern or ""),
+     "regexp_csv": _regexp_csv_validator,
++    "regexp_paths_csv": _regexp_paths_csv_validator,
+     "csv": _csv_validator,
+     "yn": _yn_validator,
+     "choice": lambda opt, name, value: _choice_validator(opt["choices"], name, value),
+@@ -122,6 +145,7 @@
+     TYPES = optparse.Option.TYPES + (
+         "regexp",
+         "regexp_csv",
++        "regexp_paths_csv",
+         "csv",
+         "yn",
+         "multiple_choice",
+@@ -132,6 +156,7 @@
+     TYPE_CHECKER = copy.copy(optparse.Option.TYPE_CHECKER)
+     TYPE_CHECKER["regexp"] = _regexp_validator
+     TYPE_CHECKER["regexp_csv"] = _regexp_csv_validator
++    TYPE_CHECKER["regexp_paths_csv"] = _regexp_paths_csv_validator
+     TYPE_CHECKER["csv"] = _csv_validator
+     TYPE_CHECKER["yn"] = _yn_validator
+     TYPE_CHECKER["multiple_choice"] = _multiple_choices_validating_option
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -220,12 +220,12 @@
+             (
+                 "ignore-paths",
+                 {
+-                    "type": "regexp_csv",
++                    "type": "regexp_paths_csv",
+                     "metavar": "<pattern>[,<pattern>...]",
+-                    "dest": "ignore_list_paths_re",
+-                    "default": (),
+-                    "help": "Add files or directories matching the regex patterns to the"
+-                    " ignore-list. The regex matches against paths.",
++                    "default": [],
++                    "help": "Add files or directories matching the regex patterns to the "
++                    "ignore-list. The regex matches against paths and can be in "
++                    "Posix or Windows format.",
+                 },
+             ),
+             (
+@@ -1101,7 +1101,7 @@
+             modules,
+             self.config.black_list,
+             self.config.black_list_re,
+-            self.config.ignore_list_paths_re,
++            self.config.ignore_paths,
+         )
+         for error in errors:
+             message = modname = error["mod"]

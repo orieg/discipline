@@ -1,0 +1,25 @@
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -309,7 +309,8 @@
+     elif annotation in INVALID_BUILTIN_CLASSES:
+         return INVALID_BUILTIN_CLASSES[annotation]
+     elif (getattr(annotation, '__module__', None) == 'builtins' and
+-          hasattr(annotation, '__qualname__')):
++          hasattr(annotation, '__qualname__') and
++          not hasattr(annotation, '__args__')):
+         return annotation.__qualname__
+     elif annotation is Ellipsis:
+         return '...'
+@@ -333,7 +334,10 @@
+         else:
+             qualname = stringify(annotation.__origin__)  # ex. Union
+     elif hasattr(annotation, '__qualname__'):
+-        qualname = '%s.%s' % (module, annotation.__qualname__)
++        if module == 'builtins':
++            qualname = annotation.__qualname__
++        else:
++            qualname = '%s.%s' % (module, annotation.__qualname__)
+     elif hasattr(annotation, '__origin__'):
+         # instantiated generic provided by a user
+         qualname = stringify(annotation.__origin__)

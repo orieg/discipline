@@ -1,0 +1,19 @@
+diff --git a/sympy/sets/fancysets.py b/sympy/sets/fancysets.py
+--- a/sympy/sets/fancysets.py
++++ b/sympy/sets/fancysets.py
+@@ -613,7 +613,14 @@
+             if start == stop:
+                 null = True
+             else:
+-                end = stop
++                n = ceiling((stop - start)/step)
++                if n.is_Integer:
++                    if n <= 0:
++                        null = True
++                    else:
++                        end = start + n*step
++                else:
++                    end = stop
+         elif start.is_infinite:
+             span = step*(stop - start)
+             if span is S.NaN or span <= 0:

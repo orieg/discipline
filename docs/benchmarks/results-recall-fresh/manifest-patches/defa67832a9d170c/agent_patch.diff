@@ -1,0 +1,41 @@
+diff --git a/django/contrib/messages/storage/cookie.py b/django/contrib/messages/storage/cookie.py
+--- a/django/contrib/messages/storage/cookie.py
++++ b/django/contrib/messages/storage/cookie.py
+@@ -1,3 +1,4 @@
++import base64
+ import json
+ 
+ from django.conf import settings
+@@ -154,6 +155,7 @@
+         if messages or encode_empty:
+             encoder = MessageEncoder()
+             value = encoder.encode(messages)
++            value = base64.urlsafe_b64encode(value.encode()).decode().rstrip('=')
+             return self.signer.sign(value)
+ 
+     def _decode(self, data):
+@@ -173,6 +175,24 @@
+             #   decoded = None.
+             decoded = self._legacy_decode(data)
+         if decoded:
++            # Handle the new base64-encoded format (RFC 6265 compliant).
++            # Try to base64-decode first, and fall back to the original
++            # value if it fails (for backwards compatibility with the old
++            # format where the JSON was signed directly).
++            try:
++                # Use a separate variable for the base64 decoding attempt
++                # so that we don't corrupt `decoded` if the decode fails.
++                b64_decoded = decoded
++                padding = 4 - len(b64_decoded) % 4
++                if padding != 4:
++                    b64_decoded += '=' * padding
++                b64_decoded = base64.urlsafe_b64decode(b64_decoded).decode()
++                # If we get here, the base64 decoding succeeded, so use it.
++                decoded = b64_decoded
++            except Exception:
++                # The value is not base64-encoded, treat it as the old format
++                # where the JSON was signed directly.
++                pass
+             try:
+                 return json.loads(decoded, cls=MessageDecoder)
+             except json.JSONDecodeError:

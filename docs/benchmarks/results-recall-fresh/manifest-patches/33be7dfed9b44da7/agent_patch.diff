@@ -1,0 +1,163 @@
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -32,12 +32,13 @@
+ class Q(tree.Node):
+     """
+     Encapsulate filters as objects that can then be combined logically (using
+-    `&` and `|`).
++    `&`, `|`, and `^`).
+     """
+ 
+     # Connection types
+     AND = "AND"
+     OR = "OR"
++    XOR = "XOR"
+     default = AND
+     conditional = True
+ 
+@@ -70,6 +71,14 @@
+     def __and__(self, other):
+         return self._combine(other, self.AND)
+ 
++    def __xor__(self, other):
++        return self._combine(other, self.XOR)
++
++    def __rxor__(self, other):
++        if not isinstance(other, Q):
++            return NotImplemented
++        return self._combine(other, self.XOR)
++
+     def __invert__(self):
+         obj = type(self)()
+         obj.add(self, self.AND)
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -38,7 +38,7 @@
+ )
+ from django.db.models.sql.constants import INNER, LOUTER, ORDER_DIR, SINGLE
+ from django.db.models.sql.datastructures import BaseTable, Empty, Join, MultiJoin
+-from django.db.models.sql.where import AND, OR, ExtraWhere, NothingNode, WhereNode
++from django.db.models.sql.where import AND, OR, XOR, ExtraWhere, NothingNode, WhereNode
+ from django.utils.functional import cached_property
+ from django.utils.tree import Node
+ 
+@@ -614,7 +614,7 @@
+ 
+         # Work out how to relabel the rhs aliases, if necessary.
+         change_map = {}
+-        conjunction = connector == AND
++        conjunction = connector in (AND, XOR)
+ 
+         # Determine which existing joins can be reused. When combining the
+         # query with AND we must recreate all joins for m2m filters. When
+@@ -2577,10 +2577,19 @@
+         if self.negated:
+             if connector == AND:
+                 self.effective_connector = OR
++            elif connector == XOR:
++                # XOR negation: NOT(A XOR B) = (A AND B) OR (NOT A AND NOT B)
++                # For join promotion, treat like AND
++                self.effective_connector = AND
+             else:
+                 self.effective_connector = AND
+         else:
+-            self.effective_connector = self.connector
++            if connector == XOR:
++                # XOR needs OR-like behavior for join promotion
++                # (at least one must be true, but not both)
++                self.effective_connector = OR
++            else:
++                self.effective_connector = self.connector
+         self.num_children = num_children
+         # Maps of table alias to how many times it is seen as required for
+         # inner and/or outer joins.
+diff --git a/django/db/models/sql/where.py b/django/db/models/sql/where.py
+--- a/django/db/models/sql/where.py
++++ b/django/db/models/sql/where.py
+@@ -9,6 +9,7 @@
+ # Connection types
+ AND = "AND"
+ OR = "OR"
++XOR = "XOR"
+ 
+ 
+ class WhereNode(tree.Node):
+@@ -80,6 +81,76 @@
+         """
+         result = []
+         result_params = []
++        if self.connector == XOR:
++            # XOR needs special handling: exactly one of the children must be True.
++            # For XOR with 2 children: (A OR B) AND NOT (A AND B)
++            # For XOR with n children: exactly one must be True
++            if len(self.children) == 1:
++                # XOR with a single child is just the child
++                child = self.children[0]
++                sql, params = compiler.compile(child)
++                if sql:
++                    if self.negated:
++                        sql = "NOT (%s)" % sql
++                    return sql, params
++                return "", []
++
++            # Compile all children
++            child_sqls = []
++            for child in self.children:
++                try:
++                    sql, params = compiler.compile(child)
++                except EmptyResultSet:
++                    # This child can never match, so if any other child
++                    # could match, we need to check them
++                    child_sqls.append(None)
++                else:
++                    child_sqls.append((sql, params))
++
++            non_empty = [x for x in child_sqls if x is not None]
++            empty_count = len(child_sqls) - len(non_empty)
++
++            # For XOR, we need exactly one child to be True.
++            # If all children are empty, raise EmptyResultSet.
++            # If only one child is non-empty, that's the only possible match.
++            # If multiple children are non-empty, we need (A OR B OR ...) AND NOT (A AND B AND ...)
++            if len(non_empty) == 0:
++                raise EmptyResultSet
++
++            # Generate the SQL for XOR
++            # XOR(A, B, C, ...) = (A OR B OR C OR ...) AND NOT (A AND B AND C AND ...)
++            or_parts = []
++            and_parts = []
++            for i, (sql, params) in enumerate(child_sqls):
++                if sql:
++                    or_parts.append(sql)
++                    and_parts.append(sql)
++                    result_params.extend(params)
++
++            if not or_parts:
++                raise EmptyResultSet
++
++            # OR part: (A OR B OR C ...)
++            or_sql = " OR ".join(or_parts)
++            if self.negated:
++                or_sql = "NOT (%s)" % or_sql
++
++            # AND part: (A AND B AND C ...)
++            if len(and_parts) > 1:
++                and_sql = " AND ".join(and_parts)
++                # Negate the AND part
++                and_sql = "NOT (%s)" % and_sql
++            else:
++                and_sql = and_parts[0] if and_parts else "1=1"
++
++            # Combine: (A OR B) AND NOT (A AND B)
++            # If negated: NOT((A OR B) AND NOT(A AND B)) = NOT(A OR B) OR (A AND B)
++            # For simplicity, always wrap
++            sql_string = "(%s) AND (%s)" % (or_sql, and_sql)
++            if self.negated:
++                sql_string = "NOT (%s)" % sql_string
++            return sql_string, result_params
++
+         if self.connector == AND:
+             full_needed, empty_needed = len(self.children), 1
+         else:

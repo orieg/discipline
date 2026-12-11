@@ -1,0 +1,63 @@
+diff --git a/sklearn/metrics/scorer.py b/sklearn/metrics/scorer.py
+--- a/sklearn/metrics/scorer.py
++++ b/sklearn/metrics/scorer.py
+@@ -21,6 +21,7 @@
+ from collections.abc import Iterable
+ from functools import partial
+ from collections import Counter
++import warnings
+ 
+ import numpy as np
+ 
+@@ -642,9 +643,28 @@
+ # Score function for probabilistic classification
+ neg_log_loss_scorer = make_scorer(log_loss, greater_is_better=False,
+                                   needs_proba=True)
+-brier_score_loss_scorer = make_scorer(brier_score_loss,
+-                                      greater_is_better=False,
+-                                      needs_proba=True)
++neg_brier_score_scorer = make_scorer(brier_score_loss,
++                                     greater_is_better=False,
++                                     needs_proba=True)
++
++
++class _DeprecationWarningScorer:
++    """Wrapper class that wraps a scorer and emits a DeprecationWarning on call."""
++
++    def __init__(self, scorer, name):
++        self._scorer = scorer
++        self._name = name
++
++    def __repr__(self):
++        return repr(self._scorer)
++
++    def __call__(self, estimator, X, y_true, sample_weight=None):
++        warnings.warn(
++            "The scorer %s is deprecated and will be removed in version 0.25. "
++            "Use the '%s' scorer instead." % (self._name, self._name.replace(
++                '_score_loss', '_score')),
++            category=DeprecationWarning)
++        return self._scorer(estimator, X, y_true, sample_weight=sample_weight)
+ 
+ 
+ # Clustering scores
+@@ -676,7 +696,7 @@
+                balanced_accuracy=balanced_accuracy_scorer,
+                average_precision=average_precision_scorer,
+                neg_log_loss=neg_log_loss_scorer,
+-               brier_score_loss=brier_score_loss_scorer,
++               neg_brier_score=neg_brier_score_scorer,
+                # Cluster metrics that use supervised evaluation
+                adjusted_rand_score=adjusted_rand_scorer,
+                homogeneity_score=homogeneity_scorer,
+@@ -687,6 +707,10 @@
+                normalized_mutual_info_score=normalized_mutual_info_scorer,
+                fowlkes_mallows_score=fowlkes_mallows_scorer)
+ 
++# Deprecated scorers - these will emit a DeprecationWarning when called
++SCORERS['brier_score_loss'] = _DeprecationWarningScorer(
++    neg_brier_score_scorer, 'brier_score_loss')
++
+ 
+ for name, metric in [('precision', precision_score),
+                      ('recall', recall_score), ('f1', f1_score),

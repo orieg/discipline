@@ -1,0 +1,338 @@
+diff --git a/sklearn/datasets/covtype.py b/sklearn/datasets/covtype.py
+--- a/sklearn/datasets/covtype.py
++++ b/sklearn/datasets/covtype.py
+@@ -42,7 +42,7 @@
+ 
+ 
+ def fetch_covtype(data_home=None, download_if_missing=True,
+-                  random_state=None, shuffle=False):
++                  random_state=None, shuffle=False, return_X_y=False):
+     """Load the covertype dataset, downloading it if necessary.
+ 
+     Read more in the :ref:`User Guide <datasets>`.
+@@ -67,6 +67,11 @@
+     shuffle : bool, default=False
+         Whether to shuffle dataset.
+ 
++    return_X_y : bool, default=False
++        If True, returns ``(data, target)`` instead of a Bunch object.
++
++        .. versionadded:: 0.20
++
+     Returns
+     -------
+     dataset : dict-like object with the following attributes:
+@@ -81,6 +86,10 @@
+     dataset.DESCR : string
+         Description of the forest covertype dataset.
+ 
++    (data, target) : tuple if ``return_X_y`` is True
++
++        .. versionadded:: 0.20
++
+     """
+ 
+     data_home = get_data_home(data_home=data_home)
+@@ -120,4 +129,7 @@
+         X = X[ind]
+         y = y[ind]
+ 
++    if return_X_y:
++        return X, y
++
+     return Bunch(data=X, target=y, DESCR=__doc__)
+diff --git a/sklearn/datasets/kddcup99.py b/sklearn/datasets/kddcup99.py
+--- a/sklearn/datasets/kddcup99.py
++++ b/sklearn/datasets/kddcup99.py
+@@ -47,7 +47,8 @@
+ 
+ def fetch_kddcup99(subset=None, data_home=None, shuffle=False,
+                    random_state=None,
+-                   percent10=True, download_if_missing=True):
++                   percent10=True, download_if_missing=True,
++                   return_X_y=False):
+     """Load and return the kddcup 99 dataset (classification).
+ 
+     The KDD Cup '99 dataset was created by processing the tcpdump portions
+@@ -155,6 +156,11 @@
+         If False, raise a IOError if the data is not locally available
+         instead of trying to download the data from the source site.
+ 
++    return_X_y : bool, default=False
++        If True, returns ``(data, target)`` instead of a Bunch object.
++
++        .. versionadded:: 0.20
++
+     Returns
+     -------
+     data : Bunch
+@@ -162,6 +168,10 @@
+         'data', the data to learn and 'target', the regression target for each
+         sample.
+ 
++    (data, target) : tuple if ``return_X_y`` is True
++
++        .. versionadded:: 0.20
++
+ 
+     References
+     ----------
+@@ -230,6 +240,9 @@
+     if shuffle:
+         data, target = shuffle_method(data, target, random_state=random_state)
+ 
++    if return_X_y:
++        return data, target
++
+     return Bunch(data=data, target=target)
+ 
+ 
+diff --git a/sklearn/datasets/lfw.py b/sklearn/datasets/lfw.py
+--- a/sklearn/datasets/lfw.py
++++ b/sklearn/datasets/lfw.py
+@@ -238,7 +238,7 @@
+ def fetch_lfw_people(data_home=None, funneled=True, resize=0.5,
+                      min_faces_per_person=0, color=False,
+                      slice_=(slice(70, 195), slice(78, 172)),
+-                     download_if_missing=True):
++                     download_if_missing=True, return_X_y=False):
+     """Loader for the Labeled Faces in the Wild (LFW) people dataset
+ 
+     This dataset is a collection of JPEG pictures of famous people
+@@ -287,6 +287,11 @@
+         If False, raise a IOError if the data is not locally available
+         instead of trying to download the data from the source site.
+ 
++    return_X_y : bool, default=False
++        If True, returns ``(data, target)`` instead of a Bunch object.
++
++        .. versionadded:: 0.20
++
+     Returns
+     -------
+     dataset : dict-like object with the following attributes:
+@@ -307,6 +312,10 @@
+ 
+     dataset.DESCR : string
+         Description of the Labeled Faces in the Wild (LFW) dataset.
++
++    (data, target) : tuple if ``return_X_y`` is True
++
++        .. versionadded:: 0.20
+     """
+     lfw_home, data_folder_path = check_fetch_lfw(
+         data_home=data_home, funneled=funneled,
+@@ -324,6 +333,9 @@
+         min_faces_per_person=min_faces_per_person, color=color, slice_=slice_)
+ 
+     # pack the results as a Bunch instance
++    if return_X_y:
++        return faces.reshape(len(faces), -1), target
++
+     return Bunch(data=faces.reshape(len(faces), -1), images=faces,
+                  target=target, target_names=target_names,
+                  DESCR="LFW faces dataset")
+@@ -387,7 +399,7 @@
+ 
+ def fetch_lfw_pairs(subset='train', data_home=None, funneled=True, resize=0.5,
+                     color=False, slice_=(slice(70, 195), slice(78, 172)),
+-                    download_if_missing=True):
++                    download_if_missing=True, return_X_y=False):
+     """Loader for the Labeled Faces in the Wild (LFW) pairs dataset
+ 
+     This dataset is a collection of JPEG pictures of famous people
+@@ -447,9 +459,14 @@
+         If False, raise a IOError if the data is not locally available
+         instead of trying to download the data from the source site.
+ 
++    return_X_y : bool, default=False
++        If True, returns ``(data, target)`` instead of a Bunch object.
++
++        .. versionadded:: 0.20
++
+     Returns
+     -------
+-    The data is returned as a Bunch object with the following attributes:
++    dataset : dict-like object with the following attributes:
+ 
+     data : numpy array of shape (2200, 5828). Shape depends on ``subset``.
+         Each row corresponds to 2 ravel'd face images of original size 62 x 47
+@@ -470,6 +487,9 @@
+     DESCR : string
+         Description of the Labeled Faces in the Wild (LFW) dataset.
+ 
++    (data, target) : tuple if ``return_X_y`` is True
++
++        .. versionadded:: 0.20
+     """
+     lfw_home, data_folder_path = check_fetch_lfw(
+         data_home=data_home, funneled=funneled,
+@@ -498,6 +518,9 @@
+         slice_=slice_)
+ 
+     # pack the results as a Bunch instance
++    if return_X_y:
++        return pairs.reshape(len(pairs), -1), target
++
+     return Bunch(data=pairs.reshape(len(pairs), -1), pairs=pairs,
+                  target=target, target_names=target_names,
+                  DESCR="'%s' segment of the LFW pairs dataset" % subset)
+diff --git a/sklearn/datasets/rcv1.py b/sklearn/datasets/rcv1.py
+--- a/sklearn/datasets/rcv1.py
++++ b/sklearn/datasets/rcv1.py
+@@ -70,7 +70,7 @@
+ 
+ 
+ def fetch_rcv1(data_home=None, subset='all', download_if_missing=True,
+-               random_state=None, shuffle=False):
++               random_state=None, shuffle=False, return_X_y=False):
+     """Load the RCV1 multilabel dataset, downloading it if necessary.
+ 
+     Version: RCV1-v2, vectors, full sets, topics multilabels.
+@@ -112,6 +112,11 @@
+     shuffle : bool, default=False
+         Whether to shuffle dataset.
+ 
++    return_X_y : bool, default=False
++        If True, returns ``(data, target)`` instead of a Bunch object.
++
++        .. versionadded:: 0.20
++
+     Returns
+     -------
+     dataset : dict-like object with the following attributes:
+@@ -132,6 +137,10 @@
+     dataset.DESCR : string
+         Description of the RCV1 dataset.
+ 
++    (data, target) : tuple if ``return_X_y`` is True
++
++        .. versionadded:: 0.20
++
+     References
+     ----------
+     Lewis, D. D., Yang, Y., Rose, T. G., & Li, F. (2004). RCV1: A new
+@@ -254,6 +263,9 @@
+     if shuffle:
+         X, y, sample_id = shuffle_(X, y, sample_id, random_state=random_state)
+ 
++    if return_X_y:
++        return X, y
++
+     return Bunch(data=X, target=y, sample_id=sample_id,
+                  target_names=categories, DESCR=__doc__)
+ 
+diff --git a/sklearn/datasets/tests/test_common.py b/sklearn/datasets/tests/test_common.py
+new file mode 100644
+--- /dev/null
++++ b/sklearn/datasets/tests/test_common.py
+@@ -0,0 +1,21 @@
++"""Common tests for dataset loaders."""
++
++import numpy as np
++from sklearn.utils.testing import assert_array_equal
++
++
++def check_return_X_y(dataset, fetch_f):
++    """Check that return_X_y option works as expected.
++    
++    Parameters
++    ----------
++    dataset : Bunch
++        A dataset object returned by fetch_f without return_X_y.
++        
++    fetch_f : callable
++        A function that returns the dataset.
++    """
++    X, y = fetch_f(return_X_y=True)
++    
++    assert_array_equal(X, dataset['data'])
++    assert_array_equal(y, dataset['target'])
+diff --git a/sklearn/datasets/twenty_newsgroups.py b/sklearn/datasets/twenty_newsgroups.py
+--- a/sklearn/datasets/twenty_newsgroups.py
++++ b/sklearn/datasets/twenty_newsgroups.py
+@@ -144,7 +144,8 @@
+ def fetch_20newsgroups(data_home=None, subset='train', categories=None,
+                        shuffle=True, random_state=42,
+                        remove=(),
+-                       download_if_missing=True):
++                       download_if_missing=True,
++                       return_X_y=False):
+     """Load the filenames and data from the 20 newsgroups dataset.
+ 
+     Read more in the :ref:`User Guide <20newsgroups>`.
+@@ -188,6 +189,23 @@
+     download_if_missing : optional, True by default
+         If False, raise an IOError if the data is not locally available
+         instead of trying to download the data from the source site.
++
++    return_X_y : bool, default=False
++        If True, returns ``(data, target)`` instead of a Bunch object.
++
++        .. versionadded:: 0.20
++
++    Returns
++    -------
++    data : Bunch
++        Dictionary-like object, the interesting attributes are:
++        'data' is a list of string elements, 'target' is a list of labels
++        of class numbers, 'filenames' the list of files, 'target_names'
++        the names of the classes, and 'DESCR' the description of the data.
++
++    (data, target) : tuple if ``return_X_y`` is True
++
++        .. versionadded:: 0.20
+     """
+ 
+     data_home = get_data_home(data_home=data_home)
+@@ -271,11 +289,15 @@
+         data_lst = data_lst[indices]
+         data.data = data_lst.tolist()
+ 
++    if return_X_y:
++        return data.data, data.target
++
+     return data
+ 
+ 
+ def fetch_20newsgroups_vectorized(subset="train", remove=(), data_home=None,
+-                                  download_if_missing=True):
++                                  download_if_missing=True,
++                                  return_X_y=False):
+     """Load the 20 newsgroups dataset and transform it into tf-idf vectors.
+ 
+     This is a convenience function; the tf-idf transformation is done using the
+@@ -309,12 +331,21 @@
+         If False, raise an IOError if the data is not locally available
+         instead of trying to download the data from the source site.
+ 
++    return_X_y : bool, default=False
++        If True, returns ``(data, target)`` instead of a Bunch object.
++
++        .. versionadded:: 0.20
++
+     Returns
+     -------
+-    bunch : Bunch object
+-        bunch.data: sparse matrix, shape [n_samples, n_features]
+-        bunch.target: array, shape [n_samples]
+-        bunch.target_names: list, length [n_classes]
++    data : Bunch
++        Dictionary-like object, the interesting attributes are:
++        'data' is a sparse matrix, 'target' is a list of labels
++        of class numbers, and 'target_names' is the names of the classes.
++
++    (data, target) : tuple if ``return_X_y`` is True
++
++        .. versionadded:: 0.20
+     """
+     data_home = get_data_home(data_home=data_home)
+     filebase = '20newsgroup_vectorized'
+@@ -369,4 +400,7 @@
+         raise ValueError("%r is not a valid subset: should be one of "
+                          "['train', 'test', 'all']" % subset)
+ 
++    if return_X_y:
++        return data, target
++
+     return Bunch(data=data, target=target, target_names=target_names)

@@ -1,0 +1,66 @@
+diff --git a/django/conf/__init__.py b/django/conf/__init__.py
+--- a/django/conf/__init__.py
++++ b/django/conf/__init__.py
+@@ -82,6 +82,9 @@
+         if name in {'MEDIA_URL', 'STATIC_URL'} and val is not None:
+             val = self._add_script_prefix(val)
+ 
++        if name == 'SECRET_KEY' and not val:
++            raise ImproperlyConfigured("The SECRET_KEY setting must not be blank.")
++
+         self.__dict__[name] = val
+         return val
+ 
+@@ -184,9 +187,6 @@
+                 setattr(self, setting, setting_value)
+                 self._explicit_settings.add(setting)
+ 
+-        if not self.SECRET_KEY:
+-            raise ImproperlyConfigured("The SECRET_KEY setting must not be empty.")
+-
+         if self.is_overridden('PASSWORD_RESET_TIMEOUT_DAYS'):
+             if self.is_overridden('PASSWORD_RESET_TIMEOUT'):
+                 raise ImproperlyConfigured(
+@@ -208,6 +208,14 @@
+             os.environ['TZ'] = self.TIME_ZONE
+             time.tzset()
+ 
++    def __getattribute__(self, name):
++        if name == 'SECRET_KEY':
++            value = object.__getattribute__(self, name)
++            if not value:
++                raise ImproperlyConfigured("The SECRET_KEY setting must not be blank.")
++            return value
++        return super().__getattribute__(name)
++
+     def is_overridden(self, setting):
+         return setting in self._explicit_settings
+ 
+diff --git a/django/core/checks/security/base.py b/django/core/checks/security/base.py
+--- a/django/core/checks/security/base.py
++++ b/django/core/checks/security/base.py
+@@ -1,4 +1,5 @@
+ from django.conf import settings
++from django.core.exceptions import ImproperlyConfigured
+ 
+ from .. import Error, Tags, Warning, register
+ 
+@@ -182,10 +183,15 @@
+ 
+ @register(Tags.security, deploy=True)
+ def check_secret_key(app_configs, **kwargs):
++    try:
++        secret_key = settings.SECRET_KEY
++    except ImproperlyConfigured:
++        secret_key = None
++
+     passed_check = (
+-        getattr(settings, 'SECRET_KEY', None) and
+-        len(set(settings.SECRET_KEY)) >= SECRET_KEY_MIN_UNIQUE_CHARACTERS and
+-        len(settings.SECRET_KEY) >= SECRET_KEY_MIN_LENGTH
++        secret_key and
++        len(set(secret_key)) >= SECRET_KEY_MIN_UNIQUE_CHARACTERS and
++        len(secret_key) >= SECRET_KEY_MIN_LENGTH
+     )
+     return [] if passed_check else [W009]
+ 

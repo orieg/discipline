@@ -1,0 +1,30 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -79,6 +79,14 @@
+                 "paths of generated migration files to stdout."
+             ),
+         )
++        parser.add_argument(
++            "--update",
++            action="store_true",
++            help=(
++                "Update the latest migration for the specified app(s) instead of "
++                "creating a new one. Useful for iterative development."
++            ),
++        )
+ 
+     @property
+     def log_output(self):
+diff --git a/tests/migrations/test_commands.py b/tests/migrations/test_commands.py
+--- a/tests/migrations/test_commands.py
++++ b/tests/migrations/test_commands.py
+@@ -2608,7 +2608,7 @@
+             with open(new_migration_file) as fp:
+                 self.assertNotEqual(initial_content, fp.read())
+             self.assertIn(f"Deleted {migration_file}", out.getvalue())
+-           self.assertIs(os.path.exists(migration_file), True)
++            self.assertIs(os.path.exists(migration_file), True)
+ 
+     def test_makemigrations_update_existing_name(self):
+         with self.temporary_migration_module(

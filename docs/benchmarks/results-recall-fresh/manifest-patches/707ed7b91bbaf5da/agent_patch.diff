@@ -1,0 +1,123 @@
+diff --git a/django/core/checks/model_checks.py b/django/core/checks/model_checks.py
+--- a/django/core/checks/model_checks.py
++++ b/django/core/checks/model_checks.py
+@@ -39,6 +39,119 @@
+                     id='models.E028',
+                 )
+             )
++    errors.extend(_check_indexes(apps, **kwargs))
++    errors.extend(_check_constraints(apps, **kwargs))
++    return errors
++
++
++def _check_indexes(apps, **kwargs):
++    """Check for uniqueness of index names."""
++    errors = []
++    # Check for duplicate index names within each model (E029)
++    for model in apps.get_models():
++        index_names = [index.name for index in model._meta.indexes if index.name]
++        seen = set()
++        for name in index_names:
++            if name in seen:
++                errors.append(
++                    Error(
++                        "index name '%s' is not unique for model %s."
++                        % (name, model._meta.label),
++                        obj=model,
++                        id='models.E029',
++                    )
++                )
++                break
++            seen.add(name)
++    # Check for same index object used in multiple models (E030)
++    index_models = defaultdict(list)
++    for model in apps.get_models():
++        for index in model._meta.indexes:
++            if index.name:
++                index_models[id(index)].append(model._meta.label)
++    for index_id, model_labels in index_models.items():
++        if len(model_labels) != 1:
++            errors.append(
++                Error(
++                    "index name '%s' is not unique amongst models: %s."
++                    % (
++                        next(
++                            index.name
++                            for model in apps.get_models()
++                            for index in model._meta.indexes
++                            if id(index) == index_id
++                        ),
++                        ', '.join(model_labels),
++                    ),
++                    id='models.E030',
++                )
++            )
++    return errors
++
++
++def _check_constraints(apps, **kwargs):
++    """Check for uniqueness of constraint names."""
++    errors = []
++    # Check for duplicate constraint names within each model (E031)
++    for model in apps.get_models():
++        constraint_names = [
++            constraint.name for constraint in model._meta.constraints if constraint.name
++        ]
++        seen = set()
++        for name in constraint_names:
++            if name in seen:
++                errors.append(
++                    Error(
++                        "constraint name '%s' is not unique for model %s."
++                        % (name, model._meta.label),
++                        obj=model,
++                        id='models.E031',
++                    )
++                )
++                break
++            seen.add(name)
++    # Check for same constraint object used in multiple models
++    # (E032 for concrete models, E033 for abstract inheritance)
++    constraint_models = defaultdict(list)
++    for model in apps.get_models():
++        if model._meta.abstract:
++            continue
++        for constraint in model._meta.constraints:
++            if constraint.name:
++                constraint_models[id(constraint)].append(model._meta.label)
++    for constraint_id, model_labels in constraint_models.items():
++        if len(model_labels) == 1:
++            continue
++        # Get the constraint object
++        constraint = None
++        for model in apps.get_models():
++            if model._meta.abstract:
++                continue
++            for c in model._meta.constraints:
++                if id(c) == constraint_id:
++                    constraint = c
++                    break
++            if constraint:
++                break
++        # Check if this is from abstract model inheritance (E033) or
++        # direct sharing (E032)
++        is_from_abstract = False
++        for model in apps.get_models():
++            if model._meta.abstract:
++                for c in model._meta.constraints:
++                    if id(c) == constraint_id and c.name:
++                        is_from_abstract = True
++                        break
++            if is_from_abstract:
++                break
++        error_id = 'models.E033' if is_from_abstract else 'models.E032'
++        errors.append(
++            Error(
++                "constraint name '%s' is not unique amongst models: %s."
++                % (constraint.name, ', '.join(model_labels)),
++                id=error_id,
++            )
++        )
+     return errors
+ 
+ 

@@ -1,0 +1,30 @@
+diff --git a/astropy/io/fits/hdu/hdulist.py b/astropy/io/fits/hdu/hdulist.py
+--- a/astropy/io/fits/hdu/hdulist.py
++++ b/astropy/io/fits/hdu/hdulist.py
+@@ -383,6 +383,26 @@
+     def __exit__(self, type, value, traceback):
+         self.close()
+ 
++    def __copy__(self):
++        """
++        Return a (shallow) copy of the `HDUList`.
++
++        This is a convenience method for use with the standard `copy` module.
++        """
++        return self.copy()
++
++    def copy(self):
++        """
++        Return a (shallow) copy of the `HDUList`.
++
++        A shallow copy means that the `HDUList` is duplicated, but the
++        contained HDU objects themselves are not copied - they are shared
++        between the original and the copy.
++        """
++        # Create a new HDUList with the same HDUs
++        hdul = self.__class__(list(self))
++        return hdul
++
+     @classmethod
+     def fromfile(cls, fileobj, mode=None, memmap=None,
+                  save_backup=False, cache=True, lazy_load_hdus=True,

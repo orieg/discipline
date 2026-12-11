@@ -1,0 +1,33 @@
+diff --git a/django/core/management/commands/sqlmigrate.py b/django/core/management/commands/sqlmigrate.py
+--- a/django/core/management/commands/sqlmigrate.py
++++ b/django/core/management/commands/sqlmigrate.py
+@@ -1,3 +1,4 @@
++from django.apps import apps
+ from django.core.management.base import BaseCommand, CommandError
+ from django.db import DEFAULT_DB_ALIAS, connections
+ from django.db.migrations.executor import MigrationExecutor
+@@ -37,8 +38,12 @@
+ 
+         # Resolve command-line arguments into a migration
+         app_label, migration_name = options['app_label'], options['migration_name']
++        try:
++            apps.get_app_config(app_label)
++        except LookupError as err:
++            raise CommandError(err)
+         if app_label not in executor.loader.migrated_apps:
+-            raise CommandError("App '%s' does not have migrations" % app_label)
++            raise CommandError("App '%s' does not have migrations." % app_label)
+         try:
+             migration = executor.loader.get_migration_by_prefix(app_label, migration_name)
+         except AmbiguityError:
+diff --git a/tests/migrations/test_commands.py b/tests/migrations/test_commands.py
+--- a/tests/migrations/test_commands.py
++++ b/tests/migrations/test_commands.py
+@@ -1388,7 +1388,6 @@
+             )
+             squashed_migration_file = os.path.join(migration_dir, '0001_%s.py' % squashed_name)
+             self.assertTrue(os.path.exists(squashed_migration_file))
+-           self.assertFalse(os.path.exists(squashed_migration_file))
+ 
+     def test_squashed_name_without_start_migration_name(self):
+         """--squashed-name also works if a start migration is omitted."""

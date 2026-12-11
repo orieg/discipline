@@ -1,0 +1,43 @@
+diff --git a/django/db/models/constraints.py b/django/db/models/constraints.py
+--- a/django/db/models/constraints.py
++++ b/django/db/models/constraints.py
+@@ -3,7 +3,7 @@
+ 
+ from django.core.exceptions import FieldError, ValidationError
+ from django.db import connections
+-from django.db.models.expressions import Exists, ExpressionList, F
++from django.db.models.expressions import Exists, ExpressionList, F, OrderBy
+ from django.db.models.indexes import IndexExpression
+ from django.db.models.lookups import Exact
+ from django.db.models.query_utils import Q
+@@ -11,6 +11,18 @@
+ from django.db.utils import DEFAULT_DB_ALIAS
+ from django.utils.translation import gettext_lazy as _
+ 
++
++def _unwrap_order_by(expression):
++    """
++    Unwrap OrderBy expressions to get the underlying expression.
++
++    For example, Lower("name").desc() is an OrderBy expression wrapping Lower("name").
++    For validation purposes, we only care about the underlying expression.
++    """
++    if isinstance(expression, OrderBy):
++        return _unwrap_order_by(expression.expression)
++    return expression
++
+ __all__ = ["BaseConstraint", "CheckConstraint", "Deferrable", "UniqueConstraint"]
+ 
+ 
+@@ -340,7 +352,10 @@
+                 ).items()
+             }
+             expressions = [
+-                Exact(expr, expr.replace_expressions(replacements))
++                Exact(
++                    _unwrap_order_by(expr),
++                    _unwrap_order_by(expr).replace_expressions(replacements),
++                )
+                 for expr in self.expressions
+             ]
+             queryset = queryset.filter(*expressions)

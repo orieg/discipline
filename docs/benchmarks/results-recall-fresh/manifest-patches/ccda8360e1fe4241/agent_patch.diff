@@ -1,0 +1,27 @@
+diff --git a/sympy/parsing/sympy_parser.py b/sympy/parsing/sympy_parser.py
+--- a/sympy/parsing/sympy_parser.py
++++ b/sympy/parsing/sympy_parser.py
+@@ -1116,3 +1116,23 @@
+ 
+             return new_node
+         return node
++
++    def visit_Call(self, node):
++        node.func = self.visit(node.func)
++        node.args = [self.visit(arg) for arg in node.args]
++        node.keywords = [self.visit(kw) for kw in node.keywords]
++
++        evaluate_keyword = None
++        for kw in node.keywords:
++            if isinstance(kw, ast.keyword) and kw.arg == 'evaluate':
++                evaluate_keyword = kw
++                break
++
++        if evaluate_keyword is None:
++            evaluate_keyword = ast.keyword(
++                arg='evaluate',
++                value=ast.Constant(value=False)
++            )
++            node.keywords.append(evaluate_keyword)
++
++        return node

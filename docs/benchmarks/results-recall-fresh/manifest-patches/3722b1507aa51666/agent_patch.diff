@@ -1,0 +1,67 @@
+diff --git a/sympy/functions/elementary/complexes.py b/sympy/functions/elementary/complexes.py
+--- a/sympy/functions/elementary/complexes.py
++++ b/sympy/functions/elementary/complexes.py
+@@ -734,6 +734,21 @@
+     def eval(cls, arg):
+         if isinstance(arg, exp_polar):
+             return periodic_argument(arg, oo)
++        
++        # Check if arg(arg(...)) would always evaluate to NaN
++        # This happens when the argument is a nested arg with sufficient depth
++        # For real innermost arg: depth >= 3 always gives NaN
++        # For complex innermost arg: depth >= 4 always gives NaN
++        if arg.is_extended_real and arg is not S.NaN:
++            if arg.is_zero:
++                return S.NaN
++            if arg.is_positive:
++                return S.Zero
++            if arg.is_negative:
++                return S.Pi
++        if cls._is_always_nan(arg):
++            return S.NaN
++        
+         if not arg.is_Atom:
+             c, arg_ = factor_terms(arg).as_coeff_Mul()
+             if arg_.is_Mul:
+@@ -751,6 +766,41 @@
+         if arg_ != arg:
+             return cls(arg_, evaluate=False)
+ 
++    @classmethod
++    def _is_always_nan(cls, arg):
++        """Check if arg(arg(...)) would always evaluate to NaN.
++        
++        This is determined by the nesting depth and whether the innermost
++        argument is real:
++        - For real innermost arg: total depth >= 3 gives {NaN}
++        - For complex innermost arg: total depth >= 4 gives {NaN}
++        
++        Note: The depth includes the current arg call that's being evaluated.
++        """
++        if not isinstance(arg, cls):
++            return False
++        
++        # Count depth and find innermost argument
++        depth = 0
++        current = arg
++        while isinstance(current, cls):
++            depth += 1
++            current = current.args[0]
++        
++        # depth is the number of nested arg calls in the argument
++        # We're computing arg of that, so total depth is depth + 1
++        total_depth = depth + 1
++        
++        # Check if innermost argument is real
++        if current.is_extended_real:
++            # Real inner arg: total depth 3+ gives NaN
++            # e.g., arg(arg(arg(r))) has total depth 3
++            return total_depth >= 3
++        else:
++            # Complex inner arg: total depth 4+ gives NaN
++            # e.g., arg(arg(arg(arg(x)))) has total depth 4
++            return total_depth >= 4
++
+     def _eval_derivative(self, t):
+         x, y = self.args[0].as_real_imag()
+         return (x * Derivative(y, t, evaluate=True) - y *

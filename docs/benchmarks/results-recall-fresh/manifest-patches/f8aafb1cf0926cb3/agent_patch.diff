@@ -1,0 +1,26 @@
+diff --git a/lib/matplotlib/tri/tripcolor.py b/lib/matplotlib/tri/tripcolor.py
+--- a/lib/matplotlib/tri/tripcolor.py
++++ b/lib/matplotlib/tri/tripcolor.py
+@@ -78,13 +78,19 @@
+                              "of triangles")
+     else:
+         # Color from positional parameter C
++        if 'C' in kwargs:
++            raise TypeError(
++                "tripcolor() got some positional-only arguments passed as "
++                "keyword arguments: 'C' and keyword-only argument "
++                "'facecolors'")
+         if not args:
+             raise ValueError(
+-                "Missing color parameter. Please pass C positionally or "
+-                "facecolors via keyword")
++                "tripcolor() missing 1 required positional argument: "
++                "'C'")
+         elif len(args) > 1:
+             _api.warn_external(
+-                "Additional positional parameters {args[1:]!r} are ignored")
++                f"Additional positional parameters {args[1:]!r} are ignored",
++                DeprecationWarning)
+         C = np.asarray(args[0])
+         if len(C) == len(tri.x):
+             # having this before the len(tri.triangles) comparison gives

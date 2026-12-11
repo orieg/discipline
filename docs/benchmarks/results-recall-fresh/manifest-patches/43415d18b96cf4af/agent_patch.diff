@@ -1,0 +1,91 @@
+diff --git a/sympy/core/mul.py b/sympy/core/mul.py
+--- a/sympy/core/mul.py
++++ b/sympy/core/mul.py
+@@ -961,12 +961,19 @@
+                 repl_dict = a._matches_commutative(self.func(*c2), repl_dict, old)
+             else:
+                 repl_dict = a.matches(self.func(*c2), repl_dict)
+-        if repl_dict:
++            if repl_dict is None:
++                return None
++        # Match non-commutative parts if there are any
++        if nc1:
++            if not nc2:
++                return None
+             a = self.func(*nc1)
+             if isinstance(a, self.func):
+                 repl_dict = a._matches(self.func(*nc2), repl_dict)
+             else:
+                 repl_dict = a.matches(self.func(*nc2), repl_dict)
++            if repl_dict is None:
++                return None
+         return repl_dict or None
+ 
+     def _matches(self, expr, repl_dict={}):
+@@ -1001,30 +1008,45 @@
+ 
+         d = repl_dict.copy()
+ 
+-        # weed out identical terms
+-        pp = list(self.args)
+-        ee = list(expr.args)
+-        for p in self.args:
+-            if p in expr.args:
+-                ee.remove(p)
+-                pp.remove(p)
+-
+-        # only one symbol left in pattern -> match the remaining expression
+-        if len(pp) == 1 and isinstance(pp[0], Wild):
+-            if len(ee) == 1:
+-                d[pp[0]] = sign * ee[0]
+-            else:
+-                d[pp[0]] = sign * expr.func(*ee)
+-            return d
++        if self.is_commutative:
++            # weed out identical terms
++            pp = list(self.args)
++            ee = list(expr.args)
++            for p in self.args:
++                if p in expr.args:
++                    ee.remove(p)
++                    pp.remove(p)
++
++            # only one symbol left in pattern -> match the remaining expression
++            if len(pp) == 1 and isinstance(pp[0], Wild):
++                if len(ee) == 1:
++                    d[pp[0]] = sign * ee[0]
++                else:
++                    d[pp[0]] = sign * expr.func(*ee)
++                return d
+ 
+-        if len(ee) != len(pp):
+-            return None
++            if len(ee) != len(pp):
++                return None
+ 
+-        for p, e in zip(pp, ee):
+-            d = p.xreplace(d).matches(e, d)
+-            if d is None:
++            for p, e in zip(pp, ee):
++                d = p.xreplace(d).matches(e, d)
++                if d is None:
++                    return None
++            return d
++        else:
++            # For non-commutative products, we must match position by position
++            # without removing "identical" terms since order matters
++            pp = list(self.args)
++            ee = list(expr.args)
++
++            if len(ee) != len(pp):
+                 return None
+-        return d
++
++            for p, e in zip(pp, ee):
++                d = p.xreplace(d).matches(e, d)
++                if d is None:
++                    return None
++            return d
+ 
+     @staticmethod
+     def _combine_inverse(lhs, rhs):

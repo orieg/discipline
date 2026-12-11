@@ -1,0 +1,44 @@
+diff --git a/sympy/tensor/tensor.py b/sympy/tensor/tensor.py
+--- a/sympy/tensor/tensor.py
++++ b/sympy/tensor/tensor.py
+@@ -2920,11 +2920,40 @@
+             # Remove elements in `dum2` from `dum1`:
+             dum1 = [pair for pair in dum1 if pair not in dum2]
+         if len(dum1) > 0:
++            from .array import tensorproduct, tensorcontraction
+             indices2 = other.get_indices()
++            indices1 = self.get_indices()
+             repl = {}
+             for p1, p2 in dum1:
+                 repl[indices2[p2]] = -indices2[p1]
+             other = other.xreplace(repl).doit()
++
++            # For pseudo-Riemannian manifolds, we need to apply the metric
++            # to fix the variance before contracting. The contraction
++            # T^{...}_{...} involves applying the metric g_{ij} or g^{ij}.
++            for p1, p2 in dum1:
++                # Check if the variance of position p1 in self matches the
++                # variance at position p1 in other (after xreplace)
++                # After xreplace, position p1 has index indices2[p1] (unchanged)
++                # and position p2 has index -indices2[p1] (substituted)
++                idx_type = indices1[p1].tensor_index_type
++                # Find the metric for this tensor index type
++                metric = replacement_dict.get(idx_type)
++                if metric is None:
++                    metric = replacement_dict.get(-idx_type)
++                if metric is None:
++                    continue
++
++                # Determine if we need to raise or lower the index at p1
++                # self[p1].is_up tells us the variance in self
++                # other[p1] after xreplace has the same index as indices2[p1]
++                # so its is_up is indices2[p1].is_up
++                if indices1[p1].is_up != indices2[p1].is_up:
++                    # Variance mismatch: need to raise the index using inverse metric
++                    metric_inv = _TensorDataLazyEvaluator.inverse_matrix(metric)
++                    # Apply inverse metric: new_array[a, ...] = sum_c metric_inv[a, c] * array[c, ...]
++                    array = tensorcontraction(tensorproduct(metric_inv, array), (1, 2))
++
+             array = _TensorDataLazyEvaluator.data_contract_dum([array], dum1, len(indices2))
+ 
+         free_ind1 = self.get_free_indices()

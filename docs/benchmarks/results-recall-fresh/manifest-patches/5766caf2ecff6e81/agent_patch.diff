@@ -1,0 +1,28 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -2086,7 +2086,23 @@
+             self.deferred_loading = existing.union(field_names), True
+         else:
+             # Remove names from the set of any existing "immediate load" names.
+-            self.deferred_loading = existing.difference(field_names), False
++            field_names = set(field_names)
++            # Check if any fields are not in the only set.
++            not_in_only_set = field_names - existing
++            if not_in_only_set:
++                # At least one field was not in the only set, switch to
++                # defer mode with those fields deferred.
++                self.deferred_loading = frozenset(not_in_only_set), True
++            else:
++                # All fields were in the only set, remove them from the only set.
++                new_only_set = existing - field_names
++                if not new_only_set:
++                    # The only set is now empty, clear everything.
++                    self.deferred_loading = (frozenset(), False)
++                else:
++                    # The only set is not empty, switch to defer mode with
++                    # all fields deferred (defer all).
++                    self.deferred_loading = (frozenset(), True)
+ 
+     def add_immediate_loading(self, field_names):
+         """

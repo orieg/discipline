@@ -1,0 +1,43 @@
+diff --git a/sklearn/preprocessing/_encoders.py b/sklearn/preprocessing/_encoders.py
+--- a/sklearn/preprocessing/_encoders.py
++++ b/sklearn/preprocessing/_encoders.py
+@@ -408,9 +408,15 @@
+         self._handle_deprecations(X)
+ 
+         if self._legacy_mode:
+-            _transform_selected(X, self._legacy_fit_transform, self.dtype,
+-                                self._categorical_features,
+-                                copy=True)
++            n_features = X.shape[1]
++            if self._categorical_features == 'all' or np.all(
++                    self._categorical_features):
++                _transform_selected(X, self._legacy_fit_transform, self.dtype,
++                                    self._categorical_features,
++                                    copy=True)
++            else:
++                # No categorical features selected, set empty categories_
++                self.categories_ = []
+             return self
+         else:
+             self._fit(X, handle_unknown=self.handle_unknown)
+@@ -591,6 +597,8 @@
+         X_out : sparse matrix if sparse=True else a 2-d array
+             Transformed input.
+         """
++        check_is_fitted(self, 'categories_')
++
+         if self._legacy_mode:
+             return _transform_selected(X, self._legacy_transform, self.dtype,
+                                        self._categorical_features,
+diff --git a/sklearn/preprocessing/tests/test_encoders.py b/sklearn/preprocessing/tests/test_encoders.py
+--- a/sklearn/preprocessing/tests/test_encoders.py
++++ b/sklearn/preprocessing/tests/test_encoders.py
+@@ -254,7 +254,7 @@
+ def test_one_hot_encoder_not_fitted():
+     X = np.array([['a'], ['b']])
+     enc = OneHotEncoder(categories=['a', 'b'])
+-    msg = ("This OneHotEncoder instance is already fitted. "
++    msg = ("This OneHotEncoder instance is not fitted yet. "
+            "Call 'fit' with appropriate arguments before using this method.")
+     with pytest.raises(NotFittedError, match=msg):
+         enc.transform(X)

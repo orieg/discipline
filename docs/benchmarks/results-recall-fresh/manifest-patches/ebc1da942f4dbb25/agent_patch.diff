@@ -1,0 +1,44 @@
+diff --git a/sympy/sets/handlers/intersection.py b/sympy/sets/handlers/intersection.py
+--- a/sympy/sets/handlers/intersection.py
++++ b/sympy/sets/handlers/intersection.py
+@@ -240,11 +240,17 @@
+         if isinstance(other, ImageSet) and other.base_sets == (S.Integers,):
+             gm = other.lamda.expr
+             m = other.lamda.variables[0]
++            # If m is the same symbol as n (self's variable), use a Dummy
++            # to avoid issues with diophantine when both variables are the same
++            n = self.lamda.variables[0]
++            if m == n:
++                m = Dummy('m')
++                gm = gm.subs(other.lamda.variables[0], m)
+         elif other is S.Integers:
+             m = gm = Dummy('x')
++            n = self.lamda.variables[0]
+         if gm is not None:
+             fn = self.lamda.expr
+-            n = self.lamda.variables[0]
+             solns = list(diophantine(fn - gm, syms=(n, m)))
+             if len(solns) == 0:
+                 return EmptySet
+@@ -252,9 +258,18 @@
+                 return
+             else:
+                 soln, solm = solns[0]
+-                (t,) = soln.free_symbols
+-                expr = fn.subs(n, soln.subs(t, n))
+-                return imageset(Lambda(n, expr), S.Integers)
++                # soln and solm may be integers (constants) or expressions
++                # Check if soln has free_symbols (is a SymPy expression)
++                if hasattr(soln, 'free_symbols') and soln.free_symbols:
++                    (t,) = soln.free_symbols
++                    expr = fn.subs(n, soln.subs(t, n))
++                    return imageset(Lambda(n, expr), S.Integers)
++                elif hasattr(soln, 'free_symbols') and not soln.free_symbols:
++                    # soln is a constant expression
++                    return FiniteSet(fn.subs(n, soln))
++                else:
++                    # soln is a Python int (constant)
++                    return FiniteSet(fn.subs(n, soln))
+ 
+     if other == S.Reals:
+         from sympy.solvers.solveset import solveset_real

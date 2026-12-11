@@ -1,0 +1,264 @@
+diff --git a/sklearn/__init__.py b/sklearn/__init__.py
+--- a/sklearn/__init__.py
++++ b/sklearn/__init__.py
+@@ -68,7 +68,7 @@
+                'cross_validation', 'datasets', 'decomposition', 'dummy',
+                'ensemble', 'exceptions', 'externals', 'feature_extraction',
+                'feature_selection', 'gaussian_process', 'grid_search',
+-               'isotonic', 'kernel_approximation', 'kernel_ridge',
++               'impute', 'isotonic', 'kernel_approximation', 'kernel_ridge',
+                'learning_curve', 'linear_model', 'manifold', 'metrics',
+                'mixture', 'model_selection', 'multiclass', 'multioutput',
+                'naive_bayes', 'neighbors', 'neural_network', 'pipeline',
+diff --git a/sklearn/impute.py b/sklearn/impute.py
+new file mode 100644
+--- /dev/null
++++ b/sklearn/impute.py
+@@ -0,0 +1,247 @@
++# Authors: The scikit-learn developers
++# License: BSD 3 clause
++
++from __future__ import division
++
++import warnings
++import numpy as np
++from scipy import stats
++from scipy import sparse
++
++from .base import BaseEstimator, TransformerMixin
++from .utils import check_array
++from .utils.validation import check_is_fitted
++from .utils.validation import FLOAT_DTYPES
++
++from .externals import six
++
++__all__ = ['SimpleImputer']
++
++zip = six.moves.zip
++map = six.moves.map
++
++
++def _get_mask(X, value_to_mask):
++    """Compute the boolean mask X == missing_values."""
++    if value_to_mask == "NaN" or np.isnan(value_to_mask):
++        return np.isnan(X)
++    else:
++        return X == value_to_mask
++
++
++def _most_frequent(array, extra_value, n_repeat):
++    """Compute the most frequent value in a 1d array extended with
++       [extra_value] * n_repeat, where extra_value is assumed to be not part
++       of the array."""
++    # Compute the most frequent value in array only
++    if array.size > 0:
++        mode = stats.mode(array)
++        most_frequent_value = mode[0][0]
++        most_frequent_count = mode[1][0]
++    else:
++        most_frequent_value = 0
++        most_frequent_count = 0
++
++    # Compare to array + [extra_value] * n_repeat
++    if most_frequent_count == 0 and n_repeat == 0:
++        return np.nan
++    elif most_frequent_count < n_repeat:
++        return extra_value
++    elif most_frequent_count > n_repeat:
++        return most_frequent_value
++    elif most_frequent_count == n_repeat:
++        # Ties the breaks. Copy the behaviour of scipy.stats.mode
++        if most_frequent_value < extra_value:
++            return most_frequent_value
++        else:
++            return extra_value
++
++
++class SimpleImputer(BaseEstimator, TransformerMixin):
++    """Imputation transformer for completing missing values.
++
++    Read more in the :ref:`User Guide <imputation>`.
++
++    .. versionadded:: 0.20
++       `SimpleImputer` replaces the previous deprecation of 'Imputer'.
++
++    Parameters
++    ----------
++    missing_values : int, float, string, np.nan or None, default=np.nan
++        The placeholder for the missing values. All occurrences of
++        `missing_values` will be imputed. For missing values encoded as np.nan,
++        use the string value "NaN".
++
++    strategy : string, optional (default="mean")
++        The imputation strategy.
++
++        - If "mean", then replace missing values using the mean along
++          the axis.
++        - If "median", then replace missing values using the median along
++          the axis.
++        - If "most_frequent", then replace missing using the most frequent
++          value along the axis.
++        - If "constant", then replace missing values with fill_value.
++
++            .. versionadded:: 0.20
++
++    copy : boolean, optional (default=True)
++        If True, a copy of X will be created. If False, imputation will
++        be done in-place whenever possible. Note that, in the following cases,
++        a new copy will always be made, even if `copy=False`:
++
++        - If X is not an array of floating values;
++        - If X is sparse and `missing_values=0`;
++        - If `axis=0` and X is encoded as a CSR matrix;
++        - If `axis=1` and X is encoded as a CSC matrix.
++
++    fill_value : string or numerical value, default=None
++        When strategy == "constant", the fill_value to use. Necessary only if
++        the missing values are not numerical.
++
++            .. versionadded:: 0.20
++
++    Attributes
++    ----------
++    statistics_ : array of shape (n_features,)
++        The imputation fill value for each feature.
++
++    Examples
++    --------
++    >>> import numpy as np
++    >>> from sklearn.impute import SimpleImputer
++    >>> imputer = SimpleImputer(missing_values=np.nan, strategy='mean')
++    >>> imputer.fit([[1, 2], [np.nan, 3], [7, 6]])
++    SimpleImputer(copy=True, fill_value=None, missing_values=nan,
++           strategy='mean', verbose=0)
++    >>> X = [[np.nan, 2], [6, np.nan], [7, 6]]
++    >>> print(imputer.transform(X))
++    [[ 4.           2.        ]
++     [ 6.           4.        ]
++     [ 7.           6.        ]]
++    """
++    def __init__(self, missing_values=np.nan, strategy="mean",
++                 fill_value=None, verbose=0, copy=True):
++        self.missing_values = missing_values
++        self.strategy = strategy
++        self.fill_value = fill_value
++        self.verbose = verbose
++        self.copy = copy
++
++    def fit(self, X, y=None):
++        """Fit the imputer on X.
++
++        Parameters
++        ----------
++        X : {array-like, sparse matrix}, shape (n_samples, n_features)
++            Input data, where ``n_samples`` is the number of samples and
++            ``n_features`` is the number of features.
++
++        Returns
++        -------
++        self : SimpleImputer
++        """
++        # Check parameters
++        allowed_strategies = ["mean", "median", "most_frequent", "constant"]
++        if self.strategy not in allowed_strategies:
++            raise ValueError("Can only use these strategies: {0} "
++                             " got strategy={1}".format(allowed_strategies,
++                                                        self.strategy))
++
++        if self.strategy == "constant" and self.fill_value is None:
++            raise ValueError("fill_value is required when strategy="
++                             "'constant'.")
++
++        X = check_array(X, accept_sparse='csc', dtype=np.float64,
++                        force_all_finite=False)
++
++        if self.strategy == "constant":
++            self.statistics_ = np.array([self.fill_value] * X.shape[1])
++            return self
++
++        # Mean, median, most_frequent
++        mask = _get_mask(X, self.missing_values)
++        masked_X = np.ma.masked_array(X, mask=mask)
++
++        # Mean
++        if self.strategy == "mean":
++            mean_masked = np.ma.mean(masked_X, axis=0)
++            # Avoid the warning "Warning: converting a masked element to nan."
++            self.statistics_ = np.ma.getdata(mean_masked)
++            self.statistics_[np.ma.getmask(mean_masked)] = np.nan
++
++        # Median
++        elif self.strategy == "median":
++            median_masked = np.ma.median(masked_X, axis=0)
++            # Avoid the warning "Warning: converting a masked element to nan."
++            self.statistics_ = np.ma.getdata(median_masked)
++            self.statistics_[np.ma.getmaskarray(median_masked)] = np.nan
++
++        # Most frequent
++        elif self.strategy == "most_frequent":
++            # scipy.stats.mstats.mode cannot be used because it will no work
++            # properly if the first element is masked and if its frequency
++            # is equal to the frequency of the most frequent valid element
++            # See https://github.com/scipy/scipy/issues/2636
++
++            most_frequent = np.empty(X.shape[1])
++
++            for i, (col, col_mask) in enumerate(zip(X.T, mask.T)):
++                col_mask = np.logical_not(col_mask).astype(np.bool)
++                col = col[col_mask]
++                most_frequent[i] = _most_frequent(col, np.nan, 0)
++
++            self.statistics_ = most_frequent
++
++        return self
++
++    def transform(self, X):
++        """Impute all missing values in X.
++
++        Parameters
++        ----------
++        X : {array-like, sparse matrix}, shape = [n_samples, n_features]
++            The input data to complete.
++        """
++        check_is_fitted(self, 'statistics_')
++        X = check_array(X, accept_sparse='csc', dtype=FLOAT_DTYPES,
++                        force_all_finite=False, copy=self.copy)
++        statistics = self.statistics_
++
++        if X.shape[1] != statistics.shape[0]:
++            raise ValueError("X has %d features per sample, expected %d"
++                             % (X.shape[1], self.statistics_.shape[0]))
++
++        # Do actual imputation
++        if sparse.issparse(X):
++            mask = _get_mask(X.data, self.missing_values)
++            indexes = np.repeat(np.arange(len(X.indptr) - 1, dtype=np.int),
++                                np.diff(X.indptr))[mask]
++
++            X.data[mask] = statistics[indexes].astype(X.dtype,
++                                                      copy=False)
++        else:
++            mask = _get_mask(X, self.missing_values)
++            n_missing = np.sum(mask, axis=0)
++            values = np.repeat(statistics, n_missing)
++
++            coordinates = np.where(mask)
++            X[coordinates] = values
++
++        return X
++
++    def fit_transform(self, X, y=None):
++        """Fit the imputer on X, and then transform X.
++
++        Parameters
++        ----------
++        X : {array-like, sparse matrix}, shape (n_samples, n_features)
++            Input data, where ``n_samples`` is the number of samples and
++            ``n_features`` is the number of features.
++
++        Returns
++        -------
++        X_out : {ndarray, sparse matrix}, shape (n_samples, n_features)
++            Transformed input.
++        """
++        return self.fit(X, y).transform(X)

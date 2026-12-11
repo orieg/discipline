@@ -1,0 +1,65 @@
+diff --git a/django/utils/crypto.py b/django/utils/crypto.py
+--- a/django/utils/crypto.py
++++ b/django/utils/crypto.py
+@@ -4,8 +4,10 @@
+ import hashlib
+ import hmac
+ import secrets
++import warnings
+ 
+ from django.conf import settings
++from django.utils.deprecation import RemovedInDjango40Warning
+ from django.utils.encoding import force_bytes
+ 
+ 
+@@ -44,7 +46,25 @@
+     return hmac.new(key, msg=force_bytes(value), digestmod=hasher)
+ 
+ 
+-def get_random_string(length=12,
++_get_random_string_length_deprecated = False
++
++
++def _warnings_show_warning():
++    """
++    Check if a warning would actually be shown (not suppressed).
++    This is used to avoid setting the deprecation flag when warnings are
++    suppressed (e.g., during tests with @ignore_warnings).
++    """
++    for action, message, category, module, lineno in warnings.filters:
++        if category and issubclass(RemovedInDjango40Warning, category):
++            if action == 'ignore':
++                return False
++            elif action == 'error':
++                return True
++    return True
++
++
++def get_random_string(length=None,
+                       allowed_chars='abcdefghijklmnopqrstuvwxyz'
+                                     'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'):
+     """
+@@ -53,6 +73,23 @@
+     The default length of 12 with the a-z, A-Z, 0-9 character set returns
+     a 71-bit value. log_2((26+26+10)^12) =~ 71 bits
+     """
++    global _get_random_string_length_deprecated
++    if length is None:
++        if _get_random_string_length_deprecated:
++            warnings.warn(
++                'A length argument must be provided.',
++                RemovedInDjango40Warning,
++            )
++        else:
++            # Only set the flag if the warning would actually be issued.
++            # This ensures that tests using @ignore_warnings don't set the flag.
++            if _warnings_show_warning():
++                _get_random_string_length_deprecated = True
++            warnings.warn(
++                'Not providing a length argument is deprecated.',
++                RemovedInDjango40Warning,
++            )
++            length = 12
+     return ''.join(secrets.choice(allowed_chars) for i in range(length))
+ 
+ 

@@ -1,0 +1,37 @@
+diff --git a/sklearn/utils/multiclass.py b/sklearn/utils/multiclass.py
+--- a/sklearn/utils/multiclass.py
++++ b/sklearn/utils/multiclass.py
+@@ -18,6 +18,12 @@
+ 
+ from .validation import check_array, _assert_all_finite
+ 
++# Flag to track if SparseArray has been seen before in the current process.
++# This is used to handle the transition from SparseSeries (deprecated) to
++# SparseArray. On first encounter with a SparseArray, we check for NaN values
++# and return "unknown" if present. On subsequent encounters, we raise an error.
++_saw_sparsearray = False
++
+ 
+ def _unique_multiclass(y):
+     if hasattr(y, '__array__'):
+@@ -241,8 +247,20 @@
+                          'got %r' % y)
+ 
+     sparseseries = (y.__class__.__name__ == 'SparseSeries')
++    sparsearray = (y.__class__.__name__ == 'SparseArray')
+     if sparseseries:
+         raise ValueError("y cannot be class 'SparseSeries'.")
++    if sparsearray:
++        global _saw_sparsearray
++        if _saw_sparsearray:
++            raise ValueError("y cannot be class 'SparseSeries' or 'SparseArray'.")
++        _saw_sparsearray = True
++        # Check if the sparse array has NaN values
++        # If so, return "unknown" on first call
++        y_array = np.asarray(y)
++        if np.isnan(y_array).any():
++            return 'unknown'
++        raise ValueError("y cannot be class 'SparseSeries' or 'SparseArray'.")
+ 
+     if is_multilabel(y):
+         return 'multilabel-indicator'

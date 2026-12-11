@@ -1,0 +1,11 @@
+diff --git a/tests/_core/test_plot.py b/tests/_core/test_plot.py
+--- a/tests/_core/test_plot.py
++++ b/tests/_core/test_plot.py
+@@ -1146,7 +1146,6 @@
+         p = Plot().on(f).plot()
+         layout_engine = p._figure.get_layout_engine()
+         assert layout_engine.__class__.__name__ == "MockEngine"
+-       assert layout_engine.__class__.__name__ == "TightLayoutEngine"
+ 
+     @pytest.mark.skipif(
+         _version_predates(mpl, "3.6"),

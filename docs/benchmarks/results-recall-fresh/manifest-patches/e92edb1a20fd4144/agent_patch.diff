@@ -1,0 +1,48 @@
+diff --git a/sklearn/metrics/_plot/precision_recall_curve.py b/sklearn/metrics/_plot/precision_recall_curve.py
+--- a/sklearn/metrics/_plot/precision_recall_curve.py
++++ b/sklearn/metrics/_plot/precision_recall_curve.py
+@@ -5,6 +5,7 @@
+ 
+ from ...utils import check_matplotlib_support
+ from ...utils._response import _get_response_values_binary
++from ...utils.multiclass import type_of_target
+ 
+ 
+ class PrecisionRecallDisplay:
+diff --git a/sklearn/metrics/_plot/roc_curve.py b/sklearn/metrics/_plot/roc_curve.py
+--- a/sklearn/metrics/_plot/roc_curve.py
++++ b/sklearn/metrics/_plot/roc_curve.py
+@@ -4,6 +4,7 @@
+ 
+ from ...utils import check_matplotlib_support
+ from ...utils._response import _get_response_values_binary
++from ...utils.multiclass import type_of_target
+ 
+ 
+ class RocCurveDisplay:
+@@ -279,6 +280,12 @@
+         """
+         check_matplotlib_support(f"{cls.__name__}.from_estimator")
+ 
++        target_type = type_of_target(y)
++        if target_type != "binary":
++            raise ValueError(
++                f"The target y is not binary. Got {target_type} type of target."
++            )
++
+         name = estimator.__class__.__name__ if name is None else name
+ 
+         y_pred, pos_label = _get_response_values_binary(
+@@ -398,6 +405,12 @@
+         """
+         check_matplotlib_support(f"{cls.__name__}.from_predictions")
+ 
++        target_type = type_of_target(y_true)
++        if target_type != "binary":
++            raise ValueError(
++                f"The target y is not binary. Got {target_type} type of target."
++            )
++
+         fpr, tpr, _ = roc_curve(
+             y_true,
+             y_pred,

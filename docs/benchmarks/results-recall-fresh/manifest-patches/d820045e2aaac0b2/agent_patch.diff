@@ -1,0 +1,46 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -689,9 +689,42 @@
+          * output_field: an instance of the model field type that this
+            expression will return, such as IntegerField() or CharField().
+         """
++        if output_field is None:
++            output_field = self._output_field_from_value(value)
+         super().__init__(output_field=output_field)
+         self.value = value
+ 
++    def _output_field_from_value(self, value):
++        """
++        Return the appropriate output_field for the given value based on its
++        type. Used to automatically determine the output_field when not
++        explicitly provided.
++        """
++        if value is None:
++            return None
++        if isinstance(value, bool):
++            return fields.BooleanField()
++        if isinstance(value, int):
++            return fields.IntegerField()
++        if isinstance(value, float):
++            return fields.FloatField()
++        if isinstance(value, str):
++            return fields.CharField()
++        if isinstance(value, bytes):
++            return fields.BinaryField()
++        if isinstance(value, datetime.datetime):
++            return fields.DateTimeField()
++        if isinstance(value, datetime.date):
++            return fields.DateField()
++        if isinstance(value, datetime.time):
++            return fields.TimeField()
++        if isinstance(value, datetime.timedelta):
++            return fields.DurationField()
++        if isinstance(value, Decimal):
++            return fields.DecimalField()
++        # Fall back to a generic Field for other types
++        return None
++
+     def __repr__(self):
+         return "{}({})".format(self.__class__.__name__, self.value)
+ 

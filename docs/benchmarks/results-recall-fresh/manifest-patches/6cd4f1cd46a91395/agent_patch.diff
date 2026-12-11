@@ -1,0 +1,108 @@
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -32,12 +32,13 @@
+ class Q(tree.Node):
+     """
+     Encapsulate filters as objects that can then be combined logically (using
+-    `&` and `|`).
++    `&`, `|`, and `^`).
+     """
+ 
+     # Connection types
+     AND = "AND"
+     OR = "OR"
++    XOR = "XOR"
+     default = AND
+     conditional = True
+ 
+@@ -70,6 +71,9 @@
+     def __and__(self, other):
+         return self._combine(other, self.AND)
+ 
++    def __xor__(self, other):
++        return self._combine(other, self.XOR)
++
+     def __invert__(self):
+         obj = type(self)()
+         obj.add(self, self.AND)
+diff --git a/django/db/models/sql/__init__.py b/django/db/models/sql/__init__.py
+--- a/django/db/models/sql/__init__.py
++++ b/django/db/models/sql/__init__.py
+@@ -1,6 +1,6 @@
+ from django.db.models.sql.query import *  # NOQA
+ from django.db.models.sql.query import Query
+ from django.db.models.sql.subqueries import *  # NOQA
+-from django.db.models.sql.where import AND, OR
++from django.db.models.sql.where import AND, OR, XOR
+ 
+-__all__ = ["Query", "AND", "OR"]
++__all__ = ["Query", "AND", "OR", "XOR"]
+diff --git a/django/db/models/sql/where.py b/django/db/models/sql/where.py
+--- a/django/db/models/sql/where.py
++++ b/django/db/models/sql/where.py
+@@ -9,6 +9,7 @@
+ # Connection types
+ AND = "AND"
+ OR = "OR"
++XOR = "XOR"
+ 
+ 
+ class WhereNode(tree.Node):
+@@ -82,6 +83,56 @@
+         result_params = []
+         if self.connector == AND:
+             full_needed, empty_needed = len(self.children), 1
++        elif self.connector == XOR:
++            # XOR: exactly one child must be true.
++            # For n children: (c1 AND NOT c2 AND NOT c3 ...) OR ... OR (NOT c1 AND NOT c2 AND cn)
++            # This is computed by creating one clause per child, where that child is true
++            # and all others are false, then ORing them together.
++            clauses = []
++            clause_params = []
++            for i, child in enumerate(self.children):
++                # Build: child_i AND NOT(child_0) AND NOT(child_1) ... AND NOT(child_n)
++                clause_parts = []
++                clause_params_i = []
++                for j, other_child in enumerate(self.children):
++                    if i == j:
++                        # Include this child
++                        try:
++                            sql, params = compiler.compile(other_child)
++                        except EmptyResultSet:
++                            # If any child is empty, no result possible
++                            return "", []
++                        clause_parts.append(sql)
++                        clause_params_i.extend(params)
++                    else:
++                        # Negate other children
++                        try:
++                            sql, params = compiler.compile(other_child)
++                        except EmptyResultSet:
++                            # If any non-selected child is empty, it's False,
++                            # so NOT(child) = True, which is fine
++                            continue
++                        if sql:
++                            clause_parts.append("NOT (%s)" % sql)
++                            clause_params_i.extend(params)
++                if clause_parts:
++                    clauses.append(" AND ".join(clause_parts))
++                    clause_params.extend(clause_params_i)
++            if not clauses:
++                return "", []
++            result_params.extend(clause_params)
++            # Check if any clause is empty/full
++            if len(clauses) == 1:
++                result.append(clauses[0])
++            else:
++                result.append("( " + " OR ".join(clauses) + " )")
++            # XOR is false if all children are False or if more than one is True
++            # The formula handles both cases
++            if self.negated:
++                return "(NOT (%s))" % " OR ".join(clauses), result_params
++            if len(clauses) == 1:
++                return result[0], result_params
++            return "(%s)" % " OR ".join(clauses), result_params
+         else:
+             full_needed, empty_needed = 1, len(self.children)
+ 

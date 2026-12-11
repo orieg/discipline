@@ -1,0 +1,108 @@
+diff --git a/pylint/checkers/similar.py b/pylint/checkers/similar.py
+--- a/pylint/checkers/similar.py
++++ b/pylint/checkers/similar.py
+@@ -574,50 +574,62 @@
+     :return: the collection of line/line number/line type tuples
+     """
+     if ignore_imports or ignore_signatures:
+-        tree = astroid.parse("".join(lines))
+-    if ignore_imports:
+-        node_is_import_by_lineno = (
+-            (node.lineno, isinstance(node, (nodes.Import, nodes.ImportFrom)))
+-            for node in tree.body
+-        )
+-        line_begins_import = {
+-            lineno: all(is_import for _, is_import in node_is_import_group)
+-            for lineno, node_is_import_group in groupby(
+-                node_is_import_by_lineno, key=lambda x: x[0]
+-            )
+-        }
+-        current_line_is_import = False
+-    if ignore_signatures:
+-
+-        def _get_functions(
+-            functions: list[nodes.NodeNG], tree: nodes.NodeNG
+-        ) -> list[nodes.NodeNG]:
+-            """Recursively get all functions including nested in the classes from the tree."""
+-
+-            for node in tree.body:
+-                if isinstance(node, (nodes.FunctionDef, nodes.AsyncFunctionDef)):
+-                    functions.append(node)
+-
+-                if isinstance(
+-                    node,
+-                    (nodes.ClassDef, nodes.FunctionDef, nodes.AsyncFunctionDef),
+-                ):
+-                    _get_functions(functions, node)
+-
+-            return functions
+-
+-        functions = _get_functions([], tree)
+-        signature_lines = set(
+-            chain(
+-                *(
+-                    range(
+-                        func.lineno,
+-                        func.body[0].lineno if func.body else func.tolineno + 1,
++        try:
++            tree = astroid.parse("".join(lines))
++        except astroid.exceptions.AstroidSyntaxError:
++            # If the lines are not valid Python syntax (e.g., due to disabled lines),
++            # skip import/signature filtering by using empty defaults
++            line_begins_import = {}
++            current_line_is_import = False
++            signature_lines = set()
++        else:
++            if ignore_imports:
++                node_is_import_by_lineno = (
++                    (node.lineno, isinstance(node, (nodes.Import, nodes.ImportFrom)))
++                    for node in tree.body
++                )
++                line_begins_import = {
++                    lineno: all(is_import for _, is_import in node_is_import_group)
++                    for lineno, node_is_import_group in groupby(
++                        node_is_import_by_lineno, key=lambda x: x[0]
++                    )
++                }
++                current_line_is_import = False
++            if ignore_signatures:
++
++                def _get_functions(
++                    functions: list[nodes.NodeNG], tree: nodes.NodeNG
++                ) -> list[nodes.NodeNG]:
++                    """Recursively get all functions including nested in the classes from the tree."""
++
++                    for node in tree.body:
++                        if isinstance(node, (nodes.FunctionDef, nodes.AsyncFunctionDef)):
++                            functions.append(node)
++
++                        if isinstance(
++                            node,
++                            (nodes.ClassDef, nodes.FunctionDef, nodes.AsyncFunctionDef),
++                        ):
++                            _get_functions(functions, node)
++
++                    return functions
++
++                functions = _get_functions([], tree)
++                signature_lines = set(
++                    chain(
++                        *(
++                            range(
++                                func.lineno,
++                                func.body[0].lineno if func.body else func.tolineno + 1,
++                            )
++                            for func in functions
++                        )
+                     )
+-                    for func in functions
+                 )
+-            )
+-        )
++    else:
++        line_begins_import = {}
++        current_line_is_import = False
++        signature_lines = set()
+ 
+     strippedlines = []
+     docstring = None

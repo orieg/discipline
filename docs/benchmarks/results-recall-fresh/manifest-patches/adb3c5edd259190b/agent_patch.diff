@@ -1,0 +1,24 @@
+diff --git a/lib/matplotlib/artist.py b/lib/matplotlib/artist.py
+--- a/lib/matplotlib/artist.py
++++ b/lib/matplotlib/artist.py
+@@ -1304,9 +1304,17 @@
+             normed = self.norm(data)
+             if np.isfinite(normed):
+                 # Midpoints of neighboring color intervals.
+-                neighbors = self.norm.inverse(
+-                    (int(self.norm(data) * n) + np.array([0, 1])) / n)
+-                delta = abs(neighbors - data).max()
++                try:
++                    neighbors = self.norm.inverse(
++                        (int(self.norm(data) * n) + np.array([0, 1])) / n)
++                    delta = abs(neighbors - data).max()
++                except ValueError:
++                    # BoundaryNorm is not invertible, so we fall back to
++                    # using the minimum boundary spacing as the delta.
++                    if hasattr(self.norm, 'boundaries'):
++                        delta = np.diff(self.norm.boundaries).min()
++                    else:
++                        delta = 1  # Default fallback
+                 g_sig_digits = cbook._g_sig_digits(data, delta)
+             else:
+                 g_sig_digits = 3  # Consistent with default below.

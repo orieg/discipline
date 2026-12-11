@@ -1,0 +1,17 @@
+diff --git a/django/views/debug.py b/django/views/debug.py
+--- a/django/views/debug.py
++++ b/django/views/debug.py
+@@ -394,9 +394,13 @@
+         # Get the exception and all its causes
+         exceptions = []
+         exc_value = self.exc_value
++        seen = {id(exc_value)}
+         while exc_value:
+             exceptions.append(exc_value)
+             exc_value = explicit_or_implicit_cause(exc_value)
++            if exc_value is not None and id(exc_value) in seen:
++                break
++            seen.add(id(exc_value))
+ 
+         frames = []
+         # No exceptions were supplied to ExceptionReporter

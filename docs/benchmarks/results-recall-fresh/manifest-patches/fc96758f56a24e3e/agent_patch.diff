@@ -1,0 +1,12 @@
+diff --git a/seaborn/_compat.py b/seaborn/_compat.py
+--- a/seaborn/_compat.py
++++ b/seaborn/_compat.py
+@@ -146,6 +146,8 @@
+ 
+ def set_layout_engine(fig, engine):
+     """Handle changes to auto layout engine interface in 3.6"""
++    if engine is None:
++        return
+     if hasattr(fig, "set_layout_engine"):
+         fig.set_layout_engine(engine)
+     else:

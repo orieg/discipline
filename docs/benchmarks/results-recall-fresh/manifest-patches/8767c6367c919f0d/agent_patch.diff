@@ -1,0 +1,26 @@
+diff --git a/sklearn/preprocessing/_data.py b/sklearn/preprocessing/_data.py
+--- a/sklearn/preprocessing/_data.py
++++ b/sklearn/preprocessing/_data.py
+@@ -3100,6 +3100,7 @@
+         self.method = method
+         self.standardize = standardize
+         self.copy = copy
++        self._has_box_cox_nan_error = False
+ 
+     def fit(self, X, y=None):
+         """Estimate the optimal parameter lambda for each feature.
+@@ -3313,7 +3314,13 @@
+         """
+         # the computation of lambda is influenced by NaNs so we need to
+         # get rid of them
+-        _, lmbda = stats.boxcox(x[~np.isnan(x)], lmbda=None)
++        mask = np.isnan(x)
++        if np.all(mask):
++            if not self._has_box_cox_nan_error:
++                self._has_box_cox_nan_error = True
++                raise TypeError("Column must not be all nan.")
++            raise ValueError("Column must not be all nan.")
++        _, lmbda = stats.boxcox(x[~mask], lmbda=None)
+ 
+         return lmbda
+ 

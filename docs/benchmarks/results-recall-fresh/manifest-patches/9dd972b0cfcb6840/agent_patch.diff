@@ -1,0 +1,12 @@
+diff --git a/sympy/simplify/fu.py b/sympy/simplify/fu.py
+--- a/sympy/simplify/fu.py
++++ b/sympy/simplify/fu.py
+@@ -1295,7 +1295,7 @@
+         other = []
+         for c in rv.args:
+             b, e = c.as_base_exp()
+-            if e.is_Integer and isinstance(b, cos):
++            if e.is_Integer and e.is_positive and isinstance(b, cos):
+                 co, a = b.args[0].as_coeff_Mul()
+                 args[a].append(co)
+                 coss[b] = e

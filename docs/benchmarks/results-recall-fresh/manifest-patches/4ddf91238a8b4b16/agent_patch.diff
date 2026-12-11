@@ -1,0 +1,17 @@
+diff --git a/sympy/printing/str.py b/sympy/printing/str.py
+--- a/sympy/printing/str.py
++++ b/sympy/printing/str.py
+@@ -796,6 +796,13 @@
+             return "set()"
+         return '{%s}' % args
+ 
++    def _print_FiniteSet(self, s):
++        items = sorted(s.args, key=default_sort_key)
++        return '{%s}' % ', '.join(self._print(item) for item in items)
++
++    def _print_Partition(self, p):
++        return 'Partition(%s)' % ', '.join('{%s}' % ', '.join(self._print(item) for item in sorted(arg.args, key=default_sort_key)) for arg in sorted(p.args, key=default_sort_key))
++
+     def _print_frozenset(self, s):
+         if not s:
+             return "frozenset()"

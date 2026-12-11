@@ -1,0 +1,61 @@
+diff --git a/django/core/management/base.py b/django/core/management/base.py
+--- a/django/core/management/base.py
++++ b/django/core/management/base.py
+@@ -228,6 +228,19 @@
+             self, prog="%s %s" % (os.path.basename(prog_name), subcommand),
+             description=self.help or None,
+         )
++        # Add global arguments (boilerplate) first, then command-specific ones.
++        # The order of _actions is used for help output, so we need to reorder
++        # them later so command-specific options appear before boilerplate ones.
++        self._add_global_arguments(parser)
++        self.add_arguments(parser)
++        # Reorder arguments: command-specific arguments first, then global ones.
++        self._reorder_arguments(parser)
++        return parser
++
++    def _add_global_arguments(self, parser):
++        """
++        Add the global arguments common to all management commands.
++        """
+         parser.add_argument('--version', action='version', version=self.get_version())
+         parser.add_argument(
+             '-v', '--verbosity', action='store', dest='verbosity', default=1,
+@@ -251,8 +264,35 @@
+             '--no-color', action='store_true', dest='no_color',
+             help="Don't colorize the command output.",
+         )
+-        self.add_arguments(parser)
+-        return parser
++
++    def _reorder_arguments(self, parser):
++        """
++        Reorder the parser's actions so that command-specific arguments
++        appear before global (boilerplate) arguments in help output.
++        """
++        # Split actions: help action, command-specific actions, global actions
++        # help action is always at index 0
++        # We need to identify which actions are global (boilerplate)
++        # by checking their dest attributes
++        global_dests = frozenset([
++            'help', 'version', 'verbosity', 'settings', 'pythonpath',
++            'traceback', 'no_color',
++        ])
++
++        # Get help action (always first)
++        help_action = parser._actions[0]
++
++        # Separate command-specific and global actions
++        command_actions = []
++        global_actions = []
++        for action in parser._actions[1:]:  # Skip help action
++            if action.dest in global_dests:
++                global_actions.append(action)
++            else:
++                command_actions.append(action)
++
++        # Reorder: help, command-specific, global
++        parser._actions[:] = [help_action] + command_actions + global_actions
+ 
+     def add_arguments(self, parser):
+         """

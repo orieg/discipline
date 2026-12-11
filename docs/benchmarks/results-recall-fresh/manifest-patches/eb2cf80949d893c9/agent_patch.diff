@@ -1,0 +1,154 @@
+diff --git a/django/forms/widgets.py b/django/forms/widgets.py
+--- a/django/forms/widgets.py
++++ b/django/forms/widgets.py
+@@ -61,19 +61,32 @@
+     def _css(self):
+         css = self._css_lists[0]
+         # filter(None, ...) avoids calling merge with empty dicts.
+-        for obj in filter(None, self._css_lists[1:]):
++        # Merge all lists at once to avoid artificial constraints from
++        # pairwise merging.
++        remaining = list(filter(None, self._css_lists[1:]))
++        if remaining:
++            # Collect all medium types across all lists
++            all_mediums = set(css.keys())
++            for obj in remaining:
++                all_mediums |= obj.keys()
++            # Merge all lists for each medium type
+             css = {
+-                medium: self.merge(css.get(medium, []), obj.get(medium, []))
+-                for medium in css.keys() | obj.keys()
++                medium: self.merge(
++                    *(lst.get(medium, []) for lst in [css] + remaining)
++                )
++                for medium in all_mediums
+             }
+         return css
+ 
+     @property
+     def _js(self):
+         js = self._js_lists[0]
+-        # filter(None, ...) avoids calling merge() with empty lists.
+-        for obj in filter(None, self._js_lists[1:]):
+-            js = self.merge(js, obj)
++        # filter(None, ...) avoids calling merge with empty lists.
++        # Merge all lists at once to avoid artificial constraints from
++        # pairwise merging.
++        remaining = list(filter(None, self._js_lists[1:]))
++        if remaining:
++            js = self.merge(*(js,) + tuple(remaining))
+         return js
+ 
+     def render(self):
+@@ -115,39 +128,84 @@
+         raise KeyError('Unknown media type "%s"' % name)
+ 
+     @staticmethod
+-    def merge(list_1, list_2):
++    def merge(*lists):
+         """
+-        Merge two lists while trying to keep the relative order of the elements.
+-        Warn if the lists have the same two elements in a different relative
+-        order.
++        Merge a number of lists while trying to keep the relative order of the
++        elements. Warn if the lists have the same two elements in a different
++        relative order.
+ 
+         For static assets it can be important to have them included in the DOM
+         in a certain order. In JavaScript you may not be able to reference a
+         global or in CSS you might want to override a style.
+         """
+-        # Start with a copy of list_1.
+-        combined_list = list(list_1)
+-        last_insert_index = len(list_1)
+-        # Walk list_2 in reverse, inserting each element into combined_list if
+-        # it doesn't already exist.
+-        for path in reversed(list_2):
+-            try:
+-                # Does path already exist in the list?
+-                index = combined_list.index(path)
+-            except ValueError:
+-                # Add path to combined_list since it doesn't exist.
+-                combined_list.insert(last_insert_index, path)
+-            else:
+-                if index > last_insert_index:
+-                    warnings.warn(
+-                        'Detected duplicate Media files in an opposite order:\n'
+-                        '%s\n%s' % (combined_list[last_insert_index], combined_list[index]),
+-                        MediaOrderConflictWarning,
+-                    )
+-                # path already exists in the list. Update last_insert_index so
+-                # that the following elements are inserted in front of this one.
+-                last_insert_index = index
+-        return combined_list
++        if not lists:
++            return []
++        if len(lists) == 1:
++            return list(lists[0])
++
++        # Build a graph of ordering constraints from all lists.
++        # An edge from A to B means A must come before B.
++        # We use adjacency lists and in-degree counts.
++        graph = {}  # node -> set of nodes that must come after it
++        in_degree = {}  # node -> number of dependencies
++
++        # Collect all unique elements and their first appearance positions
++        all_elements = set()
++        first_appearance = {}
++        position_counter = 0
++        for lst in lists:
++            for elem in lst:
++                if elem not in first_appearance:
++                    first_appearance[elem] = position_counter
++                    position_counter += 1
++                    all_elements.add(elem)
++
++        for elem in all_elements:
++            graph[elem] = set()
++            in_degree[elem] = 0
++
++        # Add edges based on each list's ordering
++        # Only add direct consecutive edges (not transitive) to avoid duplicates
++        for lst in lists:
++            prev = None
++            for elem in lst:
++                if prev is not None and elem != prev:
++                    if elem not in graph[prev]:
++                        graph[prev].add(elem)
++                        in_degree[elem] += 1
++                prev = elem
++
++        # Topological sort using Kahn's algorithm with FIFO queue.
++        # Elements are added to the queue in the order they become available,
++        # which preserves the input order and avoids artificial constraints.
++        from collections import deque
++        queue = deque()
++        # Add initial available elements in first_appearance order
++        for elem in sorted(all_elements, key=lambda x: first_appearance[x]):
++            if in_degree[elem] == 0:
++                queue.append(elem)
++
++        result = []
++        while queue:
++            node = queue.popleft()
++            result.append(node)
++
++            # Reduce in-degree for dependent nodes
++            for dependent in sorted(graph[node], key=lambda x: first_appearance[x]):
++                in_degree[dependent] -= 1
++                if in_degree[dependent] == 0:
++                    queue.append(dependent)
++
++        # If not all elements are in the result, there's a cycle
++        if len(result) != len(all_elements):
++            # There's a cycle - warn and return the first list as fallback
++            warnings.warn(
++                'Detected duplicate Media files in an opposite order: %s' % (lists,),
++                MediaOrderConflictWarning,
++            )
++            return list(lists[0])
++
++        return result
+ 
+     def __add__(self, other):
+         combined = Media()

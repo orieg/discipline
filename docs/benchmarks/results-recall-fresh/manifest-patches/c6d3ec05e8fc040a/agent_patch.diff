@@ -1,0 +1,18 @@
+diff --git a/sklearn/impute.py b/sklearn/impute.py
+--- a/sklearn/impute.py
++++ b/sklearn/impute.py
+@@ -52,6 +52,14 @@
+             # np.isnan does not work on object dtypes.
+             return _object_dtype_isnan(X)
+ 
++    elif isinstance(value_to_mask, six.string_types):
++        if X.dtype.kind in ("i", "u", "f"):
++            raise ValueError("Input contains a string `missing_values` "
++                             "but X has numeric dtype. "
++                             "The `missing_values` and X types are expected "
++                             "to be both numerical.")
++        return np.equal(X, value_to_mask)
++
+     else:
+         # X == value_to_mask with object dytpes does not always perform
+         # element-wise for old versions of numpy

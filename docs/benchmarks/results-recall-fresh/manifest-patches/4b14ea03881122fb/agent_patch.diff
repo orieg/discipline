@@ -1,0 +1,71 @@
+diff --git a/sphinx/ext/autodoc/preserve_defaults.py b/sphinx/ext/autodoc/preserve_defaults.py
+--- a/sphinx/ext/autodoc/preserve_defaults.py
++++ b/sphinx/ext/autodoc/preserve_defaults.py
+@@ -30,10 +30,14 @@
+         return self.name
+ 
+ 
+-def get_function_def(obj: Any) -> ast.FunctionDef:
++def get_function_def(obj: Any):
+     """Get FunctionDef object from living object.
++
+     This tries to parse original code for living object and returns
+     AST node for given *obj*.
++
++    Returns:
++        A tuple of (source, ast.FunctionDef) or (None, None) if failed.
+     """
+     try:
+         source = inspect.getsource(obj)
+@@ -41,12 +45,12 @@
+             # subject is placed inside class or block.  To read its docstring,
+             # this adds if-block before the declaration.
+             module = ast_parse('if True:\n' + source)
+-            return module.body[0].body[0]  # type: ignore
++            return 'if True:\n' + source, module.body[0].body[0]  # type: ignore
+         else:
+             module = ast_parse(source)
+-            return module.body[0]  # type: ignore
++            return source, module.body[0]  # type: ignore
+     except (OSError, TypeError):  # failed to load source code
+-        return None
++        return None, None
+ 
+ 
+ def update_defvalue(app: Sphinx, obj: Any, bound_method: bool) -> None:
+@@ -55,7 +59,9 @@
+         return
+ 
+     try:
+-        function = get_function_def(obj)
++        source, function = get_function_def(obj)
++        if function is None:
++            return
+         if function.args.defaults or function.args.kw_defaults:
+             sig = inspect.signature(obj)
+             defaults = list(function.args.defaults)
+@@ -64,10 +70,10 @@
+             for i, param in enumerate(parameters):
+                 if param.default is not param.empty:
+                     if param.kind in (param.POSITIONAL_ONLY, param.POSITIONAL_OR_KEYWORD):
+-                        value = DefaultValue(ast_unparse(defaults.pop(0)))  # type: ignore
++                        value = DefaultValue(ast_unparse(defaults.pop(0), source))  # type: ignore
+                         parameters[i] = param.replace(default=value)
+                     else:
+-                        value = DefaultValue(ast_unparse(kw_defaults.pop(0)))  # type: ignore
++                        value = DefaultValue(ast_unparse(kw_defaults.pop(0), source))  # type: ignore
+                         parameters[i] = param.replace(default=value)
+             sig = sig.replace(parameters=parameters)
+             obj.__signature__ = sig
+diff --git a/tests/roots/test-ext-autodoc/target/preserve_defaults.py b/tests/roots/test-ext-autodoc/target/preserve_defaults.py
+--- a/tests/roots/test-ext-autodoc/target/preserve_defaults.py
++++ b/tests/roots/test-ext-autodoc/target/preserve_defaults.py
+@@ -8,7 +8,7 @@
+ def foo(name: str = CONSTANT,
+         sentinel: Any = SENTINEL,
+         now: datetime = datetime.now(),
+-        color: int = 0x000000) -> None:
++        color: int = 0xFFFFFF) -> None:
+     """docstring"""
+ 
+ 

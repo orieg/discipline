@@ -1,0 +1,38 @@
+diff --git a/sklearn/compose/_column_transformer.py b/sklearn/compose/_column_transformer.py
+--- a/sklearn/compose/_column_transformer.py
++++ b/sklearn/compose/_column_transformer.py
+@@ -384,6 +384,8 @@
+                 # replace 'passthrough' with identity transformer and
+                 # skip in case of 'drop'
+                 if trans == "passthrough":
++                    if _is_empty_column_selection(columns):
++                        continue
+                     trans = FunctionTransformer(
+                         accept_sparse=True,
+                         check_inverse=False,
+@@ -588,14 +590,17 @@
+             if old == "drop":
+                 trans = "drop"
+             elif old == "passthrough":
+-                # FunctionTransformer is present in list of transformers,
+-                # so get next transformer, but save original string
+-                func_transformer = next(fitted_transformers)
+-                trans = "passthrough"
+-
+-                # The fitted FunctionTransformer is saved in another attribute,
+-                # so it can be used during transform for set_output.
+-                self._name_to_fitted_passthrough[name] = func_transformer
++                if _is_empty_column_selection(column):
++                    trans = "passthrough"
++                else:
++                    # FunctionTransformer is present in list of transformers,
++                    # so get next transformer, but save original string
++                    func_transformer = next(fitted_transformers)
++                    trans = "passthrough"
++
++                    # The fitted FunctionTransformer is saved in another attribute,
++                    # so it can be used during transform for set_output.
++                    self._name_to_fitted_passthrough[name] = func_transformer
+             elif _is_empty_column_selection(column):
+                 trans = old
+             else:

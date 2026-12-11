@@ -1,0 +1,33 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -182,6 +182,21 @@
+         if isinstance(node, ast.Subscript):
+             if getattr(node.value, 'id', '') in {'Optional', 'Union'}:
+                 return _unparse_pep_604_annotation(node)
++            # Handle Literal with short display (PEP 604 style)
++            if (env and env.config.python_display_short_literal_types and
++                    getattr(node.value, 'id', '') in {'Literal', 'typing.Literal'}):
++                subscript = node.slice
++                if isinstance(subscript, ast.Index):
++                    subscript = subscript.value  # type: ignore[assignment]
++                if isinstance(subscript, ast.Tuple):
++                    result: list[Node] = []
++                    for i, elt in enumerate(subscript.elts):
++                        if i > 0:
++                            result.extend(unparse(ast.BitOr()))
++                        result.extend(unparse(elt))
++                    return result
++                else:
++                    return unparse(subscript)
+             result = unparse(node.value)
+             result.append(addnodes.desc_sig_punctuation('', '['))
+             result.extend(unparse(node.slice))
+@@ -1511,6 +1526,7 @@
+ 
+     app.add_domain(PythonDomain)
+     app.add_config_value('python_use_unqualified_type_names', False, 'env')
++    app.add_config_value('python_display_short_literal_types', False, 'env')
+     app.connect('object-description-transform', filter_meta_fields)
+     app.connect('missing-reference', builtin_resolver, priority=900)
+ 

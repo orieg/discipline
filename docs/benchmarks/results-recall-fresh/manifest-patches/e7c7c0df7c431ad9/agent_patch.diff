@@ -1,0 +1,14 @@
+diff --git a/sympy/simplify/fu.py b/sympy/simplify/fu.py
+--- a/sympy/simplify/fu.py
++++ b/sympy/simplify/fu.py
+@@ -1211,7 +1211,9 @@
+ 
+         if new:
+             rv = Mul(*(new + other + [
+-                cos(k*a, evaluate=False) for a in args for k in args[a]]))
++                cos(k*a, evaluate=False)**coss[cos(k*a, evaluate=False)]
++                for a in args for k in args[a]
++                if coss[cos(k*a, evaluate=False)] > 0]))
+ 
+         return rv
+ 

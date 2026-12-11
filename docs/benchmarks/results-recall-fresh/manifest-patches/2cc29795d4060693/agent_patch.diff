@@ -1,0 +1,129 @@
+diff --git a/lib/matplotlib/axes/_base.py b/lib/matplotlib/axes/_base.py
+--- a/lib/matplotlib/axes/_base.py
++++ b/lib/matplotlib/axes/_base.py
+@@ -239,7 +239,11 @@
+         self._prop_keys = cycler.keys  # This should make a copy
+ 
+     def __call__(self, *args, data=None, **kwargs):
+-        self.axes._process_unit_info(kwargs=kwargs)
++        # Determine which axes to use for unit processing.
++        # This allows parasite axes to use the parent's _get_lines while
++        # still processing units on the correct axes.
++        axes = kwargs.pop("axes", self.axes)
++        axes._process_unit_info(kwargs=kwargs)
+ 
+         for pos_only in "xy":
+             if pos_only in kwargs:
+@@ -309,7 +313,8 @@
+                 this += args[0],
+                 args = args[1:]
+             yield from self._plot_args(
+-                this, kwargs, ambiguous_fmt_datakey=ambiguous_fmt_datakey)
++                this, kwargs, axes=axes,
++                ambiguous_fmt_datakey=ambiguous_fmt_datakey)
+ 
+     def get_next_color(self):
+         """Return the next color in the cycle."""
+@@ -344,17 +349,20 @@
+             if kw.get(k, None) is None:
+                 kw[k] = defaults[k]
+ 
+-    def _makeline(self, x, y, kw, kwargs):
++    def _makeline(self, x, y, kw, kwargs, *, axes=None):
+         kw = {**kw, **kwargs}  # Don't modify the original kw.
+         default_dict = self._getdefaults(set(), kw)
+         self._setdefaults(default_dict, kw)
+         seg = mlines.Line2D(x, y, **kw)
+         return seg, kw
+ 
+-    def _makefill(self, x, y, kw, kwargs):
++    def _makefill(self, x, y, kw, kwargs, *, axes=None):
+         # Polygon doesn't directly support unitized inputs.
+-        x = self.axes.convert_xunits(x)
+-        y = self.axes.convert_yunits(y)
++        # Use provided axes if given, otherwise fall back to self.axes.
++        if axes is None:
++            axes = self.axes
++        x = axes.convert_xunits(x)
++        y = axes.convert_yunits(y)
+ 
+         kw = kw.copy()  # Don't modify the original kw.
+         kwargs = kwargs.copy()
+@@ -404,7 +412,7 @@
+         return seg, kwargs
+ 
+     def _plot_args(self, tup, kwargs, *,
+-                   return_kwargs=False, ambiguous_fmt_datakey=False):
++                   return_kwargs=False, ambiguous_fmt_datakey=False, axes=None):
+         """
+         Process the arguments of ``plot([x], y, [fmt], **kwargs)`` calls.
+ 
+@@ -438,6 +446,10 @@
+             Whether the format string in *tup* could also have been a
+             misspelled data key.
+ 
++        axes : `~matplotlib.axes.Axes`, optional
++            The axes to use for unit conversion. If not provided, uses
++            `self.axes`.
++
+         Returns
+         -------
+         result
+@@ -448,6 +460,9 @@
+             The Artist is either `.Line2D` (if called from ``plot()``) or
+             `.Polygon` otherwise.
+         """
++        if axes is None:
++            axes = self.axes
++
+         if len(tup) > 1 and isinstance(tup[-1], str):
+             # xy is tup with fmt stripped (could still be (y,) only)
+             *xy, fmt = tup
+@@ -495,10 +510,10 @@
+         else:
+             x, y = index_of(xy[-1])
+ 
+-        if self.axes.xaxis is not None:
+-            self.axes.xaxis.update_units(x)
+-        if self.axes.yaxis is not None:
+-            self.axes.yaxis.update_units(y)
++        if axes.xaxis is not None:
++            axes.xaxis.update_units(x)
++        if axes.yaxis is not None:
++            axes.yaxis.update_units(y)
+ 
+         if x.shape[0] != y.shape[0]:
+             raise ValueError(f"x and y must have same first dimension, but "
+@@ -535,7 +550,7 @@
+             labels = [label] * n_datasets
+ 
+         result = (make_artist(x[:, j % ncx], y[:, j % ncy], kw,
+-                              {**kwargs, 'label': label})
++                              {**kwargs, 'label': label}, axes=axes)
+                   for j, label in enumerate(labels))
+ 
+         if return_kwargs:
+diff --git a/lib/mpl_toolkits/axes_grid1/parasite_axes.py b/lib/mpl_toolkits/axes_grid1/parasite_axes.py
+--- a/lib/mpl_toolkits/axes_grid1/parasite_axes.py
++++ b/lib/mpl_toolkits/axes_grid1/parasite_axes.py
+@@ -3,6 +3,7 @@
+ import matplotlib.transforms as mtransforms
+ from matplotlib.transforms import Bbox
+ from .mpl_axes import Axes
++import functools
+ 
+ 
+ class ParasiteAxesBase:
+@@ -18,7 +19,11 @@
+     def clear(self):
+         super().clear()
+         martist.setp(self.get_children(), visible=False)
+-        self._get_lines = self._parent_axes._get_lines
++        # Use functools.partial to bind self to parent's _get_lines.
++        # This allows the parent's _get_lines to be reused while still
++        # processing units on the correct (parasite) axes.
++        self._get_lines = functools.partial(
++            self._parent_axes._get_lines, axes=self)
+         self._parent_axes.callbacks._connect_picklable(
+             "xlim_changed", self._sync_lims)
+         self._parent_axes.callbacks._connect_picklable(

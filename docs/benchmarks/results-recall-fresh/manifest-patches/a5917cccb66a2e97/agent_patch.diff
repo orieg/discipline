@@ -1,0 +1,60 @@
+diff --git a/sympy/ntheory/factor_.py b/sympy/ntheory/factor_.py
+--- a/sympy/ntheory/factor_.py
++++ b/sympy/ntheory/factor_.py
+@@ -11,7 +11,7 @@
+ from sympy.core import sympify
+ from sympy.core.evalf import bitcount
+ from sympy.core.logic import fuzzy_and
+-from sympy.core.numbers import igcd, ilcm, Rational
++from sympy.core.numbers import igcd, ilcm, Rational, Integer
+ from sympy.core.power import integer_nthroot, Pow
+ from sympy.core.mul import Mul
+ from sympy.core.compatibility import as_int, SYMPY_INTS, range
+@@ -1583,7 +1583,7 @@
+     @classmethod
+     def eval(cls, n):
+         n = sympify(n)
+-        if n.is_Integer:
++        if isinstance(n, Integer):
+             if n < 1:
+                 raise ValueError("n must be a positive integer")
+             factors = factorint(n)
+@@ -1591,6 +1591,8 @@
+             for p, k in factors.items():
+                 t *= (p - 1) * p**(k - 1)
+             return t
++        if n.is_integer is False or n.is_positive is False:
++            raise ValueError("n must be a positive integer")
+ 
+     def _eval_is_integer(self):
+         return fuzzy_and([self.args[0].is_integer, self.args[0].is_positive])
+@@ -1628,7 +1630,7 @@
+     @classmethod
+     def eval(cls, n):
+         n = sympify(n)
+-        if n.is_Integer:
++        if isinstance(n, Integer):
+             if n < 1:
+                 raise ValueError("n must be a positive integer")
+             factors = factorint(n)
+@@ -1639,6 +1641,8 @@
+                 else:
+                     t = ilcm(t, (p - 1) * p**(k - 1))
+             return t
++        if n.is_integer is False or n.is_positive is False:
++            raise ValueError("n must be a positive integer")
+ 
+     def _eval_is_integer(self):
+         return fuzzy_and([self.args[0].is_integer, self.args[0].is_positive])
+diff --git a/sympy/ntheory/tests/test_factor_.py b/sympy/ntheory/tests/test_factor_.py
+--- a/sympy/ntheory/tests/test_factor_.py
++++ b/sympy/ntheory/tests/test_factor_.py
+@@ -301,7 +301,7 @@
+ def test_totient():
+     assert [totient(k) for k in range(1, 12)] == \
+         [1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10]
+-    assert totient(5005) == 2881
++    assert totient(5005) == 2880
+     assert totient(5006) == 2502
+     assert totient(5009) == 5008
+     assert totient(2**100) == 2**99

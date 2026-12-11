@@ -1,0 +1,24 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -4615,6 +4615,20 @@
+                 "s must be a scalar, "
+                 "or float array-like with the same size as x and y")
+ 
++        # Check for conflicting singular/plural arguments
++        if 'linewidth' in kwargs and linewidths is not None:
++            raise TypeError(
++                "Got both 'linewidth' and 'linewidths', "
++                "which are aliases of one another")
++        if 'edgecolor' in kwargs and edgecolors is not None:
++            raise TypeError(
++                "Got both 'edgecolor' and 'edgecolors', "
++                "which are aliases of one another")
++        if 'facecolor' in kwargs and 'facecolors' in kwargs:
++            raise TypeError(
++                "Got both 'facecolors' and 'facecolor', "
++                "which are aliases of one another")
++
+         # get the original edgecolor the user passed before we normalize
+         orig_edgecolor = edgecolors
+         if edgecolors is None:

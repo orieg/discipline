@@ -1,0 +1,34 @@
+diff --git a/sympy/physics/vector/frame.py b/sympy/physics/vector/frame.py
+--- a/sympy/physics/vector/frame.py
++++ b/sympy/physics/vector/frame.py
+@@ -530,27 +530,19 @@
+ 
+     def _dcm(self, parent, parent_orient):
+         # Reset the _dcm_cache of this frame, and remove it from the
+-        # _dcm_caches of the frames it is linked to. Also remove it from the
+-        # _dcm_dict of its parent
++        # _dcm_caches of the frames it is linked to.
+         frames = self._dcm_cache.keys()
+-        dcm_dict_del = []
+         dcm_cache_del = []
+         for frame in frames:
+-            if frame in self._dcm_dict:
+-                dcm_dict_del += [frame]
+             dcm_cache_del += [frame]
+-        for frame in dcm_dict_del:
+-            del frame._dcm_dict[self]
+         for frame in dcm_cache_del:
+             del frame._dcm_cache[self]
+         # Add the dcm relationship to _dcm_dict
+-        self._dcm_dict = self._dlist[0] = {}
+         self._dcm_dict.update({parent: parent_orient.T})
+         parent._dcm_dict.update({self: parent_orient})
+         # Also update the dcm cache after resetting it
+-        self._dcm_cache = {}
+-        self._dcm_cache.update({parent: parent_orient.T})
+-        parent._dcm_cache.update({self: parent_orient})
++        self._dcm_cache = {parent: parent_orient.T}
++        parent._dcm_cache = {self: parent_orient}
+ 
+     def orient_axis(self, parent, axis, angle):
+         """Sets the orientation of this reference frame with respect to a

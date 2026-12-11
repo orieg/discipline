@@ -1,0 +1,45 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -1,5 +1,6 @@
+ import os
+ import sys
++import warnings
+ from itertools import takewhile
+ 
+ from django.apps import apps
+@@ -18,6 +19,7 @@
+ from django.db.migrations.state import ProjectState
+ from django.db.migrations.utils import get_migration_name_timestamp
+ from django.db.migrations.writer import MigrationWriter
++from django.db.utils import OperationalError
+ 
+ 
+ class Command(BaseCommand):
+@@ -88,9 +90,7 @@
+ 
+         # Raise an error if any migrations are applied before their dependencies.
+         consistency_check_labels = {config.label for config in apps.get_app_configs()}
+-        # Non-default databases are only checked if database routers used.
+-        aliases_to_check = connections if settings.DATABASE_ROUTERS else [DEFAULT_DB_ALIAS]
+-        for alias in sorted(aliases_to_check):
++        for alias in sorted(connections):
+             connection = connections[alias]
+             if (connection.settings_dict['ENGINE'] != 'django.db.backends.dummy' and any(
+                     # At least one model must be migrated to the database.
+@@ -98,7 +98,14 @@
+                     for app_label in consistency_check_labels
+                     for model in apps.get_app_config(app_label).get_models()
+             )):
+-                loader.check_consistent_history(connection)
++                try:
++                    loader.check_consistent_history(connection)
++                except OperationalError as e:
++                    warnings.warn(
++                        "Got an error checking a consistent migration history "
++                        "performed for database connection '%s': %s" % (alias, e),
++                        RuntimeWarning,
++                    )
+ 
+         # Before anything else, see if there's conflicting apps and drop out
+         # hard if there are any and they don't want to merge

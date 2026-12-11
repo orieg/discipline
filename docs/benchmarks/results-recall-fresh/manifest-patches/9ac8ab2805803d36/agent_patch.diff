@@ -1,0 +1,36 @@
+diff --git a/sklearn/utils/tests/test_validation.py b/sklearn/utils/tests/test_validation.py
+--- a/sklearn/utils/tests/test_validation.py
++++ b/sklearn/utils/tests/test_validation.py
+@@ -359,7 +359,6 @@
+     X_df = pd.DataFrame(X)
+     assert check_array(X_df).dtype == np.float32
+     assert check_array(X_df, dtype=FLOAT_DTYPES).dtype == np.float32
+-   assert check_array(X_df).dtype == np.float64
+ 
+     X_df.iloc[:, 0] = X_df.iloc[:, 0].astype(np.float16)
+     assert_array_equal(X_df.dtypes,
+diff --git a/sklearn/utils/validation.py b/sklearn/utils/validation.py
+--- a/sklearn/utils/validation.py
++++ b/sklearn/utils/validation.py
+@@ -465,6 +465,21 @@
+         if dtype_orig is not None and dtype_orig in dtype:
+             # no dtype conversion required
+             dtype = None
++        elif dtypes_orig is not None:
++            # Check if the DataFrame's dtypes are all in the list of accepted
++            # dtypes. If so, use the common dtype that numpy would produce.
++            # This preserves the dtype for DataFrames with homogeneous dtypes
++            # (e.g., all float32) and handles mixed dtypes via numpy's
++            # type promotion rules.
++            try:
++                common_dtype = np.result_type(*dtypes_orig)
++                if common_dtype in dtype:
++                    dtype = None
++                else:
++                    dtype = dtype[0]
++            except TypeError:
++                # np.result_type may fail with object dtypes
++                dtype = dtype[0]
+         else:
+             # dtype conversion required. Let's select the first element of the
+             # list of accepted types.

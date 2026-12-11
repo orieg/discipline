@@ -1,0 +1,50 @@
+diff --git a/django/contrib/messages/storage/cookie.py b/django/contrib/messages/storage/cookie.py
+--- a/django/contrib/messages/storage/cookie.py
++++ b/django/contrib/messages/storage/cookie.py
+@@ -1,4 +1,6 @@
++import base64
+ import json
++import zlib
+ 
+ from django.conf import settings
+ from django.contrib.messages.storage.base import BaseStorage, Message
+@@ -153,8 +155,23 @@
+         """
+         if messages or encode_empty:
+             encoder = MessageEncoder()
+-            value = encoder.encode(messages)
+-            return self.signer.sign(value)
++            value = encoder.encode(messages).encode('utf-8')
++            # Use base64 encoding to ensure the cookie value is RFC 6265
++            # compliant (no special characters like backslash, comma,
++            # semicolon, or double quotes).
++            # Also compress to reduce the size.
++            is_compressed = False
++            # Avoid zlib dependency unless compress is being used.
++            compressed = zlib.compress(value)
++            if len(compressed) < len(value):
++                value = compressed
++                is_compressed = True
++            # Use base64 encoding, prepend '.' if compressed (like Django's
++            # signing module).
++            base64d = base64.urlsafe_b64encode(value).decode()
++            if is_compressed:
++                base64d = '.' + base64d
++            return self.signer.sign(base64d)
+ 
+     def _decode(self, data):
+         """
+@@ -174,6 +191,13 @@
+             decoded = self._legacy_decode(data)
+         if decoded:
+             try:
++                # New format includes base64 encoding for RFC 6265 compliance.
++                decoded_bytes = base64.urlsafe_b64decode(decoded + '==')
++                return json.loads(decoded_bytes.decode('utf-8'), cls=MessageDecoder)
++            except (json.JSONDecodeError, ValueError):
++                pass
++            try:
++                # Legacy format: no base64 encoding, just JSON.
+                 return json.loads(decoded, cls=MessageDecoder)
+             except json.JSONDecodeError:
+                 pass

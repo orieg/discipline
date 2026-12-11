@@ -1,0 +1,24 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -1926,8 +1926,20 @@
+                         id='models.W038',
+                     )
+                 )
++        errors.extend(cls._check_constraints_local_fields())
+         return errors
+ 
++    @classmethod
++    def _check_constraints_local_fields(cls):
++        from django.db.models import UniqueConstraint
++        # Collect all fields from all constraints that have a 'fields' attribute.
++        # Currently, only UniqueConstraint has fields.
++        fields = []
++        for constraint in cls._meta.constraints:
++            if isinstance(constraint, UniqueConstraint):
++                fields.extend(constraint.fields)
++        return cls._check_local_fields(fields, 'constraints')
++
+ 
+ ############################################
+ # HELPER FUNCTIONS (CURRIED MODEL METHODS) #

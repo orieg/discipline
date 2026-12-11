@@ -1,0 +1,47 @@
+diff --git a/django/contrib/admin/sites.py b/django/contrib/admin/sites.py
+--- a/django/contrib/admin/sites.py
++++ b/django/contrib/admin/sites.py
+@@ -543,6 +543,16 @@
+ 
+         return app_list
+ 
++    def get_log_entries(self, request):
++        from django.contrib.admin.models import LogEntry
++        from django.contrib.contenttypes.models import ContentType
++
++        return LogEntry.objects.filter(
++            content_type__in=ContentType.objects.get_for_models(
++                *self._registry.keys()
++            ).values()
++        ).select_related("content_type", "user")[:10]
++
+     def index(self, request, extra_context=None):
+         """
+         Display the main admin index page, which lists all of the installed
+@@ -555,6 +565,7 @@
+             "title": self.index_title,
+             "subtitle": None,
+             "app_list": app_list,
++            "log_entries": self.get_log_entries(request),
+             **(extra_context or {}),
+         }
+ 
+diff --git a/django/contrib/admin/templates/admin/index.html b/django/contrib/admin/templates/admin/index.html
+--- a/django/contrib/admin/templates/admin/index.html
++++ b/django/contrib/admin/templates/admin/index.html
+@@ -22,13 +22,11 @@
+     <div class="module" id="recent-actions-module">
+         <h2>{% translate 'Recent actions' %}</h2>
+         <h3>{% translate 'My actions' %}</h3>
+-            {% load log %}
+-            {% get_admin_log 10 as admin_log for_user user %}
+-            {% if not admin_log %}
++            {% if not log_entries %}
+             <p>{% translate 'None available' %}</p>
+             {% else %}
+             <ul class="actionlist">
+-            {% for entry in admin_log %}
++            {% for entry in log_entries %}
+             <li class="{% if entry.is_addition %}addlink{% endif %}{% if entry.is_change %}changelink{% endif %}{% if entry.is_deletion %}deletelink{% endif %}">
+                 {% if entry.is_deletion or not entry.get_admin_url %}
+                     {{ entry.object_repr }}

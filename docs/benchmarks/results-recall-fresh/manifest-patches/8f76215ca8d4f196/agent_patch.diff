@@ -1,0 +1,52 @@
+diff --git a/astropy/io/fits/hdu/hdulist.py b/astropy/io/fits/hdu/hdulist.py
+--- a/astropy/io/fits/hdu/hdulist.py
++++ b/astropy/io/fits/hdu/hdulist.py
+@@ -383,6 +383,48 @@
+     def __exit__(self, type, value, traceback):
+         self.close()
+ 
++    def copy(self):
++        """
++        Returns a shallow copy of the `HDUList`.
++
++        A shallow copy of a container replaces the container with a
++        new container of the same type (in the case of `HDUList`,
++        a new `HDUList` object), but does not recursively copy
++        the contained objects.
++
++        Returns
++        -------
++        hdulist : `HDUList`
++            A shallow copy of the current `HDUList`.
++        """
++        return self.__copy__()
++
++    def __copy__(self):
++        """
++        Returns a shallow copy of the `HDUList`.
++
++        A shallow copy of a container replaces the container with a
++        new container of the same type (in the case of `HDUList`,
++        a new `HDUList` object), but does not recursively copy
++        the contained objects.
++        """
++        import copy
++
++        # Create a new HDUList with the same elements (shallow copy)
++        # The HDU objects themselves are shared, not copied
++        new_hdulist = self.__class__([copy.copy(hdu) if i == 0 else hdu
++                                      for i, hdu in enumerate(self)])
++
++        # Copy the internal state
++        new_hdulist._file = self._file
++        new_hdulist._data = self._data
++        new_hdulist._save_backup = self._save_backup
++        new_hdulist._open_kwargs = self._open_kwargs.copy()
++        new_hdulist._in_read_next_hdu = self._in_read_next_hdu
++        new_hdulist._read_all = self._read_all
++
++        return new_hdulist
++
+     @classmethod
+     def fromfile(cls, fileobj, mode=None, memmap=None,
+                  save_backup=False, cache=True, lazy_load_hdus=True,

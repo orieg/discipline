@@ -1,0 +1,37 @@
+diff --git a/lib/matplotlib/pyplot.py b/lib/matplotlib/pyplot.py
+--- a/lib/matplotlib/pyplot.py
++++ b/lib/matplotlib/pyplot.py
+@@ -59,7 +59,7 @@
+ from matplotlib import cbook
+ from matplotlib import _docstring
+ from matplotlib.backend_bases import FigureCanvasBase, MouseButton
+-from matplotlib.figure import Figure, figaspect
++from matplotlib.figure import Figure, SubFigure, figaspect
+ from matplotlib.gridspec import GridSpec, SubplotSpec
+ from matplotlib import rcParams, rcParamsDefault, get_backend, rcParamsOrig
+ from matplotlib.rcsetup import interactive_bk as _interactive_bk
+@@ -758,6 +758,12 @@
+             raise ValueError("The passed figure is not managed by pyplot")
+         _pylab_helpers.Gcf.set_active(num.canvas.manager)
+         return num
++    elif isinstance(num, SubFigure):
++        num = num.figure
++        if num.canvas.manager is None:
++            raise ValueError("The passed subfigure's figure is not managed by pyplot")
++        _pylab_helpers.Gcf.set_active(num.canvas.manager)
++        return num
+ 
+     allnums = get_fignums()
+     next_num = max(allnums) + 1 if allnums else 1
+@@ -1087,7 +1093,10 @@
+     """
+     Set the current Axes to *ax* and the current Figure to the parent of *ax*.
+     """
+-    figure(ax.figure)
++    fig = ax.figure
++    if isinstance(fig, SubFigure):
++        fig = fig.figure
++    figure(fig)
+     ax.figure.sca(ax)
+ 
+ 

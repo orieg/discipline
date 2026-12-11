@@ -1,0 +1,38 @@
+diff --git a/django/db/backends/postgresql/operations.py b/django/db/backends/postgresql/operations.py
+--- a/django/db/backends/postgresql/operations.py
++++ b/django/db/backends/postgresql/operations.py
+@@ -117,14 +117,22 @@
+     def set_time_zone_sql(self):
+         return "SET TIME ZONE %s"
+ 
+-    def sql_flush(self, style, tables, sequences, allow_cascade=False):
++    def sql_flush(self, style, tables, sequences, reset_sequences=False, allow_cascade=False):
+         if tables:
+             # Perform a single SQL 'TRUNCATE x, y, z...;' statement.  It allows
+             # us to truncate tables referenced by a foreign key in any other
+             # table.
+             tables_sql = ', '.join(
+                 style.SQL_FIELD(self.quote_name(table)) for table in tables)
+-            if allow_cascade:
++            if reset_sequences:
++                sql = ['%s %s %s;' % (
++                    style.SQL_KEYWORD('TRUNCATE'),
++                    tables_sql,
++                    style.SQL_KEYWORD('RESTART IDENTITY') + (
++                        (' ' + style.SQL_KEYWORD('CASCADE')) if allow_cascade else ''
++                    ),
++                )]
++            elif allow_cascade:
+                 sql = ['%s %s %s;' % (
+                     style.SQL_KEYWORD('TRUNCATE'),
+                     tables_sql,
+@@ -135,7 +143,8 @@
+                     style.SQL_KEYWORD('TRUNCATE'),
+                     tables_sql,
+                 )]
+-            sql.extend(self.sequence_reset_by_name_sql(style, sequences))
++            if not reset_sequences:
++                sql.extend(self.sequence_reset_by_name_sql(style, sequences))
+             return sql
+         else:
+             return []

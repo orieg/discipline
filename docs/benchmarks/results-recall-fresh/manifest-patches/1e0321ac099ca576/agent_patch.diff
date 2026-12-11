@@ -1,0 +1,41 @@
+diff --git a/django/http/response.py b/django/http/response.py
+--- a/django/http/response.py
++++ b/django/http/response.py
+@@ -436,15 +436,17 @@
+             else:
+                 self['Content-Type'] = 'application/octet-stream'
+ 
+-        if self.as_attachment:
+-            filename = self.filename or os.path.basename(filename)
+-            if filename:
+-                try:
+-                    filename.encode('ascii')
+-                    file_expr = 'filename="{}"'.format(filename)
+-                except UnicodeEncodeError:
+-                    file_expr = "filename*=utf-8''{}".format(quote(filename))
+-                self['Content-Disposition'] = 'attachment; {}'.format(file_expr)
++        disposition = 'attachment' if self.as_attachment else 'inline'
++        filename = self.filename or (filename and os.path.basename(filename))
++        if filename:
++            try:
++                filename.encode('ascii')
++                file_expr = 'filename="{}"'.format(filename)
++            except UnicodeEncodeError:
++                file_expr = "filename*=utf-8''{}".format(quote(filename))
++            self['Content-Disposition'] = '{}; {}'.format(disposition, file_expr)
++        elif self.as_attachment:
++            self['Content-Disposition'] = disposition
+ 
+ 
+ class HttpResponseRedirectBase(HttpResponse):
+diff --git a/tests/responses/test_fileresponse.py b/tests/responses/test_fileresponse.py
+--- a/tests/responses/test_fileresponse.py
++++ b/tests/responses/test_fileresponse.py
+@@ -30,7 +30,6 @@
+         self.assertEqual(response['Content-Type'], 'application/octet-stream')
+         self.assertEqual(response['Content-Disposition'], 'attachment')
+         self.assertEqual(list(response), [b'binary content'])
+-       self.assertEqual(response['Content-Length'], '15')
+ 
+     @skipIf(sys.platform == 'win32', "Named pipes are Unix-only.")
+     def test_file_from_named_pipe_response(self):

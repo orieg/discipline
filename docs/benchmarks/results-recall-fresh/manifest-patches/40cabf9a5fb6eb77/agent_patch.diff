@@ -1,0 +1,31 @@
+diff --git a/sklearn/metrics/cluster/unsupervised.py b/sklearn/metrics/cluster/unsupervised.py
+--- a/sklearn/metrics/cluster/unsupervised.py
++++ b/sklearn/metrics/cluster/unsupervised.py
+@@ -344,9 +344,24 @@
+ 
+     centroid_distances = pairwise_distances(centroids)
+ 
+-    if np.allclose(intra_dists, 0) or np.allclose(centroid_distances, 0):
+-        return 0.0
++    # Replace 0 by np.inf to avoid warning "divide by zero"
++    centroid_distances[centroid_distances == 0] = np.inf
+ 
+     score = (intra_dists[:, None] + intra_dists) / centroid_distances
++
++    # Handle the 0/0 case: when both intra-cluster distance sum and
++    # centroid distance are 0 (meaning all centroids coincide and
++    # all clusters have zero spread), we define the ratio as 1.0
++    # We need to handle off-diagonal elements separately since the
++    # diagonal (self-distance) is not considered in the formula
++    n_labels = len(intra_dists)
++    zero_spread = intra_dists == 0
++    # Off-diagonal mask where both clusters have zero spread
++    off_diag_zero_spread = np.logical_and.outer(zero_spread, zero_spread)
++    off_diag_zero_spread[np.eye(n_labels, dtype=bool)] = False
++    score[off_diag_zero_spread] = 1.0
++
++    # Replace inf by nan so it's not taken into account by nanmax
+     score[score == np.inf] = np.nan
+-    return np.mean(np.nanmax(score, axis=1))
++
++    return np.nan_to_num(np.mean(np.nanmax(score, axis=1)))

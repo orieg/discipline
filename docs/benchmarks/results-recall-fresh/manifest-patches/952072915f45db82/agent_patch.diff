@@ -1,0 +1,59 @@
+diff --git a/lib/matplotlib/widgets.py b/lib/matplotlib/widgets.py
+--- a/lib/matplotlib/widgets.py
++++ b/lib/matplotlib/widgets.py
+@@ -821,26 +821,30 @@
+             verts[2] = vmax, .75
+             verts[3] = vmax, .25
+ 
+-    def _min_in_bounds(self, min):
+-        """Ensure the new min value is between valmin and self.val[1]."""
++    def _min_in_bounds(self, min, max_=None):
++        """Ensure the new min value is between valmin and *max_*."""
+         if min <= self.valmin:
+             if not self.closedmin:
+                 return self.val[0]
+             min = self.valmin
+ 
+-        if min > self.val[1]:
+-            min = self.val[1]
++        if max_ is None:
++            max_ = self.val[1]
++        if min > max_:
++            min = max_
+         return self._stepped_value(min)
+ 
+-    def _max_in_bounds(self, max):
+-        """Ensure the new max value is between valmax and self.val[0]."""
++    def _max_in_bounds(self, max, min_=None):
++        """Ensure the new max value is between valmax and *min_*."""
+         if max >= self.valmax:
+             if not self.closedmax:
+                 return self.val[1]
+             max = self.valmax
+ 
+-        if max <= self.val[0]:
+-            max = self.val[0]
++        if min_ is None:
++            min_ = self.val[0]
++        if max <= min_:
++            max = min_
+         return self._stepped_value(max)
+ 
+     def _value_in_bounds(self, vals):
+@@ -948,8 +952,15 @@
+         val = np.sort(val)
+         _api.check_shape((2,), val=val)
+         vmin, vmax = val
++        # Temporarily update self.val to avoid circular dependencies in bounds checking
++        old_val = self.val
++        self.val = val
+         vmin = self._min_in_bounds(vmin)
+-        vmax = self._max_in_bounds(vmax)
++        vmax = self._max_in_bounds(vmax, vmin)
++        # Ensure vmin <= vmax after bounds checking
++        if vmin > vmax:
++            vmin, vmax = vmax, vmin
++        self.val = old_val
+         self._update_selection_poly(vmin, vmax)
+         if self.orientation == "vertical":
+             self._handles[0].set_ydata([vmin])

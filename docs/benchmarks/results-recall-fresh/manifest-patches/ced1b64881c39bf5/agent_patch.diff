@@ -1,0 +1,40 @@
+diff --git a/pylint/config/option.py b/pylint/config/option.py
+--- a/pylint/config/option.py
++++ b/pylint/config/option.py
+@@ -17,6 +17,9 @@
+ def _regexp_validator(_, name, value):
+     if hasattr(value, "pattern"):
+         return value
++    # Normalize path separators to forward slashes for cross-platform compatibility
++    # This allows patterns to work on both Linux and Windows without duplication
++    value = value.replace("\\", "/")
+     return re.compile(value)
+ 
+ 
+diff --git a/pylint/lint/expand_modules.py b/pylint/lint/expand_modules.py
+--- a/pylint/lint/expand_modules.py
++++ b/pylint/lint/expand_modules.py
+@@ -33,6 +33,8 @@
+ 
+ def _is_in_ignore_list_re(element: str, ignore_list_re: List[Pattern]) -> bool:
+     """determines if the element is matched in a regex ignore-list"""
++    # Normalize path to use forward slashes for cross-platform compatibility
++    element = element.replace(os.sep, "/")
+     for file_pattern in ignore_list_re:
+         if file_pattern.match(element):
+             return True
+diff --git a/pylint/utils/utils.py b/pylint/utils/utils.py
+--- a/pylint/utils/utils.py
++++ b/pylint/utils/utils.py
+@@ -251,7 +251,10 @@
+     for provider in checker.linter.options_providers:
+         for options in provider.options:
+             if options[0] == option:
+-                return getattr(provider.config, option.replace("-", "_"))
++                # Use the 'dest' key if present, otherwise use option name
++                opt_dict = options[1] if len(options) > 1 else {}
++                dest = opt_dict.get("dest", option.replace("-", "_"))
++                return getattr(provider.config, dest)
+     return default
+ 
+ 

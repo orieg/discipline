@@ -1,0 +1,40 @@
+diff --git a/sklearn/impute.py b/sklearn/impute.py
+--- a/sklearn/impute.py
++++ b/sklearn/impute.py
+@@ -33,6 +33,10 @@
+                          " both numerical. Got X.dtype={} and "
+                          " type(missing_values)={}."
+                          .format(X.dtype, type(missing_values)))
++    elif X.dtype.kind in ("U", "S") and isinstance(missing_values, numbers.Real):
++        raise ValueError("MissingIndicator does not support data with dtype "
++                         "'{}' and missing_values of type '{}'."
++                         .format(X.dtype, type(missing_values)))
+ 
+ 
+ def _get_mask(X, value_to_mask):
+@@ -549,9 +553,11 @@
+         """
+         if not is_scalar_nan(self.missing_values):
+             force_all_finite = True
++            dtype = None
+         else:
+             force_all_finite = "allow-nan"
+-        X = check_array(X, accept_sparse=('csc', 'csr'),
++            dtype = FLOAT_DTYPES
++        X = check_array(X, accept_sparse=('csc', 'csr'), dtype=dtype,
+                         force_all_finite=force_all_finite)
+         _check_inputs_dtype(X, self.missing_values)
+ 
+@@ -591,9 +597,11 @@
+ 
+         if not is_scalar_nan(self.missing_values):
+             force_all_finite = True
++            dtype = None
+         else:
+             force_all_finite = "allow-nan"
+-        X = check_array(X, accept_sparse=('csc', 'csr'),
++            dtype = FLOAT_DTYPES
++        X = check_array(X, accept_sparse=('csc', 'csr'), dtype=dtype,
+                         force_all_finite=force_all_finite)
+         _check_inputs_dtype(X, self.missing_values)
+ 

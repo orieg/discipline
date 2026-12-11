@@ -1,0 +1,34 @@
+diff --git a/django/middleware/common.py b/django/middleware/common.py
+--- a/django/middleware/common.py
++++ b/django/middleware/common.py
+@@ -34,7 +34,7 @@
+     def process_request(self, request):
+         """
+         Check for denied User-Agents and rewrite the URL based on
+-        settings.APPEND_SLASH and settings.PREPEND_WWW
++        settings.APPEND_SLASH and settings.PREPEND_WWW.
+         """
+ 
+         # Check for denied User-Agents
+@@ -50,14 +50,15 @@
+         redirect_url = ("%s://www.%s" % (request.scheme, host)) if must_prepend else ""
+ 
+         # Check if a slash should be appended
+-        if self.should_redirect_with_slash(request):
+-            path = self.get_full_path_with_slash(request)
+-        else:
+-            path = request.get_full_path()
++        # Only check if we're already redirecting for PREPEND_WWW to avoid
++        # unnecessary urlconf lookups for successful requests
++        if redirect_url and self.should_redirect_with_slash(request):
++            redirect_url += self.get_full_path_with_slash(request)
++        elif redirect_url:
++            redirect_url += request.get_full_path()
+ 
+         # Return a redirect if necessary
+-        if redirect_url or path != request.get_full_path():
+-            redirect_url += path
++        if redirect_url:
+             return self.response_redirect_class(redirect_url)
+ 
+     def should_redirect_with_slash(self, request):

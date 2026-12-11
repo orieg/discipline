@@ -1,0 +1,89 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -21,7 +21,7 @@
+ from django.db.models.expressions import Case, Expression, F, Value, When
+ from django.db.models.fields import AutoField
+ from django.db.models.functions import Cast, Trunc
+-from django.db.models.query_utils import FilteredRelation, InvalidQuery, Q
++from django.db.models.query_utils import FilteredRelation, Q
+ from django.db.models.sql.constants import CURSOR, GET_ITERATOR_CHUNK_SIZE
+ from django.db.utils import NotSupportedError
+ from django.utils import timezone
+@@ -1455,7 +1455,7 @@
+         try:
+             model_init_names, model_init_pos, annotation_fields = self.resolve_model_init_order()
+             if self.model._meta.pk.attname not in model_init_names:
+-                raise InvalidQuery('Raw query must include the primary key')
++                raise exceptions.FieldDoesNotExist('Raw query must include the primary key')
+             model_cls = self.model
+             fields = [self.model_fields.get(c) for c in self.columns]
+             converters = compiler.get_converters([
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -8,10 +8,13 @@
+ import copy
+ import functools
+ import inspect
++import warnings
+ from collections import namedtuple
+ 
++from django.core.exceptions import FieldError
+ from django.db.models.constants import LOOKUP_SEP
+ from django.utils import tree
++from django.utils.deprecation import RemovedInDjango50Warning
+ 
+ # PathInfo is used when converting lookups (fk__somecol). The contents
+ # describe the relation in Model terms (model Options and Fields for both
+@@ -20,8 +23,19 @@
+ 
+ 
+ class InvalidQuery(Exception):
+-    """The query passed to raw() isn't a safe query to use with raw()."""
+-    pass
++    """
++    Deprecated - used internally by Django and should not be raised directly.
++    This exception will be removed in Django 5.0.
++    """
++
++    def __init__(self, *args, **kwargs):
++        warnings.warn(
++            'django.db.models.query_utils.InvalidQuery is deprecated, '
++            'use django.core.exceptions.FieldError instead.',
++            RemovedInDjango50Warning,
++            stacklevel=2,
++        )
++        super().__init__(*args, **kwargs)
+ 
+ 
+ def subclasses(cls):
+@@ -233,10 +247,10 @@
+     if load_fields:
+         if field.attname not in load_fields:
+             if restricted and field.name in requested:
+-                raise InvalidQuery("Field %s.%s cannot be both deferred"
+-                                   " and traversed using select_related"
+-                                   " at the same time." %
+-                                   (field.model._meta.object_name, field.name))
++                raise FieldError("Field %s.%s cannot be both deferred"
++                                 " and traversed using select_related"
++                                 " at the same time." %
++                                 (field.model._meta.object_name, field.name))
+     return True
+ 
+ 
+diff --git a/django/utils/deprecation.py b/django/utils/deprecation.py
+--- a/django/utils/deprecation.py
++++ b/django/utils/deprecation.py
+@@ -10,6 +10,10 @@
+     pass
+ 
+ 
++class RemovedInDjango50Warning(PendingDeprecationWarning):
++    pass
++
++
+ class warn_about_renamed_method:
+     def __init__(self, class_name, old_method_name, new_method_name, deprecation_warning):
+         self.class_name = class_name

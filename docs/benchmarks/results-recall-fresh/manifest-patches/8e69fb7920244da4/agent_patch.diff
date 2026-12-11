@@ -1,0 +1,22 @@
+diff --git a/sympy/simplify/fu.py b/sympy/simplify/fu.py
+--- a/sympy/simplify/fu.py
++++ b/sympy/simplify/fu.py
+@@ -1210,8 +1210,16 @@
+             c[:] = no
+ 
+         if new:
+-            rv = Mul(*(new + other + [
+-                cos(k*a, evaluate=False) for a in args for k in args[a]]))
++            cos_args = []
++            for a in args:
++                for k in args[a]:
++                    cos_key = cos(a*k, evaluate=False)
++                    exp = coss[cos_key]
++                    if exp == 1:
++                        cos_args.append(cos_key)
++                    elif exp > 1:
++                        cos_args.append(cos_key**exp)
++            rv = Mul(*(new + other + cos_args))
+ 
+         return rv
+ 

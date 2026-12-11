@@ -1,0 +1,24 @@
+diff --git a/django/utils/dateparse.py b/django/utils/dateparse.py
+--- a/django/utils/dateparse.py
++++ b/django/utils/dateparse.py
+@@ -16,7 +16,7 @@
+ 
+ time_re = _lazy_re_compile(
+     r'(?P<hour>\d{1,2}):(?P<minute>\d{1,2})'
+-    r'(?::(?P<second>\d{1,2})(?:[\.,](?P<microsecond>\d{1,6})\d{0,6})?)?'
++    r'(?::(?P<second>\d{1,2})(?:[\.,](?P<microsecond>\d{1,6})\d{0,6})?)?$'
+ )
+ 
+ datetime_re = _lazy_re_compile(
+diff --git a/tests/utils_tests/test_dateparse.py b/tests/utils_tests/test_dateparse.py
+--- a/tests/utils_tests/test_dateparse.py
++++ b/tests/utils_tests/test_dateparse.py
+@@ -20,7 +20,7 @@
+ 
+     def test_parse_time(self):
+         # Valid inputs
+-        self.assertEqual(parse_time('09:15:00'), time(9, 16))
++        self.assertEqual(parse_time('09:15:00'), time(9, 15))
+         self.assertEqual(parse_time('10:10'), time(10, 10))
+         self.assertEqual(parse_time('10:20:30.400'), time(10, 20, 30, 400000))
+         self.assertEqual(parse_time('10:20:30,400'), time(10, 20, 30, 400000))

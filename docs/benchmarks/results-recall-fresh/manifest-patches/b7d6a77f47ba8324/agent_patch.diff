@@ -1,0 +1,12 @@
+diff --git a/lib/matplotlib/pyplot.py b/lib/matplotlib/pyplot.py
+--- a/lib/matplotlib/pyplot.py
++++ b/lib/matplotlib/pyplot.py
+@@ -1087,7 +1087,7 @@
+     """
+     Set the current Axes to *ax* and the current Figure to the parent of *ax*.
+     """
+-    figure(ax.figure)
++    figure(ax.figure.figure)
+     ax.figure.sca(ax)
+ 
+ 

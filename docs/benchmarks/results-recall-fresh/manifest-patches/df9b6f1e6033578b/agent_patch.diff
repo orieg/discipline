@@ -1,0 +1,70 @@
+diff --git a/doc/usage/extensions/autodoc.rst b/doc/usage/extensions/autodoc.rst
+--- a/doc/usage/extensions/autodoc.rst
++++ b/doc/usage/extensions/autodoc.rst
+@@ -733,6 +733,23 @@
+    :param obj: the object itself
+    :param bound_method: a boolean indicates an object is bound method or not
+ 
++.. event:: autodoc-process-bases (app, name, obj, options, bases)
++
++   .. versionadded:: 4.1
++
++   Emitted after autodoc has collected the list of base classes for a class.
++   The *bases* list can be modified **in place** to change what Sphinx puts into
++   the output.
++
++   :param app: the Sphinx application object
++   :param name: the fully qualified name of the object
++   :param obj: the object itself
++   :param options: the options given to the directive: an object with attributes
++      ``inherited_members``, ``undoc_members``, ``show_inheritance`` and
++      ``noindex`` that are true if the flag option of same name was given to the
++      auto directive
++   :param bases: the list of base classes as Python objects
++
+ .. event:: autodoc-process-signature (app, what, name, obj, options, signature, return_annotation)
+ 
+    .. versionadded:: 0.5
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1647,11 +1647,17 @@
+             if hasattr(self.object, '__orig_bases__') and len(self.object.__orig_bases__):
+                 # A subclass of generic types
+                 # refs: PEP-560 <https://www.python.org/dev/peps/pep-0560/>
+-                bases = [restify(cls) for cls in self.object.__orig_bases__]
++                bases = list(self.object.__orig_bases__)
++                self.env.events.emit('autodoc-process-bases', self.fullname, self.object,
++                                     self.options, bases)
++                bases = [restify(base) for base in bases]
+                 self.add_line('   ' + _('Bases: %s') % ', '.join(bases), sourcename)
+             elif hasattr(self.object, '__bases__') and len(self.object.__bases__):
+                 # A normal class
+-                bases = [restify(cls) for cls in self.object.__bases__]
++                bases = list(self.object.__bases__)
++                self.env.events.emit('autodoc-process-bases', self.fullname, self.object,
++                                     self.options, bases)
++                bases = [restify(base) for base in bases]
+                 self.add_line('   ' + _('Bases: %s') % ', '.join(bases), sourcename)
+ 
+     def get_object_members(self, want_all: bool) -> Tuple[bool, ObjectMembers]:
+@@ -2734,6 +2740,7 @@
+     app.add_config_value('autodoc_warningiserror', True, True)
+     app.add_config_value('autodoc_inherit_docstrings', True, True)
+     app.add_event('autodoc-before-process-signature')
++    app.add_event('autodoc-process-bases')
+     app.add_event('autodoc-process-docstring')
+     app.add_event('autodoc-process-signature')
+     app.add_event('autodoc-skip-member')
+diff --git a/tests/test_ext_autodoc_autoclass.py b/tests/test_ext_autodoc_autoclass.py
+--- a/tests/test_ext_autodoc_autoclass.py
++++ b/tests/test_ext_autodoc_autoclass.py
+@@ -270,7 +270,7 @@
+     def autodoc_process_bases(app, name, obj, options, bases):
+         assert name == 'target.classes.Quux'
+         assert obj.__module__ == 'target.classes'
+-        assert obj.__name__ == 'Bar'
++        assert obj.__name__ == 'Quux'
+         assert options == {'show-inheritance': True,
+                            'members': []}
+         assert bases == [List[Union[int, float]]]

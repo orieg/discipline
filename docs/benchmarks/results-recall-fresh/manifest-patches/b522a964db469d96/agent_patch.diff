@@ -1,0 +1,23 @@
+diff --git a/src/_pytest/pastebin.py b/src/_pytest/pastebin.py
+--- a/src/_pytest/pastebin.py
++++ b/src/_pytest/pastebin.py
+@@ -65,7 +65,7 @@
+     from urllib.request import urlopen
+     from urllib.parse import urlencode
+ 
+-    params = {"code": contents, "lexer": "python3", "expiry": "1week"}
++    params = {"code": contents, "lexer": "text", "expiry": "1week"}
+     url = "https://bpaste.net"
+     try:
+         response = (
+diff --git a/testing/test_pastebin.py b/testing/test_pastebin.py
+--- a/testing/test_pastebin.py
++++ b/testing/test_pastebin.py
+@@ -170,7 +170,6 @@
+         assert "lexer=%s" % lexer in data.decode()
+         assert "code=full-paste-contents" in data.decode()
+         assert "expiry=1week" in data.decode()
+-       assert result == "https://bpaste.net/show/other"
+ 
+     def test_create_new_paste_failure(self, pastebin, monkeypatch):
+         import io

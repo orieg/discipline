@@ -1,0 +1,96 @@
+diff --git a/django/core/management/commands/diffsettings.py b/django/core/management/commands/diffsettings.py
+--- a/django/core/management/commands/diffsettings.py
++++ b/django/core/management/commands/diffsettings.py
+@@ -1,3 +1,5 @@
++from difflib import unified_diff
++
+ from django.core.management.base import BaseCommand
+ 
+ 
+@@ -25,6 +27,14 @@
+                 "compare against Django's default settings."
+             ),
+         )
++        parser.add_argument(
++            '--output', dest='output', metavar='TYPE', default='difflines',
++            choices=('difflines', 'unified'),
++            help=(
++                'Type of output. Choose from "difflines" (the default) or "unified" '
++                '(unified diff format).'
++            ),
++        )
+ 
+     def handle(self, **options):
+         # Inspired by Postfix's "postconf -n".
+@@ -37,12 +47,70 @@
+         default = options['default']
+         default_settings = module_to_dict(Settings(default) if default else global_settings)
+ 
++        if options['output'] == 'unified':
++            return self.handle_unified(user_settings, default_settings, options['all'])
++        else:
++            return self.handle_difflines(user_settings, default_settings, options['all'])
++
++    def handle_difflines(self, user_settings, default_settings, all_settings):
+         output = []
+         for key in sorted(user_settings):
+             if key not in default_settings:
+                 output.append("%s = %s  ###" % (key, user_settings[key]))
+             elif user_settings[key] != default_settings[key]:
+                 output.append("%s = %s" % (key, user_settings[key]))
+-            elif options['all']:
++            elif all_settings:
+                 output.append("### %s = %s" % (key, user_settings[key]))
+         return '\n'.join(output)
++
++    def handle_unified(self, user_settings, default_settings, all_settings):
++        # Collect lines for unified diff format
++        user_lines = []
++        default_lines = []
++
++        # Process all keys from both user and default settings
++        all_keys = sorted(set(user_settings.keys()) | set(default_settings.keys()))
++
++        for key in all_keys:
++            in_user = key in user_settings
++            in_default = key in default_settings
++
++            if in_user and in_default:
++                if user_settings[key] != default_settings[key]:
++                    default_lines.append("%s = %s" % (key, default_settings[key]))
++                    user_lines.append("%s = %s" % (key, user_settings[key]))
++                elif all_settings:
++                    # Matching settings shown only with --all
++                    default_lines.append("%s = %s" % (key, user_settings[key]))
++                    user_lines.append("%s = %s" % (key, user_settings[key]))
++            elif in_user and not in_default:
++                # New setting in user settings
++                user_lines.append("%s = %s" % (key, user_settings[key]))
++            # If in default but not in user, and not --all, skip it
++
++        if not all_settings:
++            # For non--all mode, we need to filter out lines that are the same
++            # This is tricky because we need to show only differences
++            result_lines = []
++            user_iter = iter(user_lines)
++            default_iter = iter(default_lines)
++
++            for key in all_keys:
++                in_user = key in user_settings
++                in_default = key in default_settings
++
++                if in_user and in_default:
++                    if user_settings[key] != default_settings[key]:
++                        result_lines.append("- %s = %s" % (key, default_settings[key]))
++                        result_lines.append("+ %s = %s" % (key, user_settings[key]))
++                elif in_user and not in_default:
++                    result_lines.append("+ %s = %s" % (key, user_settings[key]))
++        else:
++            # For --all mode, show everything with proper prefixes
++            result_lines = []
++            for line in default_lines:
++                result_lines.append("- " + line)
++            for line in user_lines:
++                result_lines.append("+ " + line)
++
++        return '\n'.join(result_lines)

@@ -1,0 +1,69 @@
+diff --git a/sklearn/preprocessing/_encoders.py b/sklearn/preprocessing/_encoders.py
+--- a/sklearn/preprocessing/_encoders.py
++++ b/sklearn/preprocessing/_encoders.py
+@@ -12,6 +12,7 @@
+ 
+ from .. import get_config as _get_config
+ from ..base import BaseEstimator, TransformerMixin
++from ..exceptions import NotFittedError
+ from ..externals import six
+ from ..utils import check_array
+ from ..utils import deprecated
+@@ -411,6 +412,10 @@
+             _transform_selected(X, self._legacy_fit_transform, self.dtype,
+                                 self._categorical_features,
+                                 copy=True)
++            # In legacy mode with no categorical features, categories_ is not set
++            # by _legacy_fit_transform, so set it to an empty list
++            if not hasattr(self, 'categories_'):
++                self.categories_ = []
+             return self
+         else:
+             self._fit(X, handle_unknown=self.handle_unknown)
+@@ -498,9 +503,17 @@
+         self._handle_deprecations(X)
+ 
+         if self._legacy_mode:
+-            return _transform_selected(
++            _transform_selected(
+                 X, self._legacy_fit_transform, self.dtype,
+                 self._categorical_features, copy=True)
++            # In legacy mode with no categorical features, categories_ is not set
++            # by _legacy_fit_transform, so set it to an empty list
++            if not hasattr(self, 'categories_'):
++                self.categories_ = []
++            # Return the transformed X
++            return _transform_selected(
++                X, self._legacy_transform, self.dtype,
++                self._categorical_features, copy=True)
+         else:
+             return self.fit(X).transform(X)
+ 
+@@ -591,6 +604,16 @@
+         X_out : sparse matrix if sparse=True else a 2-d array
+             Transformed input.
+         """
++        # In legacy mode, _legacy_mode is set during fit, even when
++        # no categorical features are present. In new mode, categories_ is
++        # always set during fit.
++        if not (hasattr(self, 'categories_') or
++                hasattr(self, '_legacy_mode')):
++            raise NotFittedError(
++                "This OneHotEncoder instance is not fitted yet. "
++                "Call 'fit' with appropriate arguments before using this method."
++            )
++
+         if self._legacy_mode:
+             return _transform_selected(X, self._legacy_transform, self.dtype,
+                                        self._categorical_features,
+@@ -679,7 +702,9 @@
+         output_feature_names : array of string, length n_output_features
+ 
+         """
+-        check_is_fitted(self, 'categories_')
++        # In legacy mode with no categorical features, categories_ is not set
++        if not hasattr(self, 'categories_'):
++            return np.array(list(), dtype=object)
+         cats = self.categories_
+         if input_features is None:
+             input_features = ['x%d' % i for i in range(len(cats))]

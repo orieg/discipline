@@ -1,0 +1,20 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -572,6 +572,16 @@
+         else:
+             return super(NumPyPrinter, self)._print_Pow(expr)
+ 
++    def _print_MatPow(self, expr):
++        if expr.exp.is_integer:
++            return '%s(%s, %s)' % (self._module_format('numpy.linalg.matrix_power'),
++                                   self._print(expr.base), self._print(expr.exp))
++        else:
++            return super(NumPyPrinter, self)._print_MatPow(expr)
++
++    def _print_Inverse(self, expr):
++        return '%s(%s)' % (self._module_format('numpy.linalg.inv'), self._print(expr.args[0]))
++
+     def _print_arg(self, expr):
+         return "%s(%s)" % (self._module_format('numpy.angle'), self._print(expr.args[0]))
+ 

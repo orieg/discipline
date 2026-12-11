@@ -1,0 +1,32 @@
+diff --git a/sklearn/tree/_export.py b/sklearn/tree/_export.py
+--- a/sklearn/tree/_export.py
++++ b/sklearn/tree/_export.py
+@@ -924,8 +924,8 @@
+ @validate_params(
+     {
+         "decision_tree": [DecisionTreeClassifier, DecisionTreeRegressor],
+-        "feature_names": [list, None],
+-        "class_names": [list, None],
++        "feature_names": ["array-like", None],
++        "class_names": ["array-like", None],
+         "max_depth": [Interval(Integral, 0, None, closed="left"), None],
+         "spacing": [Interval(Integral, 1, None, closed="left"), None],
+         "decimals": [Interval(Integral, 0, None, closed="left"), None],
+@@ -1015,7 +1015,7 @@
+             class_names = decision_tree.classes_
+         elif len(class_names) != len(decision_tree.classes_):
+             raise ValueError(
+-                "When `class_names` is a list, it should contain as"
++                "When `class_names` is an array, it should contain as"
+                 " many items as `decision_tree.classes_`. Got"
+                 f" {len(class_names)} while the tree was fitted with"
+                 f" {len(decision_tree.classes_)} classes."
+@@ -1037,7 +1037,7 @@
+     else:
+         value_fmt = "{}{} value: {}\n"
+ 
+-    if feature_names:
++    if feature_names is not None:
+         feature_names_ = [
+             feature_names[i] if i != _tree.TREE_UNDEFINED else None
+             for i in tree_.feature

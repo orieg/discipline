@@ -1,0 +1,29 @@
+diff --git a/astropy/coordinates/angles.py b/astropy/coordinates/angles.py
+--- a/astropy/coordinates/angles.py
++++ b/astropy/coordinates/angles.py
+@@ -575,6 +575,10 @@
+             angles = self
+         lower = u.degree.to(angles.unit, -90.0)
+         upper = u.degree.to(angles.unit, 90.0)
++        # Cast bounds to the dtype of angles to avoid issues with float32
++        # values near the boundary due to floating-point precision differences
++        lower = np.asarray(lower, dtype=angles.dtype)
++        upper = np.asarray(upper, dtype=angles.dtype)
+         # This invalid catch block can be removed when the minimum numpy
+         # version is >= 1.19 (NUMPY_LT_1_19)
+         with np.errstate(invalid='ignore'):
+diff --git a/astropy/coordinates/tests/test_angles.py b/astropy/coordinates/tests/test_angles.py
+--- a/astropy/coordinates/tests/test_angles.py
++++ b/astropy/coordinates/tests/test_angles.py
+@@ -1128,10 +1128,9 @@
+         expected_value = -expected_value
+ 
+     result = Latitude(value, u.rad, dtype=dtype)
+-   assert result.unit == u.deg
++    assert result.unit == u.rad
+     assert result.value == expected_value
+     assert result.dtype == expected_dtype
+-    assert result.unit == u.rad
+ 
+ 
+ @pytest.mark.parametrize(

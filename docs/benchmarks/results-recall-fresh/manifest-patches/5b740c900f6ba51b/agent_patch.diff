@@ -1,0 +1,35 @@
+diff --git a/django/db/backends/postgresql/operations.py b/django/db/backends/postgresql/operations.py
+--- a/django/db/backends/postgresql/operations.py
++++ b/django/db/backends/postgresql/operations.py
+@@ -42,6 +42,11 @@
+ 
+     def _convert_field_to_tz(self, field_name, tzname):
+         if settings.USE_TZ:
++            # If tzname is in the format 'UTC+HH:MM' (from datetime.timezone),
++            # PostgreSQL would interpret it as POSIX-style timezone (inverted).
++            # Convert it to '+HH:MM' format which PostgreSQL interprets correctly.
++            if tzname and tzname.startswith('UTC'):
++                tzname = tzname[3:]
+             field_name = "%s AT TIME ZONE '%s'" % (field_name, tzname)
+         return field_name
+ 
+diff --git a/django/db/backends/sqlite3/base.py b/django/db/backends/sqlite3/base.py
+--- a/django/db/backends/sqlite3/base.py
++++ b/django/db/backends/sqlite3/base.py
+@@ -408,6 +408,16 @@
+     if conn_tzname:
+         dt = dt.replace(tzinfo=pytz.timezone(conn_tzname))
+     if tzname is not None and tzname != conn_tzname:
++        # If tzname is in the format 'UTC+HH:MM' (from datetime.timezone),
++        # convert it to a pytz-compatible fixed offset timezone.
++        if tzname.startswith('UTC'):
++            offset_str = tzname[3:]
++            if offset_str:  # 'UTC' has no offset
++                sign = 1 if offset_str[0] == '+' else -1
++                parts = offset_str[1:].split(':')
++                hours = int(parts[0])
++                minutes = int(parts[1]) if len(parts) > 1 else 0
++                tzname = pytz.FixedOffset(sign * (hours * 60 + minutes))
+         dt = timezone.localtime(dt, pytz.timezone(tzname))
+     return dt
+ 

@@ -1,0 +1,55 @@
+diff --git a/django/contrib/auth/checks.py b/django/contrib/auth/checks.py
+--- a/django/contrib/auth/checks.py
++++ b/django/contrib/auth/checks.py
+@@ -101,6 +101,7 @@
+         models = chain.from_iterable(app_config.get_models() for app_config in app_configs)
+ 
+     Permission = apps.get_model('auth', 'Permission')
++    permission_codename_max_length = Permission._meta.get_field('codename').max_length
+     permission_name_max_length = Permission._meta.get_field('name').max_length
+     errors = []
+ 
+@@ -126,6 +127,24 @@
+                     id='auth.E007',
+                 )
+             )
++        # Check builtin permission codename length.
++        if builtin_permissions:
++            builtin_codename_max_length = max(len(codename) for codename in builtin_permissions)
++            if builtin_codename_max_length > permission_codename_max_length:
++                builtin_codename_name_max_length = (
++                    permission_codename_max_length - (builtin_codename_max_length - len(opts.model_name))
++                )
++                errors.append(
++                    checks.Error(
++                        "The name of model '%s.%s' must be at most %d characters "
++                        "for its builtin permission codenames to be at most %d characters." % (
++                            opts.app_label, opts.object_name,
++                            builtin_codename_name_max_length, permission_codename_max_length
++                        ),
++                        obj=model,
++                        id='auth.E011',
++                    )
++                )
+         codenames = set()
+         for codename, name in opts.permissions:
+             # Check custom permission name length.
+@@ -139,6 +158,18 @@
+                         id='auth.E008',
+                     )
+                 )
++            # Check custom permission codename length.
++            if len(codename) > permission_codename_max_length:
++                errors.append(
++                    checks.Error(
++                        "The permission codenamed '%s' of model '%s.%s' "
++                        "is longer than %d characters." % (
++                            codename, opts.app_label, opts.object_name, permission_codename_max_length
++                        ),
++                        obj=model,
++                        id='auth.E999',
++                    )
++                )
+             # Check custom permissions codename clashing.
+             if codename in builtin_permissions:
+                 errors.append(

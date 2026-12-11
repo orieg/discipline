@@ -1,0 +1,200 @@
+diff --git a/src/_pytest/tmpdir.py b/src/_pytest/tmpdir.py
+--- a/src/_pytest/tmpdir.py
++++ b/src/_pytest/tmpdir.py
+@@ -4,7 +4,11 @@
+ import sys
+ import tempfile
+ from pathlib import Path
++from typing import Dict
++from typing import List
+ from typing import Optional
++from typing import Set
++from typing import TYPE_CHECKING
+ 
+ import attr
+ 
+@@ -19,6 +23,9 @@
+ from _pytest.fixtures import FixtureRequest
+ from _pytest.monkeypatch import MonkeyPatch
+ 
++if TYPE_CHECKING:
++    from _pytest.reports import TestReport
++
+ 
+ @final
+ @attr.s(init=False)
+@@ -31,10 +38,16 @@
+     _given_basetemp = attr.ib(type=Optional[Path])
+     _trace = attr.ib()
+     _basetemp = attr.ib(type=Optional[Path])
++    _retention_count = attr.ib(type=int)
++    _retention_policy = attr.ib(type=str)
++    _test_dirs: Dict[str, Path] = attr.ib(factory=dict)
++    _test_outcomes: Dict[str, str] = attr.ib(factory=dict)
+ 
+     def __init__(
+         self,
+         given_basetemp: Optional[Path],
++        retention_count: int,
++        retention_policy: str,
+         trace,
+         basetemp: Optional[Path] = None,
+         *,
+@@ -50,6 +63,8 @@
+             self._given_basetemp = Path(os.path.abspath(str(given_basetemp)))
+         self._trace = trace
+         self._basetemp = basetemp
++        self._retention_count = retention_count
++        self._retention_policy = retention_policy
+ 
+     @classmethod
+     def from_config(
+@@ -65,6 +80,8 @@
+         check_ispytest(_ispytest)
+         return cls(
+             given_basetemp=config.option.basetemp,
++            retention_count=config.getini("tmp_path_retention_count"),
++            retention_policy=config.getini("tmp_path_retention_policy"),
+             trace=config.trace.get("tmpdir"),
+             _ispytest=True,
+         )
+@@ -75,7 +92,9 @@
+             raise ValueError(f"{basename} is not a normalized and relative path")
+         return basename
+ 
+-    def mktemp(self, basename: str, numbered: bool = True) -> Path:
++    def mktemp(
++        self, basename: str, numbered: bool = True, *, testnode: str = ""
++    ) -> Path:
+         """Create a new temporary directory managed by the factory.
+ 
+         :param basename:
+@@ -87,6 +106,10 @@
+             means that this function will create directories named ``"foo-0"``,
+             ``"foo-1"``, ``"foo-2"`` and so on.
+ 
++        :param testnode:
++            The test node id for which the directory is created (optional, used
++            for tracking with retention policy).
++
+         :returns:
+             The path to the new directory.
+         """
+@@ -97,8 +120,39 @@
+         else:
+             p = make_numbered_dir(root=self.getbasetemp(), prefix=basename, mode=0o700)
+             self._trace("mktemp", p)
++        # Track test directory for cleanup based on retention policy
++        if testnode:
++            self._test_dirs[testnode] = p
+         return p
+ 
++    def cleanup_test_dirs(self, testnode: str, outcome: str) -> None:
++        """Clean up test directory based on the test outcome.
++        
++        :param testnode:
++            The test node id.
++        :param outcome:
++            The test outcome: "passed", "failed", or "skipped".
++        """
++        if self._retention_policy != "failed":
++            return
++        
++        test_dir = self._test_dirs.pop(testnode, None)
++        if test_dir is not None and test_dir.exists():
++            if outcome == "passed":
++                # Remove the directory if test passed
++                rm_rf(test_dir)
++            # If test failed, keep the directory
++
++    def cleanup_testdir(self, testnode: str) -> None:
++        """Clean up test directory regardless of outcome.
++        
++        :param testnode:
++            The test node id.
++        """
++        test_dir = self._test_dirs.pop(testnode, None)
++        if test_dir is not None and test_dir.exists():
++            rm_rf(test_dir)
++
+     def getbasetemp(self) -> Path:
+         """Return the base temporary directory, creating it if needed.
+ 
+@@ -171,6 +225,21 @@
+         return None
+ 
+ 
++def pytest_addoption(parser: "Parser") -> None:
++    """Add options for tmp_path retention policy."""
++    parser.addini(
++        "tmp_path_retention_count",
++        default="3",
++        type="string",
++        help="Number of temporary directories to retain (0=never clean up)",
++    )
++    parser.addini(
++        "tmp_path_retention_policy",
++        default="all",
++        help="tmp_path retention policy: 'all' keeps all, 'failed' keeps only failed test dirs",
++    )
++
++
+ def pytest_configure(config: Config) -> None:
+     """Create a TempPathFactory and attach it to the config object.
+ 
+@@ -196,7 +265,7 @@
+     name = re.sub(r"[\W]", "_", name)
+     MAXVAL = 30
+     name = name[:MAXVAL]
+-    return factory.mktemp(name, numbered=True)
++    return factory.mktemp(name, numbered=True, testnode=request.node.nodeid)
+ 
+ 
+ @fixture
+@@ -214,3 +283,46 @@
+     """
+ 
+     return _mk_tmp(request, tmp_path_factory)
++
++
++def pytest_runtest_logreport(report: "TestReport") -> None:
++    """Handle cleanup of test directories based on test outcome."""
++    if report.when != "teardown":
++        return
++    
++    config = report.config
++    if not hasattr(config, "_tmp_path_factory"):
++        return
++    
++    factory = config._tmp_path_factory
++    if factory._retention_policy != "failed":
++        return
++    
++    # Get the test node id from the report
++    nodeid = report.nodeid
++    
++    # Determine the outcome from the report
++    if report.failed:
++        outcome = "failed"
++    elif report.skipped:
++        outcome = "skipped"
++    else:
++        outcome = "passed"
++    
++    factory.cleanup_test_dirs(nodeid, outcome)
++
++
++def pytest_sessionfinish(session: "Session", exitstatus: int) -> None:
++    """Clean up base directory if all tests passed and retention policy is 'failed'."""
++    config = session.config
++    if not hasattr(config, "_tmp_path_factory"):
++        return
++    
++    factory = config._tmp_path_factory
++    if factory._retention_policy != "failed":
++        return
++    
++    # If there are no test dirs left (all passed), clean up the base directory
++    if not factory._test_dirs and factory._basetemp is not None:
++        rm_rf(factory._basetemp)
++        factory._basetemp = None

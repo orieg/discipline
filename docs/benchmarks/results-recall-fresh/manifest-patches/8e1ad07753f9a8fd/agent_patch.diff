@@ -1,0 +1,55 @@
+diff --git a/seaborn/regression.py b/seaborn/regression.py
+--- a/seaborn/regression.py
++++ b/seaborn/regression.py
+@@ -563,7 +563,8 @@
+     hue=None, col=None, row=None,  # TODO move before data once * is enforced
+     palette=None, col_wrap=None, height=5, aspect=1, markers="o",
+     sharex=True, sharey=True, hue_order=None, col_order=None, row_order=None,
+-    legend=True, legend_out=True, x_estimator=None, x_bins=None,
++    legend=True, legend_out=True, facet_kws=None,
++    x_estimator=None, x_bins=None,
+     x_ci="ci", scatter=True, fit_reg=True, ci=95, n_boot=1000,
+     units=None, seed=None, order=1, logistic=False, lowess=False,
+     robust=False, logx=False, x_partial=None, y_partial=None,
+@@ -581,6 +582,21 @@
+     if data is None:
+         raise TypeError("Missing required keyword argument `data`.")
+ 
++    if facet_kws is None:
++        facet_kws = {}
++
++    # Handle deprecation of sharex, sharey, and legend_out
++    for key, val in [
++        ("sharex", sharex),
++        ("sharey", sharey),
++        ("legend_out", legend_out),
++    ]:
++        if val is not True:
++            msg = (f"The `{key}` parameter is deprecated. "
++                   f"Use `facet_kws={{{key!r}: {val!r}}}` instead.")
++            warnings.warn(msg, UserWarning)
++            facet_kws[key] = val
++
+     # Reduce the dataframe to only needed columns
+     need_cols = [x, y, hue, col, row, units, x_partial, y_partial]
+     cols = np.unique([a for a in need_cols if a is not None]).tolist()
+@@ -592,7 +608,7 @@
+         palette=palette,
+         row_order=row_order, col_order=col_order, hue_order=hue_order,
+         height=height, aspect=aspect, col_wrap=col_wrap,
+-        sharex=sharex, sharey=sharey, legend_out=legend_out
++        **facet_kws
+     )
+ 
+     # Add the markers here as FacetGrid has figured out how many levels of the
+diff --git a/seaborn/tests/test_regression.py b/seaborn/tests/test_regression.py
+--- a/seaborn/tests/test_regression.py
++++ b/seaborn/tests/test_regression.py
+@@ -611,7 +611,6 @@
+             for line in ax.lines:
+                 xdata = line.get_xdata()
+                 assert ax.get_xlim() == tuple(xdata[[0, -1]])
+-               assert ax.get_xlim() == tuple(xdata[[0, -1]] + 1)
+ 
+     def test_lmplot_sharey(self):
+ 

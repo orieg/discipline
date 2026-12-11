@@ -1,0 +1,33 @@
+diff --git a/sklearn/inspection/_plot/partial_dependence.py b/sklearn/inspection/_plot/partial_dependence.py
+--- a/sklearn/inspection/_plot/partial_dependence.py
++++ b/sklearn/inspection/_plot/partial_dependence.py
+@@ -247,6 +247,7 @@
+         X,
+         features,
+         *,
++        sample_weight=None,
+         categorical_features=None,
+         feature_names=None,
+         target=None,
+@@ -337,6 +338,13 @@
+             with `kind='average'`). Each tuple must be of size 2.
+             If any entry is a string, then it must be in ``feature_names``.
+ 
++        sample_weight : array-like of shape (n_samples,), default=None
++            Sample weights are used to calculate weighted means when averaging the
++            model output. If `None`, then samples are equally weighted. Note that
++            `sample_weight` does not change the individual predictions.
++
++            .. versionadded:: 1.4
++
+         categorical_features : array-like of shape (n_features,) or shape \
+                 (n_categorical_features,), dtype={bool, int, str}, default=None
+             Indicates the categorical features.
+@@ -693,6 +701,7 @@
+                 estimator,
+                 X,
+                 fxs,
++                sample_weight=sample_weight,
+                 feature_names=feature_names,
+                 categorical_features=categorical_features,
+                 response_method=response_method,

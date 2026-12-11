@@ -1,0 +1,33 @@
+diff --git a/django/contrib/messages/storage/cookie.py b/django/contrib/messages/storage/cookie.py
+--- a/django/contrib/messages/storage/cookie.py
++++ b/django/contrib/messages/storage/cookie.py
+@@ -5,6 +5,7 @@
+ from django.core import signing
+ from django.http import SimpleCookie
+ from django.utils.crypto import constant_time_compare, salted_hmac
++from django.utils.encoding import force_bytes
+ from django.utils.safestring import SafeData, mark_safe
+ 
+ 
+@@ -154,7 +155,7 @@
+         if messages or encode_empty:
+             encoder = MessageEncoder()
+             value = encoder.encode(messages)
+-            return self.signer.sign(value)
++            return self.signer.sign(signing.b64_encode(value.encode()).decode())
+ 
+     def _decode(self, data):
+         """
+@@ -174,6 +175,12 @@
+             decoded = self._legacy_decode(data)
+         if decoded:
+             try:
++                # First, try to base64 decode for RFC 6265 compliance.
++                # If that fails, use the decoded value directly (old format).
++                try:
++                    decoded = signing.b64_decode(force_bytes(decoded)).decode('utf-8')
++                except Exception:
++                    pass
+                 return json.loads(decoded, cls=MessageDecoder)
+             except json.JSONDecodeError:
+                 pass

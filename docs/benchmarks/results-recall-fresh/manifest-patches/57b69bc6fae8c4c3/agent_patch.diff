@@ -1,0 +1,136 @@
+diff --git a/astropy/constants/__init__.py b/astropy/constants/__init__.py
+--- a/astropy/constants/__init__.py
++++ b/astropy/constants/__init__.py
+@@ -15,6 +15,7 @@
+ """
+ 
+ import itertools
++import copy
+ 
+ # Hack to make circular imports with units work
+ try:
+@@ -52,3 +53,112 @@
+     __doc__ += '\n'.join(_lines)
+ 
+ del _lines, _nm, _c
++
++
++# Store all available constants module names
++__all__ = ['set_enabled_constants', 'Constant', 'EMConstant', 'si', 'cgs',
++           'codata2014', 'iau2015', 'codata2010', 'iau2012', 'astropyconst13',
++           'astropyconst20']
++
++# Constants that are not version-dependent and should not be swapped
++_KEEP = frozenset(['Constant', 'EMConstant', 'si', 'cgs', 'codata2014',
++                   'iau2015', 'codata2010', 'iau2012', 'astropyconst13',
++                   'astropyconst20', 'itertools', '__builtins__',
++                   '__cached__', '__doc__', '__file__', '__loader__',
++                   '__name__', '__package__', '__path__', '__spec__',
++                   'set_enabled_constants', 'copy', 'constant'])
++
++
++def set_enabled_constants(version):
++    """Context manager to set the version set of constants.
++
++    Parameters
++    ----------
++    version : str
++        The version to use. Valid options are the module names available in
++        the constants module (e.g., 'astropyconst13', 'astropyconst20',
++        'codata2010', 'codata2014', 'iau2012', 'iau2015').
++
++    Examples
++    --------
++    >>> from astropy import constants as const
++    >>> with const.set_enabled_constants('astropyconst13'):
++    ...     # use constants from astropyconst13
++    ...     print(const.h)  # doctest: +SKIP
++    >>> # constants are now back to the default (codata2014/iau2015)
++    >>> print(const.h)  # doctest: +SKIP
++
++    """
++    return _EnabledConstantsContextManager(version)
++
++
++class _EnabledConstantsContextManager:
++    """Context manager to temporarily enable a specific version of constants."""
++
++    def __init__(self, version):
++        self.version = version
++        self._saved = {}
++
++    def __enter__(self):
++        import importlib
++
++        # Validate the version name
++        if self.version not in _VALID_CONSTANTS_MODULES:
++            raise ValueError(
++                'Version {0!r} is not a valid constants module. '
++                'Valid options are: {1}'.format(
++                    self.version, ', '.join(sorted(_VALID_CONSTANTS_MODULES))))
++
++        # Save current constants
++        for key in list(vars(self._module).keys()):
++            if key not in _KEEP and not key.startswith('_'):
++                val = getattr(self._module, key)
++                if isinstance(val, Constant):
++                    self._saved[key] = val
++
++        # Get the target module
++        target_mod = importlib.import_module(
++            'astropy.constants.' + self.version)
++
++        # Clear current constants and load new ones
++        for key in list(vars(self._module).keys()):
++            if key not in _KEEP and not key.startswith('_'):
++                val = getattr(self._module, key)
++                if isinstance(val, Constant):
++                    delattr(self._module, key)
++
++        # Copy constants from target module to the main module
++        for _nm, _c in vars(target_mod).items():
++            if isinstance(_c, Constant):
++                setattr(self._module, _nm, _c)
++
++        return self
++
++    def __exit__(self, exc_type, exc_val, exc_tb):
++        # Restore saved constants
++        for key in list(vars(self._module).keys()):
++            if key not in _KEEP and not key.startswith('_'):
++                if isinstance(getattr(self._module, key, None), Constant):
++                    if key in self._saved:
++                        setattr(self._module, key, self._saved[key])
++                    else:
++                        delattr(self._module, key)
++
++        # Restore constants that were in the saved state
++        for key, val in self._saved.items():
++            if not hasattr(self._module, key):
++                setattr(self._module, key, val)
++
++        return False
++
++    @property
++    def _module(self):
++        import astropy.constants as const
++        return const
++
++
++# Define valid constants module names
++_VALID_CONSTANTS_MODULES = [
++    'astropyconst13', 'astropyconst20', 'codata2010', 'codata2014',
++    'iau2012', 'iau2015'
++]
+diff --git a/astropy/constants/tests/test_prior_version.py b/astropy/constants/tests/test_prior_version.py
+--- a/astropy/constants/tests/test_prior_version.py
++++ b/astropy/constants/tests/test_prior_version.py
+@@ -161,7 +161,7 @@
+     with const.set_enabled_constants('astropyconst13'):
+         assert const.h.value == 6.62606957e-34  # CODATA2010
+ 
+-    assert const.h.value == 6.626070040e-35  # CODATA2014
++    assert const.h.value == 6.626070040e-34  # CODATA2014
+ 
+     with pytest.raises(ValueError):
+         with const.set_enabled_constants('notreal'):

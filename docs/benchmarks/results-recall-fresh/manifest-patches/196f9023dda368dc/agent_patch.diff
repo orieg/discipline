@@ -1,0 +1,20 @@
+diff --git a/pylint/extensions/check_docs.py b/pylint/extensions/check_docs.py
+--- a/pylint/extensions/check_docs.py
++++ b/pylint/extensions/check_docs.py
+@@ -22,4 +22,5 @@
+         "This plugin is deprecated, use pylint.extensions.docparams instead.",
+         DeprecationWarning,
+     )
+-    linter.register_checker(docparams.DocstringParameterChecker(linter))
++    if "parameter_documentation" not in linter._checkers:
++        linter.register_checker(docparams.DocstringParameterChecker(linter))
+diff --git a/pylint/extensions/docparams.py b/pylint/extensions/docparams.py
+--- a/pylint/extensions/docparams.py
++++ b/pylint/extensions/docparams.py
+@@ -664,4 +664,5 @@
+ 
+ 
+ def register(linter: "PyLinter") -> None:
+-    linter.register_checker(DocstringParameterChecker(linter))
++    if "parameter_documentation" not in linter._checkers:
++        linter.register_checker(DocstringParameterChecker(linter))

@@ -1,0 +1,34 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -4491,6 +4491,9 @@
+         orig_edgecolor = edgecolors
+         if edgecolors is None:
+             orig_edgecolor = kwargs.get('edgecolor', None)
++        # Remember if 'c' was explicitly provided; this is needed to determine
++        # whether to set up colormap infrastructure when no 'c' was given.
++        c_was_none = c is None
+         c, colors, edgecolors = \
+             self._parse_scatter_color_args(
+                 c, edgecolors, kwargs, x.size,
+@@ -4574,10 +4577,20 @@
+         )
+         collection.set_transform(mtransforms.IdentityTransform())
+         if colors is None:
++            # 'c' is for value-mapping, so set up array and colormap settings.
+             collection.set_array(c)
+             collection.set_cmap(cmap)
+             collection.set_norm(norm)
+             collection._scale_norm(norm, vmin, vmax)
++        elif c_was_none:
++            # 'c' was not explicitly set, so a default color was used.
++            # However, if cmap/vmin/vmax/norm were provided, set them up now
++            # so they are applied when set_array() is called later (e.g., in
++            # animation).
++            collection.set_cmap(cmap)
++            collection.set_norm(norm)
++            if vmin is not None or vmax is not None:
++                collection.set_clim(vmin, vmax)
+         collection._internal_update(kwargs)
+ 
+         # Classic mode only:

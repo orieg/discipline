@@ -1,0 +1,111 @@
+diff --git a/xarray/core/dataarray.py b/xarray/core/dataarray.py
+--- a/xarray/core/dataarray.py
++++ b/xarray/core/dataarray.py
+@@ -78,6 +78,68 @@
+         iris_Cube = None
+ 
+ 
++def _get_data_shape(coords, dims) -> Tuple[Tuple[Hashable, ...], Tuple[int, ...]]:
++    """Compute shape from dims and coords for scalar data broadcasting.
++
++    Parameters
++    ----------
++    coords : sequence or dict of array_like objects, or None
++        Coordinates for the DataArray.
++    dims : hashable or sequence of hashable, or None
++        Dimension names.
++
++    Returns
++    -------
++    dims : tuple of Hashable
++        Tuple of dimension names.
++    shape : tuple of int
++        Tuple of dimension sizes.
++    """
++    if dims is None:
++        # Infer dims from coords
++        if coords is not None:
++            if utils.is_dict_like(coords):
++                dims = list(coords.keys())
++            else:
++                # Sequence of tuples like [('x', ...), ('y', ...)]
++                dims = []
++                for c in coords:
++                    if isinstance(c, tuple):
++                        dims.append(c[0])
++                    else:
++                        # It will be a variable, get name later
++                        dims.append(None)
++        else:
++            dims = ()
++
++    if isinstance(dims, str):
++        dims = (dims,)
++
++    dims = list(dims)
++
++    # Get sizes from coords
++    sizes = {}
++    if utils.is_dict_like(coords):
++        for dim, coord in coords.items():
++            coord = getattr(coord, "data", getattr(coord, "values", coord))
++            sizes[dim] = np.shape(coord)[0] if np.shape(coord) else 1
++    elif coords is not None:
++        for i, dim in enumerate(dims):
++            coord = coords[i]
++            if isinstance(coord, tuple):
++                coord = coord[1]  # Extract data from (dim, data) tuple
++            coord = getattr(coord, "data", getattr(coord, "values", coord))
++            if dim is None:
++                # Infer dim name from variable
++                dim = as_variable(coords[i])[0].name
++                dims[i] = dim
++            sizes[dim] = np.shape(coord)[0] if np.shape(coord) else 1
++
++    # Build shape tuple in order of dims
++    shape = tuple(sizes.get(d, 1) for d in dims)
++    return tuple(dims), shape
++
++
+ def _infer_coords_and_dims(
+     shape, coords, dims
+ ) -> "Tuple[OrderedDict[Any, Variable], Tuple[Hashable, ...]]":
+@@ -234,7 +296,7 @@
+ 
+     def __init__(
+         self,
+-        data: Any,
++        data: Any = None,
+         coords: Union[Sequence[Tuple], Mapping[Hashable, Any], None] = None,
+         dims: Union[Hashable, Sequence[Hashable], None] = None,
+         name: Hashable = None,
+@@ -248,12 +310,13 @@
+         """
+         Parameters
+         ----------
+-        data : array_like
++        data : array_like or scalar
+             Values for this array. Must be an ``numpy.ndarray``, ndarray like,
+             or castable to an ``ndarray``. If a self-described xarray or pandas
+             object, attempts are made to use this array's metadata to fill in
+             other unspecified arguments. A view of the array's data is used
+-            instead of a copy if possible.
++            instead of a copy if possible. Scalar values are also allowed and
++            will be broadcast to the shape inferred from ``dims`` and ``coords``.
+         coords : sequence or dict of array_like objects, optional
+             Coordinates (tick labels) to use for indexing along each dimension.
+             The following notations are accepted:
+@@ -323,6 +386,13 @@
+             if encoding is None:
+                 encoding = getattr(data, "encoding", None)
+ 
++            if np.isscalar(data) or data is None:
++                # Handle scalar or missing data by inferring shape from dims/coords
++                dims, shape = _get_data_shape(coords, dims)
++                if data is None:
++                    data = np.nan
++                data = np.full(shape, data)
++
+             data = as_compatible_data(data)
+             coords, dims = _infer_coords_and_dims(data.shape, coords, dims)
+             variable = Variable(dims, data, attrs, encoding, fastpath=True)

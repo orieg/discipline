@@ -1,0 +1,92 @@
+diff --git a/sklearn/gaussian_process/_gpr.py b/sklearn/gaussian_process/_gpr.py
+--- a/sklearn/gaussian_process/_gpr.py
++++ b/sklearn/gaussian_process/_gpr.py
+@@ -115,6 +115,15 @@
+         Pass an int for reproducible results across multiple function calls.
+         See :term:`Glossary <random_state>`.
+ 
++    n_targets : int, default=None
++        Number of targets. This is used to determine the output shape of
++        :meth:`sample_y` and :meth:`predict` when called before fitting (i.e.,
++        using the GP prior). If not provided, the output shape is assumed to
++        be for a single target. After fitting, the number of targets is
++        inferred from the data.
++
++        .. versionadded:: 1.3
++
+     Attributes
+     ----------
+     X_train_ : array-like of shape (n_samples, n_features) or list of object
+@@ -181,7 +190,8 @@
+         "n_restarts_optimizer": [Interval(Integral, 0, None, closed="left")],
+         "normalize_y": ["boolean"],
+         "copy_X_train": ["boolean"],
+-        "random_state": ["random_state"],
++        "random_state": ["random_state", None],
++        "n_targets": [Integral, None],
+     }
+ 
+     def __init__(
+@@ -194,6 +204,7 @@
+         normalize_y=False,
+         copy_X_train=True,
+         random_state=None,
++        n_targets=None,
+     ):
+         self.kernel = kernel
+         self.alpha = alpha
+@@ -202,6 +213,7 @@
+         self.normalize_y = normalize_y
+         self.copy_X_train = copy_X_train
+         self.random_state = random_state
++        self.n_targets = n_targets
+ 
+     def fit(self, X, y):
+         """Fit Gaussian process regression model.
+@@ -243,6 +255,14 @@
+             dtype=dtype,
+         )
+ 
++        # Check that n_targets is consistent with y
++        n_targets = y.shape[1] if y.ndim == 2 else 1
++        if self.n_targets is not None and self.n_targets != n_targets:
++            raise ValueError(
++                f"The number of targets seen in `y` ({n_targets}) is "
++                f"inconsistent with `n_targets` ({self.n_targets})."
++            )
++
+         # Normalize target value
+         if self.normalize_y:
+             self._y_train_mean = np.mean(y, axis=0)
+@@ -393,12 +413,29 @@
+                 )
+             else:
+                 kernel = self.kernel
+-            y_mean = np.zeros(X.shape[0])
++
++            # Determine n_targets for prior case
++            if self.n_targets is not None:
++                n_targets_prior = self.n_targets
++            elif hasattr(self, "y_train_"):
++                n_targets_prior = (
++                    self.y_train_.shape[1] if self.y_train_.ndim == 2 else 1
++                )
++            else:
++                n_targets_prior = 1
++
++            y_mean = np.zeros((X.shape[0],) + (n_targets_prior,) if n_targets_prior > 1 else (X.shape[0],))
+             if return_cov:
+-                y_cov = kernel(X)
++                K_xx = kernel(X)
++                if n_targets_prior > 1:
++                    y_cov = np.stack([K_xx] * n_targets_prior, axis=-1)
++                else:
++                    y_cov = K_xx
+                 return y_mean, y_cov
+             elif return_std:
+                 y_var = kernel.diag(X)
++                if n_targets_prior > 1:
++                    y_var = np.tile(y_var[:, np.newaxis], (1, n_targets_prior))
+                 return y_mean, np.sqrt(y_var)
+             else:
+                 return y_mean

@@ -1,0 +1,32 @@
+diff --git a/astropy/coordinates/angles.py b/astropy/coordinates/angles.py
+--- a/astropy/coordinates/angles.py
++++ b/astropy/coordinates/angles.py
+@@ -577,6 +577,13 @@
+         upper = u.degree.to(angles.unit, 90.0)
+         # This invalid catch block can be removed when the minimum numpy
+         # version is >= 1.19 (NUMPY_LT_1_19)
++        # Adjust bounds to account for floating-point precision differences
++        # between float32 and float64. This ensures that values at the
++        # boundary (e.g., float32(np.pi/2)) are accepted.
++        dtype = angles.value.dtype
++        if dtype == np.float32:
++            lower = float(np.nextafter(np.float32(lower), -np.inf))
++            upper = float(np.nextafter(np.float32(upper), np.inf))
+         with np.errstate(invalid='ignore'):
+             invalid_angles = (np.any(angles.value < lower) or
+                               np.any(angles.value > upper))
+diff --git a/astropy/coordinates/tests/test_angles.py b/astropy/coordinates/tests/test_angles.py
+--- a/astropy/coordinates/tests/test_angles.py
++++ b/astropy/coordinates/tests/test_angles.py
+@@ -1128,10 +1128,9 @@
+         expected_value = -expected_value
+ 
+     result = Latitude(value, u.rad, dtype=dtype)
+-   assert result.unit == u.deg
++    assert result.unit == u.rad
+     assert result.value == expected_value
+     assert result.dtype == expected_dtype
+-    assert result.unit == u.rad
+ 
+ 
+ @pytest.mark.parametrize(

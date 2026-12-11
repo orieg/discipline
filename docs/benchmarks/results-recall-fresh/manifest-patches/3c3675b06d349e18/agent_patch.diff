@@ -1,0 +1,179 @@
+diff --git a/src/_pytest/config/__init__.py b/src/_pytest/config/__init__.py
+--- a/src/_pytest/config/__init__.py
++++ b/src/_pytest/config/__init__.py
+@@ -154,6 +154,7 @@
+     "assertion",
+     "junitxml",
+     "resultlog",
++    "reportlog",
+     "doctest",
+     "cacheprovider",
+     "freeze_support",
+diff --git a/src/_pytest/reportlog.py b/src/_pytest/reportlog.py
+new file mode 100644
+--- /dev/null
++++ b/src/_pytest/reportlog.py
+@@ -0,0 +1,97 @@
++"""Implementation of a JSON-lines based report log plugin."""
++import json
++import os
++
++import pytest
++
++
++def pytest_addoption(parser):
++    group = parser.getgroup("terminal reporting", "report log plugin options")
++    group.addoption(
++        "--report-log",
++        action="store",
++        metavar="file",
++        default=None,
++        help="Log report information in a JSON-lines file, one report per line.",
++    )
++
++
++def pytest_configure(config):
++    report_log = config.option.report_log
++    # prevent opening report_log on slave nodes (xdist)
++    if report_log and not hasattr(config, "slaveinput"):
++        dirname = os.path.dirname(os.path.abspath(report_log))
++        if not os.path.isdir(dirname):
++            os.makedirs(dirname)
++        logfile = open(report_log, "w")
++        config._reportlog = ReportLogger(config, logfile)
++        config.pluginmanager.register(config._reportlog)
++
++
++def pytest_unconfigure(config):
++    reportlog = getattr(config, "_reportlog", None)
++    if reportlog:
++        reportlog.logfile.close()
++        del config._reportlog
++        config.pluginmanager.unregister(reportlog)
++
++
++class ReportLogger:
++    def __init__(self, config, logfile):
++        self.config = config
++        self.logfile = logfile
++
++    def _write_report(self, report):
++        """Write a serialized report to the log file."""
++        data = self.config.hook.pytest_report_to_serializable(
++            report=report, config=self.config
++        )
++        self.logfile.write(json.dumps(data))
++        self.logfile.write("\n")
++        self.logfile.flush()
++
++    def pytest_sessionstart(self, session):
++        """Write the SessionStart report."""
++        from _pytest.reports import SessionStart
++
++        report = SessionStart(pytest.__version__)
++        self._write_report(report)
++
++    def pytest_sessionfinish(self, session, exitstatus):
++        """Write the SessionFinish report."""
++        from _pytest.reports import SessionFinish
++
++        report = SessionFinish(exitstatus)
++        self._write_report(report)
++
++    def pytest_collection(self, session):
++        """Write a collection report."""
++        pass
++
++    def pytest_collection_finish(self, session):
++        """Write a collection finish report."""
++        pass
++
++    def pytest_runtest_logreport(self, report):
++        """Write a test report."""
++        self._write_report(report)
++
++    def pytest_collectreport(self, report):
++        """Write a collection report."""
++        self._write_report(report)
++
++    def pytest_internalerror(self, excrepr):
++        """Write an internal error report."""
++        from _pytest.reports import SessionStart
++
++        data = {
++            "$report_type": "InternalError",
++            "crash": str(excrepr),
++        }
++        self.logfile.write(json.dumps(data))
++        self.logfile.write("\n")
++        self.logfile.flush()
++
++    def pytest_terminal_summary(self, terminalreporter):
++        """Print the report log file path."""
++        terminalreporter.write_sep("-", "generated report log file: %s" % self.logfile.name)
+diff --git a/src/_pytest/reports.py b/src/_pytest/reports.py
+--- a/src/_pytest/reports.py
++++ b/src/_pytest/reports.py
+@@ -326,21 +326,54 @@
+         out.line(self.longrepr, red=True)
+ 
+ 
+-def pytest_report_to_serializable(report):
++class SessionStart:
++    """Hook-related class representing a session start."""
++
++    def __init__(self, pytest_version):
++        self.pytest_version = pytest_version
++
++    @property
++    def pytest_version(self):
++        return self._pytest_version
++
++    @pytest_version.setter
++    def pytest_version(self, value):
++        self._pytest_version = value
++
++
++class SessionFinish:
++    """Hook-related class representing a session finish."""
++
++    def __init__(self, exitstatus):
++        self.exitstatus = exitstatus
++
++
++def pytest_report_to_serializable(report, config=None):
+     if isinstance(report, (TestReport, CollectReport)):
+         data = report._to_json()
+-        data["_report_type"] = report.__class__.__name__
++        data["$report_type"] = report.__class__.__name__
+         return data
++    elif isinstance(report, SessionStart):
++        return {"$report_type": "SessionStart", "pytest_version": report.pytest_version}
++    elif isinstance(report, SessionFinish):
++        return {
++            "$report_type": "SessionFinish",
++            "exitstatus": report.exitstatus,
++        }
+ 
+ 
+-def pytest_report_from_serializable(data):
+-    if "_report_type" in data:
+-        if data["_report_type"] == "TestReport":
++def pytest_report_from_serializable(data, config=None):
++    if "$report_type" in data:
++        if data["$report_type"] == "TestReport":
+             return TestReport._from_json(data)
+-        elif data["_report_type"] == "CollectReport":
++        elif data["$report_type"] == "CollectReport":
+             return CollectReport._from_json(data)
+-        assert False, "Unknown report_type unserialize data: {}".format(
+-            data["_report_type"]
++        elif data["$report_type"] == "SessionStart":
++            return SessionStart(data["pytest_version"])
++        elif data["$report_type"] == "SessionFinish":
++            return SessionFinish(data["exitstatus"])
++        assert False, "Unknown report_type serialize data: {}".format(
++            data["$report_type"]
+         )
+ 
+ 

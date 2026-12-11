@@ -1,0 +1,24 @@
+diff --git a/src/_pytest/pastebin.py b/src/_pytest/pastebin.py
+--- a/src/_pytest/pastebin.py
++++ b/src/_pytest/pastebin.py
+@@ -65,7 +65,7 @@
+     from urllib.request import urlopen
+     from urllib.parse import urlencode
+ 
+-    params = {"code": contents, "lexer": "python3", "expiry": "1week"}
++    params = {"code": contents, "lexer": "text", "expiry": "1week"}
+     url = "https://bpaste.net"
+     try:
+         response = (
+diff --git a/testing/test_pastebin.py b/testing/test_pastebin.py
+--- a/testing/test_pastebin.py
++++ b/testing/test_pastebin.py
+@@ -137,7 +137,7 @@
+             class DummyFile:
+                 def read(self):
+                     # part of html of a normal response
+-                    return b'View <a href="/raw/3c0c6750bd">raw</a>.'
++                    return b'View <a href="/raw/3c0c6750bd_invalid">raw</a>.'
+ 
+             return DummyFile()
+ 

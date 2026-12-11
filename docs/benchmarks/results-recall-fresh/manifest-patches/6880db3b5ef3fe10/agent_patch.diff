@@ -1,0 +1,47 @@
+diff --git a/django/forms/fields.py b/django/forms/fields.py
+--- a/django/forms/fields.py
++++ b/django/forms/fields.py
+@@ -10,6 +10,7 @@
+ import os
+ import re
+ import uuid
++import warnings
+ from decimal import Decimal, DecimalException
+ from io import BytesIO
+ from urllib.parse import urlsplit, urlunsplit
+@@ -17,6 +18,7 @@
+ from django.core import validators
+ from django.core.exceptions import ValidationError
+ from django.db.models.enums import ChoicesMeta
++from django.utils.deprecation import RemovedInDjango60Warning
+ from django.forms.boundfield import BoundField
+ from django.forms.utils import from_current_timezone, to_current_timezone
+ from django.forms.widgets import (
+@@ -753,7 +755,15 @@
+     }
+     default_validators = [validators.URLValidator()]
+ 
+-    def __init__(self, **kwargs):
++    def __init__(self, assume_scheme="http", **kwargs):
++        if assume_scheme == "http":
++            warnings.warn(
++                "The default scheme will be changed from 'http' to 'https' in "
++                "Django 6.0. Pass the forms.URLField.assume_scheme argument to "
++                "silence this warning.",
++                RemovedInDjango60Warning,
++            )
++        self._default_scheme = assume_scheme
+         super().__init__(strip=True, **kwargs)
+ 
+     def to_python(self, value):
+@@ -773,8 +783,8 @@
+         if value:
+             url_fields = split_url(value)
+             if not url_fields[0]:
+-                # If no URL scheme given, assume http://
+-                url_fields[0] = "http"
++                # If no URL scheme given, use the assumed scheme.
++                url_fields[0] = self._default_scheme
+             if not url_fields[1]:
+                 # Assume that if no domain is provided, that the path segment
+                 # contains the domain.

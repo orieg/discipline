@@ -1,0 +1,20 @@
+diff --git a/django/contrib/auth/management/commands/createsuperuser.py b/django/contrib/auth/management/commands/createsuperuser.py
+--- a/django/contrib/auth/management/commands/createsuperuser.py
++++ b/django/contrib/auth/management/commands/createsuperuser.py
+@@ -124,6 +124,16 @@
+                 for field_name in self.UserModel.REQUIRED_FIELDS:
+                     field = self.UserModel._meta.get_field(field_name)
+                     user_data[field_name] = options[field_name]
++                    if user_data[field_name] is not None:
++                        # Validate the field if a value was provided via command-line.
++                        try:
++                            user_data[field_name] = field.clean(user_data[field_name], None)
++                        except exceptions.ValidationError as e:
++                            raise CommandError('; '.join(e.messages))
++                        if field.many_to_many and isinstance(user_data[field_name], str):
++                            user_data[field_name] = [
++                                pk.strip() for pk in user_data[field_name].split(',')
++                            ]
+                     while user_data[field_name] is None:
+                         message = self._get_input_message(field)
+                         input_value = self.get_input_data(field, message)

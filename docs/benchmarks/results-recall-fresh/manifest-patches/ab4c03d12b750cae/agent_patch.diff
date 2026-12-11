@@ -1,0 +1,34 @@
+diff --git a/sphinx/builders/html/transforms.py b/sphinx/builders/html/transforms.py
+--- a/sphinx/builders/html/transforms.py
++++ b/sphinx/builders/html/transforms.py
+@@ -41,6 +41,8 @@
+     def run(self, **kwargs: Any) -> None:
+         matcher = NodeMatcher(nodes.literal, classes=["kbd"])
+         for node in self.document.findall(matcher):  # type: nodes.literal
++            if len(node) == 0:
++                continue
+             parts = self.pattern.split(node[-1].astext())
+             if len(parts) == 1 or self.is_multiwords_key(parts):
+                 continue
+diff --git a/tests/roots/test-transforms-post_transforms-keyboard/conf.py b/tests/roots/test-transforms-post_transforms-keyboard/conf.py
+new file mode 100644
+--- /dev/null
++++ b/tests/roots/test-transforms-post_transforms-keyboard/conf.py
+@@ -0,0 +1,6 @@
++# Configuration file for the Sphinx documentation builder.
++#
++# This file only contains a selection of the most common options.
++
++project = 'Sphinx'
++author = 'Sphinx'
+diff --git a/tests/roots/test-transforms-post_transforms-keyboard/index.rst b/tests/roots/test-transforms-post_transforms-keyboard/index.rst
+new file mode 100644
+--- /dev/null
++++ b/tests/roots/test-transforms-post_transforms-keyboard/index.rst
+@@ -0,0 +1,6 @@
++transforms-post_transforms-keyboard
++====================================
++
++Test case for :kbd:`Control+X`.
++
++The spanish :kbd:`In-quisition` inquisition.

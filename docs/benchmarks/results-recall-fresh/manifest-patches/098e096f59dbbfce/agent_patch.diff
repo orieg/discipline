@@ -1,0 +1,51 @@
+diff --git a/sympy/physics/vector/frame.py b/sympy/physics/vector/frame.py
+--- a/sympy/physics/vector/frame.py
++++ b/sympy/physics/vector/frame.py
+@@ -90,6 +90,7 @@
+ 
+     """
+     _count = 0
++    _all_frames = []
+ 
+     def __init__(self, name, indices=None, latexs=None, variables=None):
+         """ReferenceFrame initialization method.
+@@ -152,6 +153,21 @@
+                                (r"\mathbf{\hat{%s}_{%s}}" % (name.lower(),
+                                indices[2]))]
+             self.indices = indices
++            # Set indices for all other existing frames (global setting)
++            for frame in ReferenceFrame._all_frames:
++                if frame is not self:
++                    frame.str_vecs = [(frame.name + '[\'' + indices[0] + '\']'),
++                                      (frame.name + '[\'' + indices[1] + '\']'),
++                                      (frame.name + '[\'' + indices[2] + '\']')]
++                    frame.pretty_vecs = [(frame.name.lower() + u"_" + indices[0]),
++                                         (frame.name.lower() + u"_" + indices[1]),
++                                         (frame.name.lower() + u"_" + indices[2])]
++                    frame.latex_vecs = [(r"\mathbf{\hat{%s}_{%s}}" % (frame.name.lower(),
++                                         indices[0])), (r"\mathbf{\hat{%s}_{%s}}" %
++                                         (frame.name.lower(), indices[1])),
++                                         (r"\mathbf{\hat{%s}_{%s}}" % (frame.name.lower(),
++                                         indices[2]))]
++                    frame.indices = indices
+         # Second case, when no custom indices are supplied
+         else:
+             self.str_vecs = [(name + '.x'), (name + '.y'), (name + '.z')]
+@@ -202,6 +218,7 @@
+                         CoordinateSym(variables[2], self, 2))
+         ReferenceFrame._count += 1
+         self.index = ReferenceFrame._count
++        ReferenceFrame._all_frames.append(self)
+ 
+     def __getitem__(self, ind):
+         """
+@@ -697,7 +714,8 @@
+ 
+         """
+ 
+-        newframe = self.__class__(newname, variables, indices, latexs)
++        newframe = self.__class__(newname, indices=indices, latexs=latexs,
++                                  variables=variables)
+         newframe.orient(self, rot_type, amounts, rot_order)
+         return newframe
+ 

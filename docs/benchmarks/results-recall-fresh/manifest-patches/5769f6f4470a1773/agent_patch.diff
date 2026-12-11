@@ -1,0 +1,116 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -17,7 +17,7 @@
+     NonInteractiveMigrationQuestioner,
+ )
+ from django.db.migrations.state import ProjectState
+-from django.db.migrations.utils import get_migration_name_timestamp
++from django.db.migrations.utils import get_migration_name_merge, get_migration_name_timestamp
+ from django.db.migrations.writer import MigrationWriter
+ 
+ 
+@@ -295,10 +295,13 @@
+                 subclass = type("Migration", (Migration,), {
+                     "dependencies": [(app_label, migration.name) for migration in merge_migrations],
+                 })
+-                migration_name = "%04i_%s" % (
+-                    biggest_number + 1,
+-                    self.migration_name or ("merge_%s" % get_migration_name_timestamp())
+-                )
++                if self.migration_name:
++                    migration_name = "%04i_%s" % (biggest_number + 1, self.migration_name)
++                elif not self.interactive:
++                    merge_names = "_".join(migration.name for migration in merge_migrations)
++                    migration_name = "%04i_merge_%s" % (biggest_number + 1, merge_names)
++                else:
++                    migration_name = "%04i_merge_%s" % (biggest_number + 1, get_migration_name_timestamp())
+                 new_migration = subclass(migration_name, app_label)
+                 writer = MigrationWriter(new_migration, self.include_header)
+ 
+diff --git a/django/db/migrations/utils.py b/django/db/migrations/utils.py
+--- a/django/db/migrations/utils.py
++++ b/django/db/migrations/utils.py
+@@ -15,3 +15,10 @@
+ 
+ def get_migration_name_timestamp():
+     return datetime.datetime.now().strftime("%Y%m%d_%H%M")
++
++
++def get_migration_name_merge(migration_names):
++    """
++    Generate a merge migration name from the names of the merged migrations.
++    """
++    return "_".join(migration_names)
+diff --git a/tests/migrations/test_migrations_conflict_long_name/__init__.py b/tests/migrations/test_migrations_conflict_long_name/__init__.py
+new file mode 100644
+diff --git a/tests/migrations/test_migrations_conflict_long_name/migrations/0001_initial.py b/tests/migrations/test_migrations_conflict_long_name/migrations/0001_initial.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_conflict_long_name/migrations/0001_initial.py
+@@ -0,0 +1,19 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    initial = True
++
++    dependencies = [
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            'Author',
++            [
++                ('id', models.AutoField(primary_key=True)),
++                ('name', models.CharField(max_length=255)),
++            ],
++        ),
++    ]
+diff --git a/tests/migrations/test_migrations_conflict_long_name/migrations/0002_conflicting_second.py b/tests/migrations/test_migrations_conflict_long_name/migrations/0002_conflicting_second.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_conflict_long_name/migrations/0002_conflicting_second.py
+@@ -0,0 +1,17 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('migrations', '0001_initial'),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            'Something',
++            [
++                ('id', models.AutoField(primary_key=True)),
++            ],
++        ),
++    ]
+diff --git a/tests/migrations/test_migrations_conflict_long_name/migrations/0002_second.py b/tests/migrations/test_migrations_conflict_long_name/migrations/0002_second.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_conflict_long_name/migrations/0002_second.py
+@@ -0,0 +1,17 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('migrations', '0001_initial'),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            'SomethingElse',
++            [
++                ('id', models.AutoField(primary_key=True)),
++            ],
++        ),
++    ]
+diff --git a/tests/migrations/test_migrations_conflict_long_name/migrations/__init__.py b/tests/migrations/test_migrations_conflict_long_name/migrations/__init__.py
+new file mode 100644

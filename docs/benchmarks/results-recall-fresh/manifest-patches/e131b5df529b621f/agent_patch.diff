@@ -1,0 +1,25 @@
+diff --git a/django/contrib/syndication/views.py b/django/contrib/syndication/views.py
+--- a/django/contrib/syndication/views.py
++++ b/django/contrib/syndication/views.py
+@@ -86,6 +86,21 @@
+                 code = attr.__code__
+             except AttributeError:
+                 code = attr.__call__.__code__
++            # If the attribute is decorated with @functools.wraps, it will have
++            # a __wrapped__ attribute pointing to the original function.
++            # For callable objects (with __call__), check if __call__ is wrapped.
++            if hasattr(attr, "__wrapped__"):
++                code = attr.__wrapped__.__code__
++            elif hasattr(attr, "__call__") and hasattr(attr.__call__, "__wrapped__"):
++                code = attr.__call__.__wrapped__.__code__
++            # If the callable is decorated without @functools.wraps, its
++            # co_argcount is 0 (because of *args, **kwargs) and its name is
++            # the wrapper function's name, not the original method name.
++            elif code.co_argcount == 0 and getattr(attr, "__name__", None) != attname:
++                raise ImproperlyConfigured(
++                    f"Feed method '{attname}' decorated by '{attr.__name__}' needs to "
++                    "use @functools.wraps."
++                )
+             if code.co_argcount == 2:  # one argument is 'self'
+                 return attr(obj)
+             else:

@@ -1,0 +1,11 @@
+diff --git a/src/_pytest/fixtures.py b/src/_pytest/fixtures.py
+--- a/src/_pytest/fixtures.py
++++ b/src/_pytest/fixtures.py
+@@ -58,6 +58,7 @@
+ from _pytest.mark import ParameterSet
+ from _pytest.mark.structures import MarkDecorator
+ from _pytest.outcomes import fail
++from _pytest.outcomes import skip
+ from _pytest.outcomes import TEST_OUTCOME
+ from _pytest.pathlib import absolutepath
+ from _pytest.pathlib import bestrelpath

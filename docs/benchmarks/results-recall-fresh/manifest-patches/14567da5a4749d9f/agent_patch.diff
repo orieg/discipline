@@ -1,0 +1,218 @@
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -528,16 +528,28 @@
+                 module.load_configuration(self)
+ 
+     def _load_reporter(self):
+-        name = self._reporter_name.lower()
+-        if name in self._reporters:
+-            self.set_reporter(self._reporters[name]())
++        name = self._reporter_name
++        # Check if this is a multi-reporter specification (contains commas)
++        if "," in name:
++            formats = [f.strip() for f in name.split(",")]
++            # Create a MultiReporter for multiple formats
++            from pylint.reporters import MultiReporter
++
++            multi_reporter = MultiReporter()
++            multi_reporter.linter = self
++            multi_reporter.set_reporter_specs(formats)
++            self.reporter = multi_reporter
+         else:
+-            try:
+-                reporter_class = self._load_reporter_class()
+-            except (ImportError, AttributeError) as e:
+-                raise exceptions.InvalidReporterError(name) from e
++            name_lower = name.lower()
++            if name_lower in self._reporters:
++                self.set_reporter(self._reporters[name_lower]())
+             else:
+-                self.set_reporter(reporter_class())
++                try:
++                    reporter_class = self._load_reporter_class()
++                except (ImportError, AttributeError) as e:
++                    raise exceptions.InvalidReporterError(name) from e
++                else:
++                    self.set_reporter(reporter_class())
+ 
+     def _load_reporter_class(self):
+         qname = self._reporter_name
+diff --git a/pylint/reporters/__init__.py b/pylint/reporters/__init__.py
+--- a/pylint/reporters/__init__.py
++++ b/pylint/reporters/__init__.py
+@@ -24,7 +24,7 @@
+ 
+ from pylint import utils
+ from pylint.reporters.base_reporter import BaseReporter
+-from pylint.reporters.collecting_reporter import CollectingReporter
++from pylint.reporters.collecting_reporter import CollectingReporter, MultiReporter
+ from pylint.reporters.json_reporter import JSONReporter
+ from pylint.reporters.reports_handler_mix_in import ReportsHandlerMixIn
+ 
+@@ -34,4 +34,4 @@
+     utils.register_plugins(linter, __path__[0])
+ 
+ 
+-__all__ = ["BaseReporter", "ReportsHandlerMixIn", "JSONReporter", "CollectingReporter"]
++__all__ = ["BaseReporter", "ReportsHandlerMixIn", "JSONReporter", "CollectingReporter", "MultiReporter"]
+diff --git a/pylint/reporters/collecting_reporter.py b/pylint/reporters/collecting_reporter.py
+--- a/pylint/reporters/collecting_reporter.py
++++ b/pylint/reporters/collecting_reporter.py
+@@ -1,6 +1,10 @@
+ # Licensed under the GPL: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ # For details: https://github.com/PyCQA/pylint/blob/master/LICENSE
+ 
++import astroid
++import os
++
++from pylint import exceptions
+ from pylint.reporters.base_reporter import BaseReporter
+ 
+ 
+@@ -20,3 +24,145 @@
+         self.messages = []
+ 
+     _display = None
++
++
++class MultiReporter(BaseReporter):
++    """A reporter that manages multiple sub-reporters.
++
++    This allows outputting to multiple formats simultaneously.
++    The format can be specified as:
++    - 'reporter_name' - uses the default output (stdout)
++    - 'reporter_name:output_file' - writes to the specified file
++    """
++
++    def __init__(self, output=None):
++        # Initialize without setting output - output is handled per-subreporter
++        self.linter = None
++        self.section = 0
++        self.out = None
++        self.out_encoding = None
++        # Build the path prefix to strip to get relative paths
++        self.path_strip_prefix = os.getcwd() + os.sep
++        self._reporters = []
++        self._opened_files = []
++
++    def set_output(self, output=None):
++        """Setting output on MultiReporter is not supported.
++
++        Output should be configured on individual sub-reporters.
++        """
++        raise NotImplementedError("Cannot set output on MultiReporter")
++
++    def close_output_files(self):
++        """Close all output files that were opened."""
++        for f in self._opened_files:
++            f.close()
++        self._opened_files = []
++
++    def _parse_reporter_spec(self, spec):
++        """Parse a reporter specification like 'json:output.json' or 'text'.
++
++        Returns a tuple of (reporter_class, output_file_or_None).
++        """
++        if ":" in spec:
++            reporter_name, output_path = spec.split(":", 1)
++        else:
++            reporter_name = spec
++            output_path = None
++
++        reporter_name = reporter_name.strip()
++        output_path = output_path.strip() if output_path else None
++
++        # First check if it's a registered reporter by name (case-insensitive)
++        reporter_name_lower = reporter_name.lower()
++        if reporter_name_lower in self.linter._reporters:
++            reporter_class = self.linter._reporters[reporter_name_lower]
++        else:
++            # Try to load it as a module.class path
++            try:
++                reporter_class = self._load_reporter_class(reporter_name)
++            except (ImportError, AttributeError):
++                raise exceptions.InvalidReporterError(
++                    f"Unknown reporter: {reporter_name}"
++                )
++
++        return reporter_class, output_path
++
++    def _load_reporter_class(self, qname):
++        """Load a reporter class from a fully qualified name."""
++        module_part = astroid.modutils.get_module_part(qname)
++        module = astroid.modutils.load_module_from_name(module_part)
++        class_name = qname.split(".")[-1]
++        reporter_class = getattr(module, class_name)
++        return reporter_class
++
++    def add_reporter(self, spec):
++        """Add a reporter based on a specification string.
++
++        Args:
++            spec: A string like 'text' or 'json:output.json'
++        """
++        reporter_class, output_path = self._parse_reporter_spec(spec)
++
++        # Create the reporter instance
++        if output_path:
++            # Open file for this reporter
++            output_file = open(output_path, "w", encoding="utf-8")
++            self._opened_files.append(output_file)
++            reporter = reporter_class(output=output_file)
++        else:
++            reporter = reporter_class()
++
++        # Set the linter reference on the sub-reporter
++        reporter.linter = self.linter
++        self._reporters.append(reporter)
++
++    def set_reporter_specs(self, specs):
++        """Set multiple reporter specifications.
++
++        Args:
++            specs: A list of reporter spec strings
++        """
++        for spec in specs:
++            self.add_reporter(spec)
++
++    # Delegate all relevant methods to sub-reporters
++
++    def handle_message(self, msg):
++        # Ensure we pass the same message object to all reporters
++        for reporter in self._reporters:
++            reporter.handle_message(msg)
++
++    def display_messages(self, layout):
++        for reporter in self._reporters:
++            if hasattr(reporter, "display_messages") and reporter.display_messages:
++                reporter.display_messages(layout)
++
++    def display_reports(self, layout):
++        for reporter in self._reporters:
++            if hasattr(reporter, "display_reports") and reporter.display_reports:
++                reporter.display_reports(layout)
++
++    def on_set_current_module(self, module, filepath):
++        for reporter in self._reporters:
++            if hasattr(reporter, "on_set_current_module"):
++                reporter.on_set_current_module(module, filepath)
++
++    def on_close(self, stats, previous_stats):
++        for reporter in self._reporters:
++            if hasattr(reporter, "on_close"):
++                reporter.on_close(stats, previous_stats)
++
++    def write_message(self, msg):
++        for reporter in self._reporters:
++            if hasattr(reporter, "write_message"):
++                reporter.write_message(msg)
++
++    def writeln(self, string=""):
++        for reporter in self._reporters:
++            reporter.writeln(string)
++
++    def _display(self, layout):
++        for reporter in self._reporters:
++            if hasattr(reporter, "_display") and reporter._display:
++                reporter._display(layout)

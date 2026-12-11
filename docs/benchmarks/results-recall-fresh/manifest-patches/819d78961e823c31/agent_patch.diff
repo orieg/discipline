@@ -1,0 +1,34 @@
+diff --git a/src/_pytest/assertion/rewrite.py b/src/_pytest/assertion/rewrite.py
+--- a/src/_pytest/assertion/rewrite.py
++++ b/src/_pytest/assertion/rewrite.py
+@@ -1037,10 +1037,19 @@
+         new_args = []
+         new_kwargs = []
+         for arg in call.args:
++            if isinstance(arg, ast.Name) and arg.id in self.variables_overwrite:
++                arg = self.variables_overwrite[arg.id]  # type: ignore[assignment]
+             res, expl = self.visit(arg)
+             arg_expls.append(expl)
+             new_args.append(res)
+         for keyword in call.keywords:
++            if (
++                isinstance(keyword.value, ast.Name)
++                and keyword.value.id in self.variables_overwrite
++            ):
++                keyword.value = self.variables_overwrite[
++                    keyword.value.id
++                ]  # type: ignore[assignment]
+             res, expl = self.visit(keyword.value)
+             new_kwargs.append(ast.keyword(keyword.arg, res))
+             if keyword.arg:
+diff --git a/testing/test_assertrewrite.py b/testing/test_assertrewrite.py
+--- a/testing/test_assertrewrite.py
++++ b/testing/test_assertrewrite.py
+@@ -1463,7 +1463,6 @@
+         )
+         result = pytester.runpytest()
+         assert result.ret == 0
+-       assert result.ret == 1
+ 
+     def test_assertion_walrus_operator_equals_operand_function(
+         self, pytester: Pytester

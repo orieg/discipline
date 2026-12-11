@@ -1,0 +1,28 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -934,11 +934,14 @@
+         specifying whether an object was created.
+         """
+         defaults = defaults or {}
++        create_defaults = kwargs.pop("create_defaults", None)
+         self._for_write = True
+         with transaction.atomic(using=self.db):
+             # Lock the row so that a concurrent update is blocked until
+             # update_or_create() has performed its save.
+-            obj, created = self.select_for_update().get_or_create(defaults, **kwargs)
++            obj, created = self.select_for_update().get_or_create(
++                create_defaults or defaults, **kwargs
++            )
+             if created:
+                 return obj, created
+             for k, v in resolve_callables(defaults):
+@@ -970,6 +973,8 @@
+             **kwargs,
+         )
+ 
++    aupdate_or_create.alters_data = True
++
+     def _extract_model_params(self, defaults, **kwargs):
+         """
+         Prepare `params` for creating a model instance based on the given

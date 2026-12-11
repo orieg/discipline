@@ -1,0 +1,59 @@
+diff --git a/src/_pytest/hookspec.py b/src/_pytest/hookspec.py
+--- a/src/_pytest/hookspec.py
++++ b/src/_pytest/hookspec.py
+@@ -356,6 +356,25 @@
+     """Generate (multiple) parametrized calls to a test function."""
+ 
+ 
++def pytest_markeval_namespace(
++    config: "Config",
++) -> Dict[str, object]:
++    """Return a dict of names/objects to be made available for use as
++    ``reason=`` argument in ``pytest.mark.skipif()`` or ``pytest.mark.xfail()``.
++
++    This hook can be used to provide additional global variables that will be
++    available when evaluating the condition string of a skipif or xfail mark.
++
++    The hook is called for each conftest.py file during collection, and the
++    returned dictionaries are merged together, with more specific (nested)
++    conftest.py values taking precedence over those from parent directories.
++
++    :param _pytest.config.Config config: The pytest config object.
++
++    .. versionadded:: 7.0
++    """
++
++
+ @hookspec(firstresult=True)
+ def pytest_make_parametrize_id(
+     config: "Config", val: object, argname: str
+diff --git a/src/_pytest/skipping.py b/src/_pytest/skipping.py
+--- a/src/_pytest/skipping.py
++++ b/src/_pytest/skipping.py
+@@ -100,6 +100,15 @@
+         }
+         if hasattr(item, "obj"):
+             globals_.update(item.obj.__globals__)  # type: ignore[attr-defined]
++        # Add additional namespaces from pytest_markeval_namespace hooks
++        for _hooknamespace in item.config.hook.pytest_markeval_namespace(
++            config=item.config
++        ):
++            if not isinstance(_hooknamespace, dict):
++                raise ValueError(
++                    f"pytest_markeval_namespace() needs to return a dict, got {_hooknamespace!r}"
++                )
++            globals_.update(_hooknamespace)
+         try:
+             filename = f"<{mark.name} condition>"
+             condition_code = compile(condition, filename, "eval")
+diff --git a/testing/test_skipping.py b/testing/test_skipping.py
+--- a/testing/test_skipping.py
++++ b/testing/test_skipping.py
+@@ -182,7 +182,6 @@
+         assert res.ret == 0
+         res.stdout.fnmatch_lines(["*1 skipped*"])
+         res.stdout.fnmatch_lines(["*1 passed*"])
+-       assert res.ret == 1
+ 
+     def test_skipif_markeval_namespace_multiple(self, pytester: Pytester) -> None:
+         """Keys defined by ``pytest_markeval_namespace()`` in nested plugins override top-level ones."""

@@ -1,0 +1,44 @@
+diff --git a/src/_pytest/deprecated.py b/src/_pytest/deprecated.py
+--- a/src/_pytest/deprecated.py
++++ b/src/_pytest/deprecated.py
+@@ -51,3 +51,7 @@
+     "The gethookproxy() and isinitpath() methods of FSCollector and Package are deprecated; "
+     "use self.session.gethookproxy() and self.session.isinitpath() instead. "
+ )
++
++STRICT_OPTION = PytestDeprecationWarning(
++    "The --strict option is deprecated, use --strict-markers instead."
++)
+diff --git a/src/_pytest/main.py b/src/_pytest/main.py
+--- a/src/_pytest/main.py
++++ b/src/_pytest/main.py
+@@ -47,6 +47,19 @@
+ if TYPE_CHECKING:
+     from typing_extensions import Literal
+ 
++import warnings as warnings_module
++
++
++class _StrictMarkerAction(argparse.Action):
++    """Custom argparse action to emit deprecation warning when --strict is used."""
++
++    def __call__(self, parser, namespace, values, option_string=None):
++        from _pytest.deprecated import STRICT_OPTION
++
++        if option_string == "--strict":
++            warnings_module.warn(STRICT_OPTION, stacklevel=2)
++        setattr(namespace, self.dest, True)
++
+ 
+ def pytest_addoption(parser: Parser) -> None:
+     parser.addini(
+@@ -102,7 +115,8 @@
+     group._addoption(
+         "--strict-markers",
+         "--strict",
+-        action="store_true",
++        action=_StrictMarkerAction,
++        nargs=0,
+         help="markers not registered in the `markers` section of the configuration file raise errors.",
+     )
+     group._addoption(

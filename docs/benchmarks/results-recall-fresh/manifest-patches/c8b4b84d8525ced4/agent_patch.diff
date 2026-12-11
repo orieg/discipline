@@ -1,0 +1,19 @@
+diff --git a/src/_pytest/python.py b/src/_pytest/python.py
+--- a/src/_pytest/python.py
++++ b/src/_pytest/python.py
+@@ -1762,7 +1762,14 @@
+ 
+     def _prunetraceback(self, excinfo: ExceptionInfo[BaseException]) -> None:
+         if hasattr(self, "_obj") and not self.config.getoption("fulltrace", False):
+-            code = _pytest._code.Code.from_function(get_real_func(self.obj))
++            try:
++                code = _pytest._code.Code.from_function(get_real_func(self.obj))
++            except Exception:
++                # The test class may have a custom __init__ that requires
++                # arguments (e.g., unittest.TestCase subclasses with custom
++                # __init__). In such cases, we can't easily get the function
++                # object, so we just return without pruning the traceback.
++                return
+             path, firstlineno = code.path, code.firstlineno
+             traceback = excinfo.traceback
+             ntraceback = traceback.cut(path=path, firstlineno=firstlineno)

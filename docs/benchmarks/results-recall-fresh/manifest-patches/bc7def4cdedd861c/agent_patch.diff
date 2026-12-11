@@ -1,0 +1,177 @@
+diff --git a/sklearn/metrics/_plot/base.py b/sklearn/metrics/_plot/base.py
+new file mode 100644
+--- /dev/null
++++ b/sklearn/metrics/_plot/base.py
+@@ -0,0 +1,59 @@
++"""Base classes for curve display classes."""
++
++from ...utils._response import _get_response_values_binary
++from ...utils.multiclass import type_of_target
++
++
++class CurveDisplayMixin:
++    """Mixin class for curve display classes that share common functionality.
++
++    This mixin provides the `_get_response_values` method that is shared by
++    curve display classes such as `RocCurveDisplay`, `PrecisionRecallDisplay`,
++    `DetCurveDisplay`, and `CalibrationDisplay`.
++    """
++
++    @classmethod
++    def _get_response_values(cls, estimator, X, y, response_method, pos_label):
++        """Get response values from a binary classifier.
++
++        Parameters
++        ----------
++        estimator : estimator instance
++            Fitted binary classifier.
++
++        X : {array-like, sparse matrix} of shape (n_samples, n_features)
++            Input values.
++
++        y : array-like of shape (n_samples,)
++            Binary target values.
++
++        response_method : str or list of str
++            The response method(s) to use.
++
++        pos_label : str or int, default=None
++            The positive class.
++
++        Returns
++        -------
++        y_pred : ndarray of shape (n_samples,)
++            Target scores for each sample.
++
++        pos_label : str or int
++            The class considered as the positive class.
++        """
++        # First validate the estimator (raises error if not a binary classifier)
++        y_pred, pos_label = _get_response_values_binary(
++            estimator,
++            X,
++            response_method,
++            pos_label=pos_label,
++        )
++
++        # Then validate the target type
++        target_type = type_of_target(y)
++        if target_type != "binary":
++            raise ValueError(
++                f"The target y is not binary. Got {target_type} type of target."
++            )
++
++        return y_pred, pos_label
+diff --git a/sklearn/metrics/_plot/det_curve.py b/sklearn/metrics/_plot/det_curve.py
+--- a/sklearn/metrics/_plot/det_curve.py
++++ b/sklearn/metrics/_plot/det_curve.py
+@@ -4,10 +4,11 @@
+ from .._base import _check_pos_label_consistency
+ 
+ from ...utils import check_matplotlib_support
+-from ...utils._response import _get_response_values_binary
++from ...utils.multiclass import type_of_target
++from .base import CurveDisplayMixin
+ 
+ 
+-class DetCurveDisplay:
++class DetCurveDisplay(CurveDisplayMixin):
+     """DET curve visualization.
+ 
+     It is recommend to use :func:`~sklearn.metrics.DetCurveDisplay.from_estimator`
+@@ -167,9 +168,10 @@
+ 
+         name = estimator.__class__.__name__ if name is None else name
+ 
+-        y_pred, pos_label = _get_response_values_binary(
++        y_pred, pos_label = cls._get_response_values(
+             estimator,
+             X,
++            y,
+             response_method,
+             pos_label=pos_label,
+         )
+@@ -260,6 +262,13 @@
+         >>> plt.show()
+         """
+         check_matplotlib_support(f"{cls.__name__}.from_predictions")
++
++        target_type = type_of_target(y_true)
++        if target_type != "binary":
++            raise ValueError(
++                f"The target y is not binary. Got {target_type} type of target."
++            )
++
+         fpr, fnr, _ = det_curve(
+             y_true,
+             y_pred,
+diff --git a/sklearn/metrics/_plot/precision_recall_curve.py b/sklearn/metrics/_plot/precision_recall_curve.py
+--- a/sklearn/metrics/_plot/precision_recall_curve.py
++++ b/sklearn/metrics/_plot/precision_recall_curve.py
+@@ -4,10 +4,11 @@
+ from .._classification import check_consistent_length
+ 
+ from ...utils import check_matplotlib_support
+-from ...utils._response import _get_response_values_binary
++from ...utils.multiclass import type_of_target
++from .base import CurveDisplayMixin
+ 
+ 
+-class PrecisionRecallDisplay:
++class PrecisionRecallDisplay(CurveDisplayMixin):
+     """Precision Recall visualization.
+ 
+     It is recommend to use
+@@ -276,9 +277,10 @@
+         method_name = f"{cls.__name__}.from_estimator"
+         check_matplotlib_support(method_name)
+ 
+-        y_pred, pos_label = _get_response_values_binary(
++        y_pred, pos_label = cls._get_response_values(
+             estimator,
+             X,
++            y,
+             response_method,
+             pos_label=pos_label,
+         )
+@@ -384,6 +386,12 @@
+         """
+         check_matplotlib_support(f"{cls.__name__}.from_predictions")
+ 
++        target_type = type_of_target(y_true)
++        if target_type != "binary":
++            raise ValueError(
++                f"The target y is not binary. Got {target_type} type of target."
++            )
++
+         check_consistent_length(y_true, y_pred, sample_weight)
+         pos_label = _check_pos_label_consistency(pos_label, y_true)
+ 
+diff --git a/sklearn/metrics/_plot/roc_curve.py b/sklearn/metrics/_plot/roc_curve.py
+--- a/sklearn/metrics/_plot/roc_curve.py
++++ b/sklearn/metrics/_plot/roc_curve.py
+@@ -3,10 +3,10 @@
+ from .._base import _check_pos_label_consistency
+ 
+ from ...utils import check_matplotlib_support
+-from ...utils._response import _get_response_values_binary
++from .base import CurveDisplayMixin
+ 
+ 
+-class RocCurveDisplay:
++class RocCurveDisplay(CurveDisplayMixin):
+     """ROC Curve visualization.
+ 
+     It is recommend to use
+@@ -281,9 +281,10 @@
+ 
+         name = estimator.__class__.__name__ if name is None else name
+ 
+-        y_pred, pos_label = _get_response_values_binary(
++        y_pred, pos_label = cls._get_response_values(
+             estimator,
+             X,
++            y,
+             response_method=response_method,
+             pos_label=pos_label,
+         )

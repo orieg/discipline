@@ -1,0 +1,11 @@
+diff --git a/sympy/printing/str.py b/sympy/printing/str.py
+--- a/sympy/printing/str.py
++++ b/sympy/printing/str.py
+@@ -5,6 +5,7 @@
+ from typing import Any, Dict
+ 
+ from sympy.core import S, Rational, Pow, Basic, Mul, Number
++from sympy.sets.sets import FiniteSet
+ from sympy.core.mul import _keep_coeff
+ from sympy.core.function import _coeff_isneg
+ from .printer import Printer, print_function

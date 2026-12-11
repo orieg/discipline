@@ -1,0 +1,74 @@
+diff --git a/sklearn/utils/multiclass.py b/sklearn/utils/multiclass.py
+--- a/sklearn/utils/multiclass.py
++++ b/sklearn/utils/multiclass.py
+@@ -123,6 +123,51 @@
+     return y.dtype.kind == "f" and np.all(y.astype(int) == y)
+ 
+ 
++def _convert_to_numpy_array(y, xp):
++    """Convert array-like to numpy array handling pandas nullable dtypes.
++
++    Pandas nullable dtypes (Int64, Float64, boolean) become object dtype when
++    converted to numpy arrays. This function handles them properly by
++    converting them to the appropriate numpy dtype.
++    """
++    # Handle pandas extension array dtypes (nullable types)
++    # These become object dtype when converted to numpy
++    try:
++        import pandas as pd
++
++        # Check if y has a dtype attribute that is a pandas extension dtype
++        if hasattr(pd.api.types, "is_extension_array_dtype"):
++            if hasattr(y, "dtype"):
++                # For Series or 1D arrays with a single dtype
++                pd_dtype = y.dtype
++                if pd.api.types.is_extension_array_dtype(pd_dtype):
++                    # Convert pandas extension array to numpy with appropriate dtype
++                    if pd.api.types.is_bool_dtype(pd_dtype):
++                        return np.asarray(y, dtype=bool)
++                    elif pd.api.types.is_integer_dtype(pd_dtype):
++                        return np.asarray(y, dtype=np.int64)
++                    elif pd.api.types.is_float_dtype(pd_dtype):
++                        return np.asarray(y, dtype=np.float64)
++            elif hasattr(y, "dtypes"):
++                # For DataFrames, check if all columns have the same extension dtype
++                pd_dtypes = y.dtypes
++                if len(pd_dtypes.unique()) == 1:
++                    pd_dtype = pd_dtypes.iloc[0]
++                    if pd.api.types.is_extension_array_dtype(pd_dtype):
++                        # Convert pandas DataFrame to numpy with appropriate dtype
++                        if pd.api.types.is_bool_dtype(pd_dtype):
++                            return np.asarray(y, dtype=bool)
++                        elif pd.api.types.is_integer_dtype(pd_dtype):
++                            return np.asarray(y, dtype=np.int64)
++                        elif pd.api.types.is_float_dtype(pd_dtype):
++                            return np.asarray(y, dtype=np.float64)
++    except ImportError:
++        pass
++
++    # Regular conversion
++    return np.asarray(y)
++
++
+ def is_multilabel(y):
+     """Check if ``y`` is in a multilabel format.
+ 
+@@ -158,7 +203,7 @@
+         with warnings.catch_warnings():
+             warnings.simplefilter("error", np.VisibleDeprecationWarning)
+             try:
+-                y = xp.asarray(y)
++                y = _convert_to_numpy_array(y, xp)
+             except (np.VisibleDeprecationWarning, ValueError):
+                 # dtype=object should be provided explicitly for ragged arrays,
+                 # see NEP 34
+@@ -306,7 +351,8 @@
+         warnings.simplefilter("error", np.VisibleDeprecationWarning)
+         if not issparse(y):
+             try:
+-                y = xp.asarray(y)
++                # First try to handle pandas extension array dtypes
++                y = _convert_to_numpy_array(y, xp)
+             except (np.VisibleDeprecationWarning, ValueError):
+                 # dtype=object should be provided explicitly for ragged arrays,
+                 # see NEP 34

@@ -1,0 +1,16 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -938,7 +938,11 @@
+         with transaction.atomic(using=self.db):
+             # Lock the row so that a concurrent update is blocked until
+             # update_or_create() has performed its save.
+-            obj, created = self.select_for_update().get_or_create(defaults, **kwargs)
++            # Use create_defaults (if provided) for creation, defaults for updates.
++            create_defaults = kwargs.pop("create_defaults", {})
++            obj, created = self.select_for_update().get_or_create(
++                create_defaults or defaults, **kwargs
++            )
+             if created:
+                 return obj, created
+             for k, v in resolve_callables(defaults):

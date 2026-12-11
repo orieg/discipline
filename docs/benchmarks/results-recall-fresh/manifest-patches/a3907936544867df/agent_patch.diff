@@ -1,0 +1,34 @@
+diff --git a/django/utils/dateparse.py b/django/utils/dateparse.py
+--- a/django/utils/dateparse.py
++++ b/django/utils/dateparse.py
+@@ -130,13 +130,18 @@
+     Also supports ISO 8601 representation and PostgreSQL's day-time interval
+     format.
+     """
+-    match = (
+-        standard_duration_re.match(value) or
+-        iso8601_duration_re.match(value) or
+-        postgres_interval_re.match(value)
+-    )
++    # Try each pattern and determine which matched.
++    standard_match = standard_duration_re.match(value)
++    iso8601_match = iso8601_duration_re.match(value)
++    postgres_match = postgres_interval_re.match(value)
++
++    match = standard_match or iso8601_match or postgres_match
+     if match:
+         kw = match.groupdict()
++        # Determine which regex matched to know how to apply the sign.
++        # For ISO 8601, sign applies to the entire duration (days and time).
++        # For Python standard and PostgreSQL, sign applies only to time.
++        is_iso8601 = iso8601_match is match
+         sign = -1 if kw.pop('sign', '+') == '-' else 1
+         if kw.get('microseconds'):
+             kw['microseconds'] = kw['microseconds'].ljust(6, '0')
+@@ -144,4 +149,6 @@
+             kw['microseconds'] = '-' + kw['microseconds']
+         kw = {k: float(v.replace(',', '.')) for k, v in kw.items() if v is not None}
+         days = datetime.timedelta(kw.pop('days', .0) or .0)
++        if is_iso8601:
++            return sign * days + sign * datetime.timedelta(**kw)
+         return days + sign * datetime.timedelta(**kw)

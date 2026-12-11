@@ -1,0 +1,64 @@
+diff --git a/sklearn/metrics/scorer.py b/sklearn/metrics/scorer.py
+--- a/sklearn/metrics/scorer.py
++++ b/sklearn/metrics/scorer.py
+@@ -21,6 +21,7 @@
+ from collections.abc import Iterable
+ from functools import partial
+ from collections import Counter
++import warnings
+ 
+ import numpy as np
+ 
+@@ -642,9 +643,29 @@
+ # Score function for probabilistic classification
+ neg_log_loss_scorer = make_scorer(log_loss, greater_is_better=False,
+                                   needs_proba=True)
+-brier_score_loss_scorer = make_scorer(brier_score_loss,
+-                                      greater_is_better=False,
+-                                      needs_proba=True)
++log_loss_scorer = make_scorer(log_loss, greater_is_better=False,
++                              needs_proba=True)
++neg_brier_score_scorer = make_scorer(brier_score_loss,
++                                     greater_is_better=False,
++                                     needs_proba=True)
++
++
++class _BrierScoreLossScorer:
++    """Scorer wrapper that wraps neg_brier_score_scorer but emits a
++    deprecation warning on call.
++    """
++    def __init__(self, neg_brier_score_scorer):
++        self._neg_brier_score_scorer = neg_brier_score_scorer
++
++    def __call__(self, estimator, X, y_true, sample_weight=None):
++        warnings.warn("The scorer `brier_score_loss` is deprecated and "
++                      "will be removed in version 0.24. Use "
++                      "`neg_brier_score` instead.",
++                      category=DeprecationWarning)
++        if sample_weight is not None:
++            return self._neg_brier_score_scorer(estimator, X, y_true,
++                                                sample_weight=sample_weight)
++        return self._neg_brier_score_scorer(estimator, X, y_true)
+ 
+ 
+ # Clustering scores
+@@ -676,7 +697,8 @@
+                balanced_accuracy=balanced_accuracy_scorer,
+                average_precision=average_precision_scorer,
+                neg_log_loss=neg_log_loss_scorer,
+-               brier_score_loss=brier_score_loss_scorer,
++               log_loss=log_loss_scorer,
++               neg_brier_score=neg_brier_score_scorer,
+                # Cluster metrics that use supervised evaluation
+                adjusted_rand_score=adjusted_rand_scorer,
+                homogeneity_score=homogeneity_scorer,
+@@ -687,6 +709,9 @@
+                normalized_mutual_info_score=normalized_mutual_info_scorer,
+                fowlkes_mallows_score=fowlkes_mallows_scorer)
+ 
++# Deprecated brier_score_loss scorer
++SCORERS['brier_score_loss'] = _BrierScoreLossScorer(neg_brier_score_scorer)
++
+ 
+ for name, metric in [('precision', precision_score),
+                      ('recall', recall_score), ('f1', f1_score),

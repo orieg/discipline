@@ -1,0 +1,51 @@
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -120,7 +120,7 @@
+                 return 'Optional[%s]' % args
+             else:
+                 return ' | '.join(restify(a) for a in cls.__args__)
+-        elif cls.__module__ in ('__builtin__', 'builtins'):
++        elif cls.__module__ in ('__builtin__', 'builtins') and not hasattr(cls, '__args__'):
+             return ':class:`%s`' % cls.__name__
+         else:
+             if sys.version_info >= (3, 7):  # py37+
+@@ -309,7 +309,8 @@
+     elif annotation in INVALID_BUILTIN_CLASSES:
+         return INVALID_BUILTIN_CLASSES[annotation]
+     elif (getattr(annotation, '__module__', None) == 'builtins' and
+-          hasattr(annotation, '__qualname__')):
++          hasattr(annotation, '__qualname__') and
++          not hasattr(annotation, '__args__')):
+         return annotation.__qualname__
+     elif annotation is Ellipsis:
+         return '...'
+@@ -332,6 +333,9 @@
+             qualname = annotation.__forward_arg__
+         else:
+             qualname = stringify(annotation.__origin__)  # ex. Union
++    elif module == 'builtins' and hasattr(annotation, '__qualname__'):
++        # PEP 585 generic types (e.g., list[int])
++        qualname = annotation.__qualname__
+     elif hasattr(annotation, '__qualname__'):
+         qualname = '%s.%s' % (module, annotation.__qualname__)
+     elif hasattr(annotation, '__origin__'):
+@@ -344,7 +348,7 @@
+         # only make them appear twice
+         return repr(annotation)
+ 
+-    if getattr(annotation, '__args__', None):
++    if hasattr(annotation, '__args__'):
+         if not isinstance(annotation.__args__, (list, tuple)):
+             # broken __args__ found
+             pass
+@@ -373,6 +377,9 @@
+             return '%s[%s]' % (qualname, args)
+         elif str(annotation).startswith('typing.Annotated'):  # for py39+
+             return stringify(annotation.__args__[0])
++        elif not annotation.__args__:
++            # Empty args (e.g., tuple[()])
++            return repr(annotation)
+         elif all(is_system_TypeVar(a) for a in annotation.__args__):
+             # Suppress arguments if all system defined TypeVars (ex. Dict[KT, VT])
+             return qualname

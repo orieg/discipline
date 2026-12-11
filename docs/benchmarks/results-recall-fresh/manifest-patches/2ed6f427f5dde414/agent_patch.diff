@@ -1,0 +1,48 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -25,6 +25,7 @@
+     parse_date, parse_datetime, parse_duration, parse_time,
+ )
+ from django.utils.duration import duration_microseconds, duration_string
++from django.utils.encoding import force_str
+ from django.utils.functional import Promise, cached_property
+ from django.utils.ipv6 import clean_ipv6_address
+ from django.utils.itercompat import is_iterable
+@@ -955,6 +956,7 @@
+         return [
+             *super().check(**kwargs),
+             *self._check_max_length_attribute(**kwargs),
++            *self._check_max_length_choices(**kwargs),
+         ]
+ 
+     def _check_max_length_attribute(self, **kwargs):
+@@ -978,6 +980,28 @@
+         else:
+             return []
+ 
++    def _check_max_length_choices(self, **kwargs):
++        if not self.choices:
++            return []
++        try:
++            # Find the longest value in choices
++            max_choice_length = max(
++                len(force_str(choice))
++                for choice, _ in self.flatchoices
++            )
++        except (ValueError, TypeError):
++            return []
++        if self.max_length < max_choice_length:
++            return [
++                checks.Error(
++                    "'max_length' is too small to fit the longest value "
++                    "in 'choices' (%d characters)." % max_choice_length,
++                    obj=self,
++                    id='fields.E009',
++                )
++            ]
++        return []
++
+     def cast_db_type(self, connection):
+         if self.max_length is None:
+             return connection.ops.cast_char_field_without_max_length

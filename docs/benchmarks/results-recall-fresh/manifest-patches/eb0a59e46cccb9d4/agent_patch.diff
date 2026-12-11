@@ -1,0 +1,110 @@
+diff --git a/sklearn/preprocessing/_function_transformer.py b/sklearn/preprocessing/_function_transformer.py
+--- a/sklearn/preprocessing/_function_transformer.py
++++ b/sklearn/preprocessing/_function_transformer.py
+@@ -1,7 +1,10 @@
+ import warnings
+ 
++import numpy as np
++
+ from ..base import BaseEstimator, TransformerMixin
+ from ..utils import check_array
++from ..utils.validation import _num_samples
+ from ..utils.testing import assert_allclose_dense_sparse
+ from ..externals.six import string_types
+ 
+@@ -12,6 +15,15 @@
+     return X
+ 
+ 
++def _check_pandas_df(X):
++    """Check if X is a pandas DataFrame.
++
++    This function is used to check if X is a pandas DataFrame without
++    importing pandas.
++    """
++    return hasattr(X, 'dtypes') and hasattr(X, '__array__')
++
++
+ class FunctionTransformer(BaseEstimator, TransformerMixin):
+     """Constructs a transformer from an arbitrary callable.
+ 
+@@ -40,13 +52,27 @@
+         kwargs forwarded. If inverse_func is None, then inverse_func
+         will be the identity function.
+ 
+-    validate : bool, optional default=True
++    validate : bool or str, optional (default=None)
+         Indicate that the input X array should be checked before calling
+-        func. If validate is false, there will be no input validation.
+-        If it is true, then X will be converted to a 2-dimensional NumPy
++        func. If ``validate`` is ``False``, there will be no input validation.
++        If it is ``True``, then X will be converted to a 2-dimensional NumPy
+         array or sparse matrix. If this conversion is not possible or X
+         contains NaN or infinity, an exception is raised.
+ 
++        If ``validate`` is ``'array-or-frame'``, the input X will be passed
++        through if it is a pandas DataFrame, otherwise it will be converted
++        to a 2-dimensional NumPy array or sparse matrix as with
++        ``validate=True``.
++
++        .. versionchanged:: 0.21
++            ``validate`` now accepts ``'array-or-frame'`` in addition to
++            ``True`` and ``False``.
++
++        .. deprecated:: 0.21
++            Passing ``None`` to ``validate`` is deprecated and will be removed
++            in 0.23. Passing ``None`` is equivalent to ``validate=True`` but
++            will raise a ``FutureWarning``.
++
+     accept_sparse : boolean, optional
+         Indicate that func accepts a sparse matrix as input. If validate is
+         False, this has no effect. Otherwise, if accept_sparse is false,
+@@ -72,7 +98,7 @@
+         Dictionary of additional keyword arguments to pass to inverse_func.
+ 
+     """
+-    def __init__(self, func=None, inverse_func=None, validate=True,
++    def __init__(self, func=None, inverse_func=None, validate=None,
+                  accept_sparse=False, pass_y='deprecated', check_inverse=True,
+                  kw_args=None, inv_kw_args=None):
+         self.func = func
+@@ -111,7 +137,20 @@
+         -------
+         self
+         """
+-        if self.validate:
++        if self.validate is None:
++            warnings.warn(
++                "Passing 'None' to parameter 'validate' is deprecated "
++                "and will be removed in 0.23. Passing 'None' is equivalent "
++                "to passing 'True', but in the future the default will be "
++                "'array-or-frame' which will pass through pandas DataFrames "
++                "without converting them to arrays.", FutureWarning)
++            self._validate = True
++        elif self.validate == 'array-or-frame':
++            self._validate = 'array-or-frame'
++        else:
++            self._validate = self.validate
++
++        if self._validate:
+             X = check_array(X, self.accept_sparse)
+         if (self.check_inverse and not (self.func is None or
+                                         self.inverse_func is None)):
+@@ -165,8 +204,15 @@
+                                kw_args=self.inv_kw_args)
+ 
+     def _transform(self, X, y=None, func=None, kw_args=None):
+-        if self.validate:
+-            X = check_array(X, self.accept_sparse)
++        if hasattr(self, '_validate'):
++            if self._validate == 'array-or-frame':
++                if hasattr(X, 'dtypes'):
++                    # X is a pandas DataFrame, pass through
++                    pass
++                else:
++                    X = check_array(X, self.accept_sparse)
++            elif self._validate:
++                X = check_array(X, self.accept_sparse)
+ 
+         if func is None:
+             func = _identity

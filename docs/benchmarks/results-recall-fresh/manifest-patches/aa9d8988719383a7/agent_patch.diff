@@ -1,0 +1,35 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -4578,6 +4578,19 @@
+             collection.set_cmap(cmap)
+             collection.set_norm(norm)
+             collection._scale_norm(norm, vmin, vmax)
++        else:
++            if cmap is not None:
++                _api.warn_external(
++                    "'cmap' argument has no effect because 'c' is a color "
++                    "and not a sequence of numbers.")
++            if norm is not None:
++                _api.warn_external(
++                    "'norm' argument has no effect because 'c' is a color "
++                    "and not a sequence of numbers.")
++            if vmin is not None or vmax is not None:
++                _api.warn_external(
++                    "'vmin'/'vmax' arguments have no effect because 'c' is a "
++                    "color and not a sequence of numbers.")
+         collection._internal_update(kwargs)
+ 
+         # Classic mode only:
+diff --git a/lib/matplotlib/tests/test_axes.py b/lib/matplotlib/tests/test_axes.py
+--- a/lib/matplotlib/tests/test_axes.py
++++ b/lib/matplotlib/tests/test_axes.py
+@@ -2391,7 +2391,7 @@
+                                     {'vmax': 0}
+                                 ])
+     def test_scatter_color_warning(self, kwargs):
+-        warn_match = "Expected different warning message"
++        warn_match = "no effect because 'c' is a color and not a sequence of numbers"
+         # Warn for cases where 'cmap', 'norm', 'vmin', 'vmax'
+         # kwargs are being overridden
+         with pytest.warns(Warning, match=warn_match):

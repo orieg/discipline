@@ -1,0 +1,114 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -94,7 +94,7 @@
+         if getattr(self, "conditional", False) and getattr(other, "conditional", False):
+             return Q(self) & Q(other)
+         raise NotImplementedError(
+-            "Use .bitand() and .bitor() for bitwise logical operations."
++            "Use .bitand(), .bitor(), and .bitxor() for bitwise logical operations."
+         )
+ 
+     def bitand(self, other):
+@@ -113,7 +113,12 @@
+         if getattr(self, "conditional", False) and getattr(other, "conditional", False):
+             return Q(self) | Q(other)
+         raise NotImplementedError(
+-            "Use .bitand() and .bitor() for bitwise logical operations."
++            "Use .bitand(), .bitor(), and .bitxor() for bitwise logical operations."
++        )
++
++    def __xor__(self, other):
++        raise NotImplementedError(
++            "Use .bitand(), .bitor(), and .bitxor() for bitwise logical operations."
+         )
+ 
+     def bitor(self, other):
+@@ -139,12 +144,17 @@
+ 
+     def __rand__(self, other):
+         raise NotImplementedError(
+-            "Use .bitand() and .bitor() for bitwise logical operations."
++            "Use .bitand(), .bitor(), and .bitxor() for bitwise logical operations."
+         )
+ 
+     def __ror__(self, other):
+         raise NotImplementedError(
+-            "Use .bitand() and .bitor() for bitwise logical operations."
++            "Use .bitand(), .bitor(), and .bitxor() for bitwise logical operations."
++        )
++
++    def __rxor__(self, other):
++        raise NotImplementedError(
++            "Use .bitand(), .bitor(), and .bitxor() for bitwise logical operations."
+         )
+ 
+ 
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -396,6 +396,25 @@
+         combined.query.combine(other.query, sql.OR)
+         return combined
+ 
++    def __xor__(self, other):
++        self._check_operator_queryset(other, "^")
++        self._merge_sanity_check(other)
++        if isinstance(self, EmptyQuerySet):
++            return other
++        if isinstance(other, EmptyQuerySet):
++            return self
++        query = (
++            self
++            if self.query.can_filter()
++            else self.model._base_manager.filter(pk__in=self.values("pk"))
++        )
++        combined = query._chain()
++        combined._merge_known_related_objects(other)
++        if not other.query.can_filter():
++            other = other.model._base_manager.filter(pk__in=other.values("pk"))
++        combined.query.combine(other.query, sql.XOR)
++        return combined
++
+     ####################################
+     # METHODS THAT DO DATABASE QUERIES #
+     ####################################
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -32,12 +32,13 @@
+ class Q(tree.Node):
+     """
+     Encapsulate filters as objects that can then be combined logically (using
+-    `&` and `|`).
++    `&`, `|`, and `^`).
+     """
+ 
+     # Connection types
+     AND = "AND"
+     OR = "OR"
++    XOR = "XOR"
+     default = AND
+     conditional = True
+ 
+@@ -70,6 +71,9 @@
+     def __and__(self, other):
+         return self._combine(other, self.AND)
+ 
++    def __xor__(self, other):
++        return self._combine(other, self.XOR)
++
+     def __invert__(self):
+         obj = type(self)()
+         obj.add(self, self.AND)
+diff --git a/django/db/models/sql/where.py b/django/db/models/sql/where.py
+--- a/django/db/models/sql/where.py
++++ b/django/db/models/sql/where.py
+@@ -9,6 +9,7 @@
+ # Connection types
+ AND = "AND"
+ OR = "OR"
++XOR = "XOR"
+ 
+ 
+ class WhereNode(tree.Node):

@@ -1,0 +1,24 @@
+diff --git a/sklearn/model_selection/_search.py b/sklearn/model_selection/_search.py
+--- a/sklearn/model_selection/_search.py
++++ b/sklearn/model_selection/_search.py
+@@ -244,11 +244,15 @@
+             grid_size = len(param_grid)
+ 
+             if grid_size < self.n_iter:
+-                raise ValueError(
+-                    "The total space of parameters %d is smaller "
+-                    "than n_iter=%d. For exhaustive searches, use "
+-                    "GridSearchCV." % (grid_size, self.n_iter))
+-            for i in sample_without_replacement(grid_size, self.n_iter,
++                warnings.warn("The total space of parameters %d is smaller "
++                              "than n_iter=%d. Running %d iterations. For "
++                              "exhaustive searches, use GridSearchCV."
++                              % (grid_size, self.n_iter, grid_size))
++                n_iter = grid_size
++            else:
++                n_iter = self.n_iter
++
++            for i in sample_without_replacement(grid_size, n_iter,
+                                                 random_state=rnd):
+                 yield param_grid[i]
+ 

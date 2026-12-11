@@ -1,0 +1,23 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -295,10 +295,15 @@
+                 subclass = type("Migration", (Migration,), {
+                     "dependencies": [(app_label, migration.name) for migration in merge_migrations],
+                 })
+-                migration_name = "%04i_%s" % (
+-                    biggest_number + 1,
+-                    self.migration_name or ("merge_%s" % get_migration_name_timestamp())
+-                )
++                if self.migration_name:
++                    merge_migration_name = self.migration_name
++                elif self.interactive:
++                    merge_migration_name = "merge_%s" % get_migration_name_timestamp()
++                else:
++                    merge_migration_name = "merge_%s" % "_".join(
++                        migration.name for migration in merge_migrations
++                    )
++                migration_name = "%04i_%s" % (biggest_number + 1, merge_migration_name)
+                 new_migration = subclass(migration_name, app_label)
+                 writer = MigrationWriter(new_migration, self.include_header)
+ 

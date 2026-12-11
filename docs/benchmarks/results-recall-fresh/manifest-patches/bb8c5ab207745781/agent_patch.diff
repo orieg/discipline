@@ -1,0 +1,30 @@
+diff --git a/sphinx/util/logging.py b/sphinx/util/logging.py
+--- a/sphinx/util/logging.py
++++ b/sphinx/util/logging.py
+@@ -119,6 +119,8 @@
+ class SphinxLoggerAdapter(logging.LoggerAdapter):
+     """LoggerAdapter allowing ``type`` and ``subtype`` keywords."""
+ 
++    _shown_messages = set()  # type: set
++
+     def log(self, level: Union[int, str], msg: str, *args: Any, **kwargs: Any) -> None:
+         if isinstance(level, int):
+             super().log(level, msg, *args, **kwargs)
+@@ -147,6 +149,17 @@
+     def handle(self, record: logging.LogRecord) -> None:
+         self.logger.handle(record)
+ 
++    def warning(self, msg: str, *args: Any, **kwargs: Any) -> None:
++        """Log a warning message, but only once."""
++        once = kwargs.pop('once', False)
++        if once:
++            # Create a unique key for the message to track if it has been shown
++            key = (msg, args)
++            if key in self._shown_messages:
++                return
++            self._shown_messages.add(key)
++        super().warning(msg, *args, **kwargs)
++
+ 
+ class WarningStreamHandler(logging.StreamHandler):
+     """StreamHandler for warnings."""

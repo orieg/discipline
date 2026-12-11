@@ -1,0 +1,16 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -1101,8 +1101,10 @@
+                     )
+                 elif getattr(self, field.attname) in field.empty_values:
+                     # Use pk from related object if it has been saved after
+-                    # an assignment.
+-                    setattr(self, field.attname, obj.pk)
++                    # an assignment. Setting the related object via field.name
++                    # instead of field.attname preserves the cached reference
++                    # to the related object.
++                    setattr(self, field.name, obj)
+                 # If the relationship's pk/to_field was changed, clear the
+                 # cached relationship.
+                 if getattr(obj, field.target_field.attname) != getattr(

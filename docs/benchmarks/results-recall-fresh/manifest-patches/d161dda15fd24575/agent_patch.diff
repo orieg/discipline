@@ -1,0 +1,35 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -182,6 +182,11 @@
+                           addnodes.desc_sig_punctuation('', ')')]
+ 
+             return result
++        elif isinstance(node, ast.UnaryOp):
++            if isinstance(node.op, ast.Invert):
++                # Handles ~ prefix (e.g., ~int or ~builtins.int)
++                return unparse(node.operand)
++            raise SyntaxError  # unsupported unary operator
+         else:
+             if sys.version_info < (3, 8):
+                 if isinstance(node, ast.Ellipsis):
+@@ -205,6 +210,19 @@
+                 result[i] = type_to_xref(str(node), env)
+         return result
+     except SyntaxError:
++        # Handle the leading '.' prefix by stripping it
++        if annotation.startswith('.'):
++            try:
++                tree = ast_parse(annotation[1:])
++                result = unparse(tree)
++                for i, node in enumerate(result):
++                    if isinstance(node, nodes.literal):
++                        result[i] = node[0]
++                    elif isinstance(node, nodes.Text) and node.strip():
++                        result[i] = type_to_xref(str(node), env)
++                return result
++            except SyntaxError:
++                pass
+         return [type_to_xref(annotation, env)]
+ 
+ 

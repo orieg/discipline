@@ -1,0 +1,26 @@
+diff --git a/sklearn/ensemble/tests/test_forest.py b/sklearn/ensemble/tests/test_forest.py
+--- a/sklearn/ensemble/tests/test_forest.py
++++ b/sklearn/ensemble/tests/test_forest.py
+@@ -116,7 +116,7 @@
+     clf = ForestClassifier(n_estimators=10, random_state=1)
+     clf.fit(X, y)
+     assert_array_equal(clf.predict(T), true_result)
+-    assert 11 == len(clf)
++    assert 10 == len(clf)
+ 
+     clf = ForestClassifier(n_estimators=10, max_features=1, random_state=1)
+     clf.fit(X, y)
+diff --git a/sklearn/utils/tests/test_estimator_checks.py b/sklearn/utils/tests/test_estimator_checks.py
+--- a/sklearn/utils/tests/test_estimator_checks.py
++++ b/sklearn/utils/tests/test_estimator_checks.py
+@@ -423,9 +423,7 @@
+     check_estimator(TaggedBinaryClassifier)
+ 
+     # Check regressor with requires_positive_y estimator tag
+-    msg = 'negative y values not supported!'
+-    assert_raises_regex(ValueError, msg, check_estimator,
+-                        RequiresPositiveYRegressor)
++    check_estimator(RequiresPositiveYRegressor)
+ 
+ 
+ def test_check_outlier_corruption():

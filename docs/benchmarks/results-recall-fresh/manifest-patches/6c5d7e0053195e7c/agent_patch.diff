@@ -1,0 +1,34 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -1313,12 +1313,25 @@
+ 
+         if self.order_by is not None:
+             if isinstance(self.order_by, (list, tuple)):
+-                self.order_by = ExpressionList(*self.order_by)
++                self.order_by = ExpressionList(*[
++                    OrderBy(F(expr[1:]), descending=True) if (
++                        isinstance(expr, str) and expr[0] == '-'
++                    ) else (
++                        OrderBy(F(expr), descending=False) if isinstance(expr, str) else expr
++                    )
++                    for expr in self.order_by
++                ])
+             elif not isinstance(self.order_by, BaseExpression):
+-                raise ValueError(
+-                    'order_by must be either an Expression or a sequence of '
+-                    'expressions.'
+-                )
++                if isinstance(self.order_by, str):
++                    self.order_by = OrderBy(
++                        F(self.order_by[1:]),
++                        descending=True,
++                    ) if self.order_by[0] == '-' else OrderBy(F(self.order_by))
++                else:
++                    raise ValueError(
++                        'order_by must be either an Expression or a sequence of '
++                        'expressions.'
++                    )
+         super().__init__(output_field=output_field)
+         self.source_expression = self._parse_expressions(expression)[0]
+ 

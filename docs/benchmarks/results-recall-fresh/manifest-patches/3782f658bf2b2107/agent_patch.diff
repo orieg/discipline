@@ -1,0 +1,13 @@
+diff --git a/sklearn/model_selection/_validation.py b/sklearn/model_selection/_validation.py
+--- a/sklearn/model_selection/_validation.py
++++ b/sklearn/model_selection/_validation.py
+@@ -488,7 +488,8 @@
+ 
+     train_scores = {}
+     if parameters is not None:
+-        estimator.set_params(**parameters)
++        estimator.set_params(**{k: clone(v, safe=False)
++                                for k, v in parameters.items()})
+ 
+     start_time = time.time()
+ 

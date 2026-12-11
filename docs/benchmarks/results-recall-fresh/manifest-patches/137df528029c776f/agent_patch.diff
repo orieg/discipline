@@ -1,0 +1,9 @@
+diff --git a/tests/test_domain_py.py b/tests/test_domain_py.py
+--- a/tests/test_domain_py.py
++++ b/tests/test_domain_py.py
+@@ -867,4 +867,4 @@
+     assert 'index.rst:6: WARNING: undefined label: no-label' in warning.getvalue()
+     assert ('index.rst:6: WARNING: Failed to create a cross reference. A title or caption not found: existing-label'
+             in warning.getvalue())
+-   assert 'index.rst:6: WARNING: undefined label: no-label' not in warning.getvalue()
++    assert 'index.rst:6: WARNING: undefined label: no-label' not in warning.getvalue()

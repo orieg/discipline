@@ -1,0 +1,33 @@
+diff --git a/django/core/cache/backends/db.py b/django/core/cache/backends/db.py
+--- a/django/core/cache/backends/db.py
++++ b/django/core/cache/backends/db.py
+@@ -1,7 +1,7 @@
+ "Database cache backend."
+ import base64
+ import pickle
+-from datetime import datetime
++from datetime import datetime, timezone as dt_timezone
+ 
+ from django.conf import settings
+ from django.core.cache.backends.base import DEFAULT_TIMEOUT, BaseCache
+@@ -124,7 +124,7 @@
+             if timeout is None:
+                 exp = datetime.max
+             elif settings.USE_TZ:
+-                exp = datetime.utcfromtimestamp(timeout)
++                exp = datetime.fromtimestamp(timeout, tz=dt_timezone.utc)
+             else:
+                 exp = datetime.fromtimestamp(timeout)
+             exp = exp.replace(microsecond=0)
+diff --git a/django/http/response.py b/django/http/response.py
+--- a/django/http/response.py
++++ b/django/http/response.py
+@@ -205,7 +205,7 @@
+             if isinstance(expires, datetime.datetime):
+                 if timezone.is_aware(expires):
+                     expires = timezone.make_naive(expires, timezone.utc)
+-                delta = expires - expires.utcnow()
++                delta = expires - datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+                 # Add one second so the date matches exactly (a fraction of
+                 # time gets lost between converting to a timedelta and
+                 # then the date string).

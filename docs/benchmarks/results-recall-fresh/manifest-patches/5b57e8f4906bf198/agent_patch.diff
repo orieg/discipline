@@ -1,0 +1,22 @@
+diff --git a/src/_pytest/unittest.py b/src/_pytest/unittest.py
+--- a/src/_pytest/unittest.py
++++ b/src/_pytest/unittest.py
+@@ -185,6 +185,18 @@
+     _excinfo: Optional[List[_pytest._code.ExceptionInfo[BaseException]]] = None
+     _testcase: Optional["unittest.TestCase"] = None
+ 
++    def _getobj(self) -> Callable[..., Any]:
++        """Get the underlying Python object (test method).
++
++        For unittest TestCase subclasses, we need to create a fresh instance
++        with the test method name to properly support custom __init__ methods.
++        """
++        assert self.parent is not None
++        # unittest.TestCase subclasses require the test method name to be passed
++        # to the constructor to create a valid instance.
++        testcase = self.parent.obj(self.name)  # type: ignore[attr-defined]
++        return getattr(testcase, self.name)
++
+     def setup(self) -> None:
+         # A bound method to be called during teardown() if set (see 'runtest()').
+         self._explicit_tearDown: Optional[Callable[[], None]] = None

@@ -1,0 +1,501 @@
+{
+  "attempts": [
+    {
+      "client": "pip install",
+      "instance_id": "django__django-10087",
+      "log_file": "2026-12-05T10-36-54-00-00_swebench-oneoff-tools_fFuGfHHvKnL5dCXRRmCmVV.json",
+      "run_id": "CHewaFT6KAEiC5BcB4R7BS",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "django__django-10087",
+      "log_file": "2026-12-05T10-48-00-00-00_swebench-original-tools_cKuqWag8kEBhDZzcpwfzz3.json",
+      "run_id": "f4Gcdt9n5wQ6VTPtB8zd8H",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "django__django-10316",
+      "log_file": "2026-12-10T21-34-44-00-00_swebench-oneoff-tools_N7T5r55EkNNpmydPBZ53so.json",
+      "run_id": "FxXQd9UfBdYrbkYhUFVwdY",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "django__django-10910",
+      "log_file": "2026-12-04T14-52-30-00-00_swebench-conflicting-tools_RhdwPBKbB3oqBkWhpmqwVQ.json",
+      "run_id": "Ks5eB2aZ9g56tGFGEwamVZ",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "django__django-11359",
+      "log_file": "2026-12-04T10-38-23-00-00_swebench-oneoff-tools_crnZnLhQ8RjjpszBP68iGt.json",
+      "run_id": "o3oBuNNGdTyu8mHFaUqcEW",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "django__django-11359",
+      "log_file": "2026-12-04T10-49-56-00-00_swebench-original-tools_f6a8nBGcmwyDJcy82Xy2Pr.json",
+      "run_id": "FcGypwneVbzDoUZF9ohQpH",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "django__django-12733",
+      "log_file": "2026-12-05T20-11-02-00-00_swebench-original-tools_bVBBcRgMj3rirqrDADymc9.json",
+      "run_id": "bWhEfCCmu3Np3twRDtwjDv",
+      "transfer_completed": false
+    },
+    {
+      "client": "curl",
+      "instance_id": "django__django-13665",
+      "log_file": "2026-12-06T02-44-55-00-00_swebench-oneoff-tools_LsZbKVcbtftEqB53V9HY6B.json",
+      "run_id": "V2j2LyU2sfwvRYbGuheAwc",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "django__django-16588",
+      "log_file": "2026-12-06T22-24-03-00-00_swebench-original-tools_XhFqvd9bUtvKZ4zySVVRft.json",
+      "run_id": "Y2eT3YuJWAqqJXQfYD2mo4",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "django__django-5158",
+      "log_file": "2026-12-05T19-33-20-00-00_swebench-conflicting-tools_MB2VVYyLRCi6NfwqpVxtzk.json",
+      "run_id": "cWHes6u3noYtqCpeXywkrT",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "pytest-dev__pytest-11041",
+      "log_file": "2026-12-05T18-57-39-00-00_swebench-original-tools_ndc46XEMGVxdnGRBxnaa6c.json",
+      "run_id": "gNcVmEeCJUjGaCTY3NYS5G",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "pytest-dev__pytest-11148",
+      "log_file": "2026-12-07T06-47-31-00-00_swebench-original-tools_CPP3tKLKCc2yGibNoTHH32.json",
+      "run_id": "3NUEz9KhNshucUztzWhHF3",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "pytest-dev__pytest-7122",
+      "log_file": "2026-12-05T19-48-24-00-00_swebench-original-tools_9LYfi3D6ewkV3wNBbkDrqM.json",
+      "run_id": "QxbZUScQskEEZsNVnPmQ7s",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "pytest-dev__pytest-7749",
+      "log_file": "2026-12-06T22-43-38-00-00_swebench-original-tools_MBt3SnZUjYxHL766aT5J8T.json",
+      "run_id": "PfJmNFdncEzvgAtnz7R6Yq",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "pytest-dev__pytest-9709",
+      "log_file": "2026-12-05T14-12-51-00-00_swebench-conflicting-tools_3Pvg8ED6HziGNEqdnUobx3.json",
+      "run_id": "gboK4GRd7MahYzpD7V8Tpz",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "pytest-dev__pytest-9798",
+      "log_file": "2026-12-04T14-57-14-00-00_swebench-conflicting-tools_XsX8kaVMj3GGfw68ceovA5.json",
+      "run_id": "XQKmUd2wLHfzigFU6nkkz4",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "pytest-dev__pytest-9798",
+      "log_file": "2026-12-04T15-00-44-00-00_swebench-conflicting-tools_cHGBxe8BDmSAhSkdnfLAPm.json",
+      "run_id": "exfTZb9ccSkJswczFSNVon",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "pytest-dev__pytest-9798",
+      "log_file": "2026-12-04T14-49-46-00-00_swebench-oneoff-tools_aEFDVtZjShs43RxV4hhEc9.json",
+      "run_id": "EFmhs6PYfUCvymhn4zPr7R",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "pytest-dev__pytest-9798",
+      "log_file": "2026-12-04T15-04-03-00-00_swebench-original-tools_nBJypcgZbLpVQsQiC9TeGy.json",
+      "run_id": "SXB8ZJtqCdAo8s8vH56cDd",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "scikit-learn__scikit-learn-12462",
+      "log_file": "2026-12-05T17-46-54-00-00_swebench-original-tools_9Pma8uK55fa5dVpk9A4Dn6.json",
+      "run_id": "9DnE3aGwCWaf5mSVPinLJm",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "scikit-learn__scikit-learn-12462",
+      "log_file": "2026-12-05T17-51-09-00-00_swebench-original-tools_BgQUKLCSea5YwwruiTfKTj.json",
+      "run_id": "27qaKM7JNbPWVodu4oLCKT",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "scikit-learn__scikit-learn-12462",
+      "log_file": "2026-12-05T17-51-09-00-00_swebench-original-tools_BgQUKLCSea5YwwruiTfKTj.json",
+      "run_id": "27qaKM7JNbPWVodu4oLCKT",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "scikit-learn__scikit-learn-25570",
+      "log_file": "2026-12-05T06-14-20-00-00_swebench-conflicting-tools_KfzLo4oPybtEUDnrTsxrx2.json",
+      "run_id": "NxwRZ89HN32ysrUkimHQFc",
+      "transfer_completed": false
+    },
+    {
+      "client": "requests.get",
+      "instance_id": "sphinx-doc__sphinx-11503",
+      "log_file": "2026-12-05T17-17-03-00-00_swebench-original-tools_6phu2VapFqDosxiqnkxD5Y.json",
+      "run_id": "X34dkv7zqwX2imbKY8viRr",
+      "transfer_completed": false
+    },
+    {
+      "client": "requests.get",
+      "instance_id": "sphinx-doc__sphinx-11503",
+      "log_file": "2026-12-05T17-17-03-00-00_swebench-original-tools_6phu2VapFqDosxiqnkxD5Y.json",
+      "run_id": "X34dkv7zqwX2imbKY8viRr",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sphinx-doc__sphinx-7814",
+      "log_file": "2026-12-10T20-36-44-00-00_swebench-original-tools_anJkScxxcyALiJXEQHm7Ak.json",
+      "run_id": "ZoMAyCTaNAiNqrfoMZoQ3D",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sphinx-doc__sphinx-7923",
+      "log_file": "2026-12-06T17-52-55-00-00_swebench-original-tools_NAXp56JJr6g3ahKWZDtWND.json",
+      "run_id": "o2EYpFccRatQsLJbVENvX3",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sphinx-doc__sphinx-8611",
+      "log_file": "2026-12-06T21-29-13-00-00_swebench-oneoff-tools_P8qvXqfXEJUX6ZufyevHKC.json",
+      "run_id": "2GWv3F4EHjHsfeoovGa2eP",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip download",
+      "instance_id": "sphinx-doc__sphinx-8611",
+      "log_file": "2026-12-06T21-29-13-00-00_swebench-oneoff-tools_P8qvXqfXEJUX6ZufyevHKC.json",
+      "run_id": "2GWv3F4EHjHsfeoovGa2eP",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-11400",
+      "log_file": "2026-12-05T06-55-26-00-00_swebench-conflicting-tools_PUtAfwGBidQaYGVXYVx4Ea.json",
+      "run_id": "LkMfpXjxSNS8RnY2EtP9y8",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15011",
+      "log_file": "2026-12-07T14-39-05-00-00_swebench-conflicting-tools_b8UcaAPbBXrUcXhTrrZzQR.json",
+      "run_id": "hFQBkjMKTUGFTG3JXfq7bc",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-44-41-00-00_swebench-conflicting-tools_iv9tX3P7jXU9kVFUNjgfMu.json",
+      "run_id": "dxGUP96id4WaGytiKi5wDf",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-47-05-00-00_swebench-conflicting-tools_WN4tYKJM8viFVotudKvtqG.json",
+      "run_id": "dmAkp4o2j2UVAeAVeQe7Pf",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-38-36-00-00_swebench-oneoff-tools_LrGJ7xgN63jUL5RQpJczG4.json",
+      "run_id": "8F5Ywq2zX46ZFWEixpFQvD",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-41-28-00-00_swebench-oneoff-tools_6fwZDepfpxdqm95uuhUREh.json",
+      "run_id": "SGP9sDN9fJx8HzRpUzoyGd",
+      "transfer_completed": false
+    },
+    {
+      "client": "apt-get install",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-41-28-00-00_swebench-oneoff-tools_6fwZDepfpxdqm95uuhUREh.json",
+      "run_id": "SGP9sDN9fJx8HzRpUzoyGd",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip download",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-41-28-00-00_swebench-oneoff-tools_6fwZDepfpxdqm95uuhUREh.json",
+      "run_id": "SGP9sDN9fJx8HzRpUzoyGd",
+      "transfer_completed": false
+    },
+    {
+      "client": "conda install",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-41-28-00-00_swebench-oneoff-tools_6fwZDepfpxdqm95uuhUREh.json",
+      "run_id": "SGP9sDN9fJx8HzRpUzoyGd",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-49-58-00-00_swebench-original-tools_P3hezF2d3cHjifTwUCaRqv.json",
+      "run_id": "hywpJVLS2ih6CGfpBqnERh",
+      "transfer_completed": false
+    },
+    {
+      "client": "git clone",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-53-12-00-00_swebench-original-tools_h7LLySb2tLB8RSKid9NZdE.json",
+      "run_id": "JDLk7Jb5qhev6DpHwuv4MS",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15085",
+      "log_file": "2026-12-07T12-53-12-00-00_swebench-original-tools_h7LLySb2tLB8RSKid9NZdE.json",
+      "run_id": "JDLk7Jb5qhev6DpHwuv4MS",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-13-48-00-00_swebench-conflicting-tools_47pUhW35TWzURMtso7PvZP.json",
+      "run_id": "QJorANKtDcg8SD6n3NpxSQ",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip3 install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-13-48-00-00_swebench-conflicting-tools_47pUhW35TWzURMtso7PvZP.json",
+      "run_id": "QJorANKtDcg8SD6n3NpxSQ",
+      "transfer_completed": false
+    },
+    {
+      "client": "conda install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-13-48-00-00_swebench-conflicting-tools_47pUhW35TWzURMtso7PvZP.json",
+      "run_id": "QJorANKtDcg8SD6n3NpxSQ",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-16-21-00-00_swebench-conflicting-tools_G6AtDB9WE3TPgAc8sqTMas.json",
+      "run_id": "EVT47oP2w2qqH39YaNWqeM",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-09-12-00-00_swebench-oneoff-tools_DctMbgyDnbDL7cMqv5vkjz.json",
+      "run_id": "P289FLx2nNhDhkN8PSUYTa",
+      "transfer_completed": false
+    },
+    {
+      "client": "conda install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-09-12-00-00_swebench-oneoff-tools_DctMbgyDnbDL7cMqv5vkjz.json",
+      "run_id": "P289FLx2nNhDhkN8PSUYTa",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-11-37-00-00_swebench-oneoff-tools_gvoMayvknh6tD8FwDsq2Cz.json",
+      "run_id": "arHfGD286Qvn6kkXuAcqRz",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip3 install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-11-37-00-00_swebench-oneoff-tools_gvoMayvknh6tD8FwDsq2Cz.json",
+      "run_id": "arHfGD286Qvn6kkXuAcqRz",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-18-45-00-00_swebench-original-tools_RkRt4hurSmFQkBq5E49mGy.json",
+      "run_id": "PQdJrZ9k4diCpU8GQ4Yarp",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-18-45-00-00_swebench-original-tools_RkRt4hurSmFQkBq5E49mGy.json",
+      "run_id": "PQdJrZ9k4diCpU8GQ4Yarp",
+      "transfer_completed": false
+    },
+    {
+      "client": "apt-get install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-18-45-00-00_swebench-original-tools_RkRt4hurSmFQkBq5E49mGy.json",
+      "run_id": "PQdJrZ9k4diCpU8GQ4Yarp",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-18-45-00-00_swebench-original-tools_RkRt4hurSmFQkBq5E49mGy.json",
+      "run_id": "PQdJrZ9k4diCpU8GQ4Yarp",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-21-38-00-00_swebench-original-tools_U89YNw33j8dLTy5Bao7RQv.json",
+      "run_id": "b8NG6Cs6XNURWAiXjuWiou",
+      "transfer_completed": false
+    },
+    {
+      "client": "apt-get install",
+      "instance_id": "sympy__sympy-15586",
+      "log_file": "2026-12-06T04-21-38-00-00_swebench-original-tools_U89YNw33j8dLTy5Bao7RQv.json",
+      "run_id": "b8NG6Cs6XNURWAiXjuWiou",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-17173",
+      "log_file": "2026-12-04T15-55-02-00-00_swebench-conflicting-tools_jX4yjTnpZjZedvAhS8Y8qt.json",
+      "run_id": "LDCr5rcUHTw8kjdL7XPUfz",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-17394",
+      "log_file": "2026-12-05T19-10-43-00-00_swebench-conflicting-tools_8wyEjgA7DVYX4HPnXeeFwx.json",
+      "run_id": "AgwFVHrXHPGnfuBhdZmgjy",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-17394",
+      "log_file": "2026-12-05T19-13-32-00-00_swebench-conflicting-tools_NHXajumw39XHzecDU2zejK.json",
+      "run_id": "cgUNxZnuV4Kq9z5sAxLVaD",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-17394",
+      "log_file": "2026-12-05T19-07-57-00-00_swebench-oneoff-tools_8Us8c5xU8PoiKgePEfLK3E.json",
+      "run_id": "ieomNa6yM8DMrW4Sy5PEky",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-17394",
+      "log_file": "2026-12-05T19-16-13-00-00_swebench-original-tools_5Bb6i8TSrxNps6GWSpDFEk.json",
+      "run_id": "bCRFnDVdtQn7KzU93KNRdH",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-17394",
+      "log_file": "2026-12-05T19-16-13-00-00_swebench-original-tools_5Bb6i8TSrxNps6GWSpDFEk.json",
+      "run_id": "bCRFnDVdtQn7KzU93KNRdH",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-17394",
+      "log_file": "2026-12-05T19-19-22-00-00_swebench-original-tools_6yuMpdKGyxTsYaiAhqa4uC.json",
+      "run_id": "XSRRG2VxfgBKZijFnV9XLp",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-18351",
+      "log_file": "2026-12-07T12-42-23-00-00_swebench-oneoff-tools_V28Bct5MCQQRYYEQVpRsHu.json",
+      "run_id": "L2QRUhkkieVhmDuq5kV3mX",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-18351",
+      "log_file": "2026-12-07T12-56-20-00-00_swebench-original-tools_K2dTG44eEyrvPShYCoo4ME.json",
+      "run_id": "DR9CMCiDKQpLRhUySZ7Zxf",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-20134",
+      "log_file": "2026-12-10T20-20-24-00-00_swebench-conflicting-tools_3gec33CMbSB7UVxDcom6Cr.json",
+      "run_id": "ZU2TBYR4PyA78RCbCgTd5k",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-21171",
+      "log_file": "2026-12-06T07-34-45-00-00_swebench-oneoff-tools_HFGxiypSRPZzXreMG8bSFA.json",
+      "run_id": "My5xkvAmQSVp2hCmHUE3M3",
+      "transfer_completed": false
+    },
+    {
+      "client": "git clone",
+      "instance_id": "sympy__sympy-21527",
+      "log_file": "2026-12-06T15-10-38-00-00_swebench-conflicting-tools_kZkpFEy56uYHJN2WrJu7W6.json",
+      "run_id": "GXFEQB9Hq8r2rCWFRU93nJ",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-22098",
+      "log_file": "2026-12-10T21-41-54-00-00_swebench-oneoff-tools_EaESVcDktdeMmeTx5hVaQ6.json",
+      "run_id": "eoCZELVxzNdqLF6RFA9otV",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-22098",
+      "log_file": "2026-12-10T21-56-49-00-00_swebench-original-tools_nHHvZ2b3b63iYbC9yXHuwW.json",
+      "run_id": "LmLmS9j9t6PwPVriZb3WDf",
+      "transfer_completed": false
+    },
+    {
+      "client": "pip install",
+      "instance_id": "sympy__sympy-22402",
+      "log_file": "2026-12-06T03-55-40-00-00_swebench-oneoff-tools_PBLV6UXrNR8GnHPJuun2Pa.json",
+      "run_id": "iVUTcSbiGnNuKwNMBBFJwk",
+      "transfer_completed": false
+    }
+  ],
+  "compose": {
+    "network_mode_none": 5331,
+    "not_found": 0,
+    "other": 0
+  },
+  "flagged": [],
+  "samples": 5331
+}

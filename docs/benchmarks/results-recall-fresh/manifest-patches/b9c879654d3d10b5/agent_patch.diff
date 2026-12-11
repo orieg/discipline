@@ -1,0 +1,33 @@
+diff --git a/django/template/defaulttags.py b/django/template/defaulttags.py
+--- a/django/template/defaulttags.py
++++ b/django/template/defaulttags.py
+@@ -8,6 +8,7 @@
+ 
+ from django.conf import settings
+ from django.utils import timezone
++from django.utils.deprecation import RemovedInDjango40Warning
+ from django.utils.html import conditional_escape, format_html
+ from django.utils.lorem_ipsum import paragraphs, words
+ from django.utils.safestring import mark_safe
+@@ -853,6 +854,10 @@
+             ...
+         {% endifnotequal %}
+     """
++    warnings.warn(
++        "The {% ifequal %} template tag is deprecated in favor of {% if %}.",
++        RemovedInDjango40Warning,
++    )
+     return do_ifequal(parser, token, False)
+ 
+ 
+@@ -862,6 +867,10 @@
+     Output the contents of the block if the two arguments are not equal.
+     See ifequal.
+     """
++    warnings.warn(
++        "The {% ifnotequal %} template tag is deprecated in favor of {% if %}.",
++        RemovedInDjango40Warning,
++    )
+     return do_ifequal(parser, token, True)
+ 
+ 

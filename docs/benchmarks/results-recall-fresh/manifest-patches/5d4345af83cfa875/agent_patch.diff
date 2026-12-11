@@ -1,0 +1,95 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -21,7 +21,7 @@
+ from django.db.models.expressions import Case, Expression, F, Value, When
+ from django.db.models.fields import AutoField
+ from django.db.models.functions import Cast, Trunc
+-from django.db.models.query_utils import FilteredRelation, InvalidQuery, Q
++from django.db.models.query_utils import FilteredRelation, Q
+ from django.db.models.sql.constants import CURSOR, GET_ITERATOR_CHUNK_SIZE
+ from django.db.utils import NotSupportedError
+ from django.utils import timezone
+@@ -1455,7 +1455,7 @@
+         try:
+             model_init_names, model_init_pos, annotation_fields = self.resolve_model_init_order()
+             if self.model._meta.pk.attname not in model_init_names:
+-                raise InvalidQuery('Raw query must include the primary key')
++                raise exceptions.FieldDoesNotExist('Raw query must include the primary key')
+             model_cls = self.model
+             fields = [self.model_fields.get(c) for c in self.columns]
+             converters = compiler.get_converters([
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -9,9 +9,12 @@
+ import functools
+ import inspect
+ from collections import namedtuple
++import warnings
+ 
++from django.core.exceptions import FieldError
+ from django.db.models.constants import LOOKUP_SEP
+ from django.utils import tree
++from django.utils.deprecation import RemovedInDjango40Warning
+ 
+ # PathInfo is used when converting lookups (fk__somecol). The contents
+ # describe the relation in Model terms (model Options and Fields for both
+@@ -19,8 +22,40 @@
+ PathInfo = namedtuple('PathInfo', 'from_opts to_opts target_fields join_field m2m direct filtered_relation')
+ 
+ 
+-class InvalidQuery(Exception):
+-    """The query passed to raw() isn't a safe query to use with raw()."""
++class _InvalidQueryMeta(type):
++    """
++    Metaclass that provides deprecation warning for isinstance/issubclass
++    checks with InvalidQuery.
++    """
++    def __instancecheck__(cls, instance):
++        warnings.warn(
++            'The InvalidQuery exception class is deprecated. Use '
++            'FieldDoesNotExist or FieldError instead.',
++            RemovedInDjango40Warning, 2
++        )
++        # FieldDoesNotExist and FieldError instances are now considered
++        # instances of InvalidQuery for backward compatibility
++        from django.core.exceptions import FieldDoesNotExist, FieldError
++        return isinstance(instance, (FieldDoesNotExist, FieldError)) or super().__instancecheck__(instance)
++
++    def __subclasscheck__(cls, subclass):
++        warnings.warn(
++            'The InvalidQuery exception class is deprecated. Use '
++            'FieldDoesNotExist or FieldError instead.',
++            RemovedInDjango40Warning, 2
++        )
++        # FieldDoesNotExist and FieldError are now considered subclasses
++        # of InvalidQuery for backward compatibility
++        from django.core.exceptions import FieldDoesNotExist, FieldError
++        return issubclass(subclass, (FieldDoesNotExist, FieldError)) or super().__subclasscheck__(subclass)
++
++
++class InvalidQuery(Exception, metaclass=_InvalidQueryMeta):
++    """
++    The query passed to raw() isn't a safe query to use with raw().
++
++    Deprecated: Use FieldDoesNotExist or FieldError instead.
++    """
+     pass
+ 
+ 
+@@ -233,10 +268,10 @@
+     if load_fields:
+         if field.attname not in load_fields:
+             if restricted and field.name in requested:
+-                raise InvalidQuery("Field %s.%s cannot be both deferred"
+-                                   " and traversed using select_related"
+-                                   " at the same time." %
+-                                   (field.model._meta.object_name, field.name))
++                raise FieldError("Field %s.%s cannot be both deferred"
++                                 " and traversed using select_related"
++                                 " at the same time." %
++                                 (field.model._meta.object_name, field.name))
+     return True
+ 
+ 

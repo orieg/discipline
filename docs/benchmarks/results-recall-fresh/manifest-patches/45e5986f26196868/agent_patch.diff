@@ -1,0 +1,41 @@
+diff --git a/src/_pytest/_code/code.py b/src/_pytest/_code/code.py
+--- a/src/_pytest/_code/code.py
++++ b/src/_pytest/_code/code.py
+@@ -694,6 +694,15 @@
+     ) -> List[str]:
+         """Return formatted and marked up source lines."""
+         lines = []
++        # DEBUG
++        import sys
++        with open('/tmp/debug_get_source.txt', 'a') as f:
++            f.write(f"DEBUG get_source: source={source is not None}, line_index={line_index}, short={short}\n")
++            if source is not None:
++                f.write(f"DEBUG get_source: source.lines count={len(source.lines)}\n")
++                for i, l in enumerate(source.lines):
++                    f.write(f"  {i}: {l!r}\n")
++        # END DEBUG
+         if source is None or line_index >= len(source.lines):
+             source = Source("???")
+             line_index = 0
+@@ -763,6 +772,10 @@
+     ) -> "ReprEntry":
+         lines = []  # type: List[str]
+         style = entry._repr_style if entry._repr_style is not None else self.style
++        # DEBUG
++        with open('/tmp/debug_get_source.txt', 'a') as f:
++            f.write(f"DEBUG repr_traceback_entry: entry.lineno={entry.lineno}, entry.getfirstlinesource()={entry.getfirstlinesource()}, style={style}\n")
++        # END DEBUG
+         if style in ("short", "long"):
+             source = self._getentrysource(entry)
+             if source is None:
+@@ -771,6 +784,10 @@
+             else:
+                 line_index = entry.lineno - entry.getfirstlinesource()
+             short = style == "short"
++            # DEBUG
++            with open('/tmp/debug_get_source.txt', 'a') as f:
++                f.write(f"DEBUG repr_traceback_entry: source={source is not None}, line_index={line_index}, short={short}\n")
++            # END DEBUG
+             reprargs = self.repr_args(entry) if not short else None
+             s = self.get_source(source, line_index, excinfo, short=short)
+             lines.extend(s)

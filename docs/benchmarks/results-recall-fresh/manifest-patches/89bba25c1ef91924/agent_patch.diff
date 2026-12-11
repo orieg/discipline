@@ -1,0 +1,20 @@
+diff --git a/sklearn/ensemble/_hist_gradient_boosting/grower.py b/sklearn/ensemble/_hist_gradient_boosting/grower.py
+--- a/sklearn/ensemble/_hist_gradient_boosting/grower.py
++++ b/sklearn/ensemble/_hist_gradient_boosting/grower.py
+@@ -397,8 +397,14 @@
+         XGBoost: A Scalable Tree Boosting System, T. Chen, C. Guestrin, 2016
+         https://arxiv.org/abs/1603.02754
+         """
+-        node.value = -self.shrinkage * node.sum_gradients / (
+-            node.sum_hessians + self.splitter.l2_regularization)
++        # If sum_hessians is very small, we can't compute a meaningful value.
++        # This can happen when probabilities are saturated (0 or 1) and
++        # hessians become zero. In this case, we return 0.
++        denominator = node.sum_hessians + self.splitter.l2_regularization
++        if denominator < 1e-15:
++            node.value = 0.
++        else:
++            node.value = -self.shrinkage * node.sum_gradients / denominator
+         self.finalized_leaves.append(node)
+ 
+     def _finalize_splittable_nodes(self):

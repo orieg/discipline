@@ -1,0 +1,56 @@
+diff --git a/sklearn/preprocessing/_encoders.py b/sklearn/preprocessing/_encoders.py
+--- a/sklearn/preprocessing/_encoders.py
++++ b/sklearn/preprocessing/_encoders.py
+@@ -639,6 +639,40 @@
+ 
+         return X_tr
+ 
++    def get_feature_names(self, input_features=None):
++        """
++        Get output feature names for transformation.
++
++        Parameters
++        ----------
++        input_features : list of string, length n_features, optional (default=None)
++            List of input feature names for naming the output features.
++            By default, feature names are generated as "x0_category1",
++            "x0_category2", etc.
++
++        Returns
++        -------
++        feature_names : list of strings, length n_output_features
++            Names for each output feature.
++        """
++        check_is_fitted(self, 'categories_')
++
++        n_features = len(self.categories_)
++
++        if input_features is None:
++            input_features = ['x%d' % i for i in range(n_features)]
++        elif len(input_features) != n_features:
++            raise ValueError(
++                "input_features should have length n_features, got %d"
++                " but expected %d." % (len(input_features), n_features))
++
++        feature_names = []
++        for i, categories in enumerate(self.categories_):
++            for category in categories:
++                feature_names.append('%s_%s' % (input_features[i], category))
++
++        return np.array(feature_names, dtype=object)
++
+ 
+ class OrdinalEncoder(_BaseEncoder):
+     """Encode categorical features as an integer array.
+diff --git a/sklearn/preprocessing/tests/test_encoders.py b/sklearn/preprocessing/tests/test_encoders.py
+--- a/sklearn/preprocessing/tests/test_encoders.py
++++ b/sklearn/preprocessing/tests/test_encoders.py
+@@ -482,7 +482,7 @@
+                         'three_boy', 'three_girl',
+                         'four_1', 'four_2', 'four_12', 'four_21',
+                         'five_3', 'five_10', 'five_30'], feature_names2)
+-    assert_array_equal(['x0_Male', 'x0_Female',
++    assert_array_equal(['x0_Female', 'x0_Male',
+                         'x1_1', 'x1_41', 'x1_51', 'x1_91',
+                         'x2_boy', 'x2_girl',
+                         'x3_1', 'x3_2', 'x3_12', 'x3_21',

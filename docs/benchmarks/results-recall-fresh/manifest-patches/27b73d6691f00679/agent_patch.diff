@@ -1,0 +1,46 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -612,6 +612,42 @@
+         return xarray_obj[{dim: order}]
+ 
+ 
++def _get_coords_for_positions(positions, original_sizes):
++    """Get coordinates for the given positions.
++    
++    Parameters
++    ----------
++    positions : list of np.ndarray
++        The positions for each group.
++    original_sizes : dict
++        A dictionary mapping dimension names to their original sizes.
++        
++    Returns
++    -------
++    np.ndarray or None
++        The coordinates for the combined result, or None if all positions
++        form a valid permutation.
++    """
++    # Get all positions as a flat array
++    all_positions = np.concatenate(positions)
++    
++    # Determine the original size for the dimension
++    dim_size = original_sizes.get(all_positions.size, None)
++    if dim_size is None:
++        dim_size = max(pos.size for pos in positions) if positions else 0
++    
++    # Check if all positions are within the original size
++    # If not, we need to create coordinates that include NaN positions
++    max_pos = np.max(all_positions) if len(all_positions) > 0 else 0
++    
++    # If the max position is >= len(all_positions), we have NaN exclusions
++    if len(all_positions) > 0 and max_pos >= len(all_positions):
++        # Create coordinates from 0 to max_pos
++        return np.arange(max_pos + 1)
++    
++    return None
++
++
+ class DataArrayGroupBy(GroupBy, ImplementsArrayReduce):
+     """GroupBy object specialized to grouping DataArray objects
+     """

@@ -1,0 +1,19 @@
+diff --git a/xarray/core/dataset.py b/xarray/core/dataset.py
+--- a/xarray/core/dataset.py
++++ b/xarray/core/dataset.py
+@@ -3599,6 +3599,15 @@
+         variables, coord_names, dims, indexes = self._rename_all(
+             name_dict=name_dict, dims_dict=name_dict
+         )
++
++        for old_name, new_name in name_dict.items():
++            if new_name in dims and new_name in coord_names and new_name not in indexes:
++                warnings.warn(
++                    f"rename {old_name!r} to {new_name!r} does not create an index. "
++                    "Use `set_index` instead.",
++                    UserWarning,
++                )
++
+         return self._replace(variables, coord_names, dims=dims, indexes=indexes)
+ 
+     def rename_dims(

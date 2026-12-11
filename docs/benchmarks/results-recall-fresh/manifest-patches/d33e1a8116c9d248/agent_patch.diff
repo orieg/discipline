@@ -1,0 +1,13 @@
+diff --git a/sklearn/model_selection/_validation.py b/sklearn/model_selection/_validation.py
+--- a/sklearn/model_selection/_validation.py
++++ b/sklearn/model_selection/_validation.py
+@@ -879,7 +879,8 @@
+                               'predict_proba': 0}
+             predictions_for_all_classes = np.full((_num_samples(predictions),
+                                                    n_classes),
+-                                                  default_values[method])
++                                                  default_values[method],
++                                                  dtype=predictions.dtype)
+             predictions_for_all_classes[:, estimator.classes_] = predictions
+             predictions = predictions_for_all_classes
+     return predictions, test

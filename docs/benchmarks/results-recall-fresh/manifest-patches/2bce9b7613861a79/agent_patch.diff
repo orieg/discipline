@@ -1,0 +1,63 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -538,6 +538,34 @@
+             raise TypeError("Model instances without primary key value are unhashable")
+         return hash(self.pk)
+ 
++    def __copy__(self):
++        """
++        Create a copy of the model instance without saving it to the database.
++
++        This method creates a shallow copy of the instance, including a shallow
++        copy of the _state.fields_cache dictionary to ensure that changes to the
++        copy's cached values don't affect the original instance.
++        """
++        new_obj = self.__class__.__new__(self.__class__)
++        new_obj.__dict__.update(self.__dict__)
++        new_obj._state = copy.copy(self._state)
++        # fields_cache must be copied to avoid sharing state between instances
++        new_obj._state.fields_cache = self._state.fields_cache.copy()
++        return new_obj
++
++    def __deepcopy__(self, memo):
++        """
++        Create a deep copy of the model instance without saving it to the database.
++
++        This method creates a deep copy of the instance, including a deep copy
++        of the _state.fields_cache dictionary to ensure that changes to the
++        copy's cached values don't affect the original instance.
++        """
++        new_obj = self.__class__.__new__(self.__class__)
++        for k, v in self.__dict__.items():
++            new_obj.__dict__[k] = copy.deepcopy(v, memo)
++        return new_obj
++
+     def __reduce__(self):
+         data = self.__getstate__()
+         data[DJANGO_VERSION_PICKLE_KEY] = django.__version__
+diff --git a/tests/model_fields/test_field_caching_change.py b/tests/model_fields/test_field_caching_change.py
+new file mode 100644
+--- /dev/null
++++ b/tests/model_fields/test_field_caching_change.py
+@@ -0,0 +1,20 @@
++import copy
++from django.test import TestCase
++from .models import Bar, Foo
++
++
++class ForeignKeyCachingBehaviorTest(TestCase):
++    def test_copy(self):
++        foo1 = Foo.objects.create(a='foo1', d=1)
++        foo2 = Foo.objects.create(a='foo2', d=2)
++        bar1 = Bar.objects.create(a=foo1, b='bar1')
++        bar2 = copy.copy(bar1)
++        bar2.pk = None
++        bar2.a = foo2
++        # bar2 points to foo2
++        self.assertEqual(bar2.a, foo2)
++        self.assertEqual(bar2.a.id, bar2.a_id)
++        # bar1 is unchanged and must still point to foo1
++        # These fail on Django >= 2.0
++        self.assertEqual(bar1.a, foo1)
++        self.assertEqual(bar1.a.id, bar1.a_id)

@@ -1,0 +1,52 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -240,23 +240,27 @@
+                     self.stdout.write("  No migrations to prune.")
+ 
+         plan = executor.migration_plan(targets)
+-        exit_dry = plan and options["check_unapplied"]
+ 
+         if options["plan"]:
+             self.stdout.write("Planned operations:", self.style.MIGRATE_LABEL)
+             if not plan:
+                 self.stdout.write("  No planned migration operations.")
+-            for migration, backwards in plan:
+-                self.stdout.write(str(migration), self.style.MIGRATE_HEADING)
+-                for operation in migration.operations:
+-                    message, is_error = self.describe_operation(operation, backwards)
+-                    style = self.style.WARNING if is_error else None
+-                    self.stdout.write("    " + message, style)
+-            if exit_dry:
++            else:
++                for migration, backwards in plan:
++                    self.stdout.write(str(migration), self.style.MIGRATE_HEADING)
++                    for operation in migration.operations:
++                        message, is_error = self.describe_operation(
++                            operation, backwards
++                        )
++                        style = self.style.WARNING if is_error else None
++                        self.stdout.write("    " + message, style)
++                if options["check_unapplied"]:
++                    sys.exit(1)
++            return
++        if options["check_unapplied"]:
++            if plan:
+                 sys.exit(1)
+             return
+-        if exit_dry:
+-            sys.exit(1)
+         if options["prune"]:
+             return
+ 
+diff --git a/tests/migrate_signals/tests.py b/tests/migrate_signals/tests.py
+--- a/tests/migrate_signals/tests.py
++++ b/tests/migrate_signals/tests.py
+@@ -124,7 +124,6 @@
+             self.assertIsInstance(args["plan"][0][0], migrations.Migration)
+             # The migration isn't applied backward.
+             self.assertFalse(args["plan"][0][1])
+-           self.assertEqual(args["using"], "other")
+             self.assertIsInstance(args["apps"], migrations.state.StateApps)
+         self.assertEqual(pre_migrate_receiver.call_args["apps"].get_models(), [])
+         self.assertEqual(

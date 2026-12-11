@@ -1,0 +1,39 @@
+diff --git a/sympy/stats/matrix_distributions.py b/sympy/stats/matrix_distributions.py
+--- a/sympy/stats/matrix_distributions.py
++++ b/sympy/stats/matrix_distributions.py
+@@ -450,7 +450,7 @@
+                     "or MatrixSymbol" % str(x))
+         term1 = Inverse(V)*Transpose(x - M)*Inverse(U)*(x - M)
+         num = exp(-Trace(term1)/S(2))
+-        den = (2*pi)**(S(n*p)/2) * Determinant(U)**S(p)/2 * Determinant(V)**S(n)/2
++        den = (2*pi)**(S(n*p)/2) * Determinant(U)**(S(p)/2) * Determinant(V)**(S(n)/2)
+         return num/den
+ 
+ def MatrixNormal(symbol, location_matrix, scale_matrix_1, scale_matrix_2):
+@@ -482,11 +482,11 @@
+     >>> M = MatrixNormal('M', [[1, 2]], [1], [[1, 0], [0, 1]])
+     >>> X = MatrixSymbol('X', 1, 2)
+     >>> density(M)(X).doit()
+-    2*exp(-Trace((Matrix([
++    exp(-Trace((Matrix([
+     [-1],
+-    [-2]]) + X.T)*(Matrix([[-1, -2]]) + X))/2)/pi
++    [-2]]) + X.T)*(Matrix([[-1, -2]]) + X))/2)/(2*pi)
+     >>> density(M)([[3, 4]]).doit()
+-    2*exp(-4)/pi
++    exp(-4)/(2*pi)
+ 
+     References
+     ==========
+diff --git a/sympy/stats/tests/test_matrix_distributions.py b/sympy/stats/tests/test_matrix_distributions.py
+--- a/sympy/stats/tests/test_matrix_distributions.py
++++ b/sympy/stats/tests/test_matrix_distributions.py
+@@ -80,7 +80,7 @@
+     term1 = exp(-Trace(Matrix([[ S(2)/3, -S(1)/3], [-S(1)/3, S(2)/3]])*(
+             Matrix([[-5], [-6]]) + X.T)*Matrix([[S(1)/4]])*(Matrix([[-5, -6]]) + X))/2)
+     assert density(M)(X).doit() == (sqrt(3)) * term1/(24*pi)
+-    assert density(M)([[7, 8]]).doit() == sqrt(3)*exp(-S(1)/3)/(48*pi)
++    assert density(M)([[7, 8]]).doit() == sqrt(3)*exp(-S(1)/3)/(24*pi)
+     d, n = symbols('d n', positive=True, integer=True)
+     SM2 = MatrixSymbol('SM2', d, d)
+     SM1 = MatrixSymbol('SM1', n, n)

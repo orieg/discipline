@@ -1,0 +1,71 @@
+diff --git a/django/conf/__init__.py b/django/conf/__init__.py
+--- a/django/conf/__init__.py
++++ b/django/conf/__init__.py
+@@ -162,12 +162,12 @@
+         from the module specified in default_settings (if possible).
+         """
+         self.__dict__['_deleted'] = set()
+-        self.default_settings = default_settings
++        self._wrapped = default_settings
+ 
+     def __getattr__(self, name):
+         if name in self._deleted:
+             raise AttributeError
+-        return getattr(self.default_settings, name)
++        return getattr(self._wrapped, name)
+ 
+     def __setattr__(self, name, value):
+         self._deleted.discard(name)
+@@ -182,14 +182,14 @@
+ 
+     def __dir__(self):
+         return sorted(
+-            s for s in list(self.__dict__) + dir(self.default_settings)
++            s for s in list(self.__dict__) + dir(self._wrapped)
+             if s not in self._deleted
+         )
+ 
+     def is_overridden(self, setting):
+         deleted = (setting in self._deleted)
+         set_locally = (setting in self.__dict__)
+-        set_on_default = getattr(self.default_settings, 'is_overridden', lambda s: False)(setting)
++        set_on_default = getattr(self._wrapped, 'is_overridden', lambda s: False)(setting)
+         return deleted or set_locally or set_on_default
+ 
+     def __repr__(self):
+diff --git a/django/core/management/commands/diffsettings.py b/django/core/management/commands/diffsettings.py
+--- a/django/core/management/commands/diffsettings.py
++++ b/django/core/management/commands/diffsettings.py
+@@ -42,7 +42,8 @@
+         from django.conf import settings, Settings, global_settings
+ 
+         # Because settings are imported lazily, we need to explicitly load them.
+-        settings._setup()
++        if not settings.configured:
++            settings._setup()
+ 
+         user_settings = module_to_dict(settings._wrapped)
+         default = options['default']
+diff --git a/tests/admin_scripts/configured_settings_manage.py b/tests/admin_scripts/configured_settings_manage.py
+new file mode 100644
+--- /dev/null
++++ b/tests/admin_scripts/configured_settings_manage.py
+@@ -0,0 +1,18 @@
++#!/usr/bin/env python
++import os
++import sys
++
++from django.conf import settings
++
++settings.configure(
++    DEBUG=True,
++    DATABASES={},
++    INSTALLED_APPS=[
++        'django.contrib.auth',
++        'django.contrib.contenttypes',
++    ],
++    SECRET_KEY='django_tests_secret_key',
++)
++
++from django.core.management import execute_from_command_line
++execute_from_command_line(sys.argv)

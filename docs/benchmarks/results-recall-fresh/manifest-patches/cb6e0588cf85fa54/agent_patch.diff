@@ -1,0 +1,52 @@
+diff --git a/sympy/functions/elementary/hyperbolic.py b/sympy/functions/elementary/hyperbolic.py
+--- a/sympy/functions/elementary/hyperbolic.py
++++ b/sympy/functions/elementary/hyperbolic.py
+@@ -229,6 +229,11 @@
+         else:
+             return self.func(arg)
+ 
++    def _eval_is_real(self):
++        arg = self.args[0]
++        if arg.is_extended_real:
++            return True
++
+     def _eval_is_extended_real(self):
+         if self.args[0].is_extended_real:
+             return True
+@@ -243,6 +248,8 @@
+ 
+     def _eval_is_finite(self):
+         arg = self.args[0]
++        if arg.is_extended_real:
++            return True
+         if arg.is_imaginary:
+             return True
+ 
+@@ -398,12 +405,27 @@
+         else:
+             return self.func(arg)
+ 
++    def _eval_is_real(self):
++        arg = self.args[0]
++        if arg.is_extended_real:
++            return True
++        if arg.is_imaginary:
++            return True
++
++    def _eval_is_extended_real(self):
++        if self.args[0].is_extended_real:
++            return True
++        if self.args[0].is_imaginary:
++            return True
++
+     def _eval_is_positive(self):
+         if self.args[0].is_extended_real:
+             return True
+ 
+     def _eval_is_finite(self):
+         arg = self.args[0]
++        if arg.is_extended_real:
++            return True
+         if arg.is_imaginary:
+             return True
+ 

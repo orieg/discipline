@@ -1,0 +1,24 @@
+diff --git a/django/http/request.py b/django/http/request.py
+--- a/django/http/request.py
++++ b/django/http/request.py
+@@ -261,6 +261,9 @@
+                 )
+             header_value = self.META.get(header)
+             if header_value is not None:
++                # Use the leftmost value to support comma-separated lists
++                # of values from multiple proxies.
++                header_value = header_value.split(",")[0].strip()
+                 return "https" if header_value == secure_value else "http"
+         return self._get_scheme()
+ 
+diff --git a/tests/settings_tests/tests.py b/tests/settings_tests/tests.py
+--- a/tests/settings_tests/tests.py
++++ b/tests/settings_tests/tests.py
+@@ -431,6 +431,7 @@
+         self.assertIs(req.is_secure(), True)
+         req.META["HTTP_X_FORWARDED_PROTO"] = "https  , http"
+         self.assertIs(req.is_secure(), True)
++        req.META["HTTP_X_FORWARDED_PROTO"] = "http, https"
+         self.assertIs(req.is_secure(), False)
+ 
+     @override_settings(SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"))

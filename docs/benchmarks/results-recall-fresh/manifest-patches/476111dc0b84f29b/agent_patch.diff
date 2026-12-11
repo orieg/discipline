@@ -1,0 +1,31 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -8186,3 +8186,7 @@
+         ll, ur = self.get_position() * figure_size
+         width, height = ur - ll
+         return height / (width * self.get_data_ratio())
++
++
++# Set the module to 'matplotlib.axes' for a consistent public API.
++Axes.__module__ = 'matplotlib.axes'
+diff --git a/lib/matplotlib/axes/_subplots.py b/lib/matplotlib/axes/_subplots.py
+--- a/lib/matplotlib/axes/_subplots.py
++++ b/lib/matplotlib/axes/_subplots.py
+@@ -113,4 +113,15 @@
+ 
+ subplot_class_factory = cbook._make_class_factory(
+     SubplotBase, "{}Subplot", "_axes_class")
+-Subplot = subplot_class_factory(Axes)  # Provided for backward compatibility.
++# Provide 'Subplot' for backward compatibility. Note that we set __name__
++# to 'Axes' so that repr(ax) shows '<Axes: ...>' instead of
++# '<AxesSubplot: ...>'. Users should use `from matplotlib.axes import Axes`
++# to get the axes class.
++Subplot = subplot_class_factory(Axes)
++Subplot.__name__ = 'Axes'
++Subplot.__qualname__ = 'Axes'
++Subplot.__module__ = 'matplotlib.axes'
++
++
++# Set the module to 'matplotlib.axes' for a consistent public API.
++SubplotBase.__module__ = 'matplotlib.axes'

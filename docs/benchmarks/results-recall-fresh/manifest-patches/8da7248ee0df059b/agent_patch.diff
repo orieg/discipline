@@ -1,0 +1,25 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -1150,6 +1150,9 @@
+     def __init__(self, queryset, output_field=None, **extra):
+         # Allow the usage of both QuerySet and sql.Query objects.
+         self.query = getattr(queryset, 'query', queryset)
++        # Clone the query to avoid modifying the original queryset's query object.
++        self.query = self.query.clone()
++        self.query.subquery = True
+         self.extra = extra
+         super().__init__(output_field)
+ 
+diff --git a/tests/expressions/tests.py b/tests/expressions/tests.py
+--- a/tests/expressions/tests.py
++++ b/tests/expressions/tests.py
+@@ -545,7 +545,7 @@
+         compiler = employees_subquery.query.get_compiler(connection=connection)
+         sql, _ = employees_subquery.as_sql(compiler, connection)
+         self.assertIn('(SELECT ', sql)
+-       self.assertIs(employees_subquery.query.subquery, False)
++        self.assertIs(employees_subquery.query.subquery, True)
+ 
+     def test_in_subquery(self):
+         # This is a contrived test (and you really wouldn't write this query),

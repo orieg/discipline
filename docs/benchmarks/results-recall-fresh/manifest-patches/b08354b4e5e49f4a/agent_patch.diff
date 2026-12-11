@@ -1,0 +1,109 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -67,6 +67,13 @@
+             '--check', action='store_true', dest='check_unapplied',
+             help='Exits with a non-zero status if unapplied migrations exist.',
+         )
++        parser.add_argument(
++            '--prune', action='store_true',
++            help='Delete migrations for apps that no longer have migrations '
++                 '(i.e., their migration modules were removed or the '
++                 'migrations were squashed and the replaced migrations were '
++                 'deleted).',
++        )
+ 
+     @no_translations
+     def handle(self, *args, **options):
+@@ -91,6 +98,14 @@
+         # Work out which apps have migrations and which do not
+         executor = MigrationExecutor(connection, self.migration_progress_callback)
+ 
++        # Handle --prune option.
++        if options['prune']:
++            if not options['app_label']:
++                raise CommandError('Migrations can be pruned only when an app is specified.')
++            # Prune logic is delegated to the executor.
++            executor.prune_migrations(options['app_label'], self.stdout)
++            return
++
+         # Raise an error if any migrations are applied before their dependencies.
+         executor.loader.check_consistent_history(connection)
+ 
+diff --git a/django/db/migrations/executor.py b/django/db/migrations/executor.py
+--- a/django/db/migrations/executor.py
++++ b/django/db/migrations/executor.py
+@@ -383,3 +383,73 @@
+         # If we get this far and we found at least one CreateModel or AddField migration,
+         # the migration is considered implicitly applied.
+         return (found_create_model_migration or found_add_field_migration), after_state
++
++    def prune_migrations(self, app_label, stdout):
++        """
++        Delete any migrations from the migration recorder that no longer exist
++        on disk.
++
++        This is useful after squashed migrations have been created and the
++        replaced migrations have been removed.
++
++        Return True if any migrations were pruned, False otherwise.
++        """
++        stdout.write('Pruning migrations:')
++        # Get all applied migrations for the app.
++        applied = self.recorder.applied_migrations()
++        applied_for_app = {
++            key: migration
++            for key, migration in applied.items()
++            if key[0] == app_label
++        }
++        # Find migrations to prune.
++        migrations_to_prune = []
++        # Get all migrations on disk.
++        disk_migrations = {
++            key for key in self.loader.disk_migrations
++            if key[0] == app_label
++        }
++        # Get all replaced migrations from squashed migrations.
++        # These are migrations that may not exist on disk but are still
++        # considered valid because they're referenced by squashed migrations.
++        replaced_migrations = set()
++        squashed_with_replaces = []
++        for key, migration in self.loader.disk_migrations.items():
++            if key[0] == app_label and migration.replaces:
++                squashed_with_replaces.append(key)
++                for replaced in migration.replaces:
++                    replaced_migrations.add(replaced)
++        for key in applied_for_app:
++            # Keep migration if it exists on disk or is referenced by a
++            # squashed migration's replaces.
++            if key in disk_migrations or key in replaced_migrations:
++                continue
++            migrations_to_prune.append(key)
++        if squashed_with_replaces and migrations_to_prune:
++            # Squashed migrations with 'replaces' attribute are present, and
++            # there are migrations to prune. These squashed migrations may not
++            # be recorded as applied if the replaced migrations were already
++            # recorded as applied in the database but the squashed migration
++            # was not run. Warn the user.
++            stdout.write(
++                '\n  Cannot use --prune because the following squashed '
++                'migrations have their \'replaces\' attributes and may not '
++                'be recorded as applied:\n'
++            )
++            for key in squashed_with_replaces:
++                stdout.write('    %s.%s\n' % key)
++            stdout.write(
++                "  Re-run 'manage.py migrate' if they are not marked as "
++                "applied, and remove 'replaces' attributes in their "
++                "Migration classes.\n"
++            )
++            return False
++        if not migrations_to_prune:
++            stdout.write('\n  No migrations to prune.\n')
++            return False
++        # Remove migrations from the recorder.
++        for key in migrations_to_prune:
++            self.recorder.record_unapplied(*key)
++            stdout.write('\n  Pruning %s.%s OK' % key)
++        stdout.write('\n')
++        return True

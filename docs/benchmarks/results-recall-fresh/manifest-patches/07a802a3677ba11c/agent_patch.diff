@@ -1,0 +1,48 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -538,6 +538,44 @@
+             raise TypeError("Model instances without primary key value are unhashable")
+         return hash(self.pk)
+ 
++    def __copy__(self):
++        """
++        Create a copy and avoid calling the model's __init__ method by
++        updating the returned object's __dict__ directly. Also, ensure the
++        copy has its own independent copy of _state.fields_cache to avoid
++        mutating the original instance's cached values (#30898).
++        """
++        return self._copy_set_state()
++
++    def __deepcopy__(self, memo):
++        """
++        Create a deep copy and avoid calling the model's __init__ method by
++        updating the returned object's __dict__ directly. Also, ensure the
++        copy has its own independent copy of _state.fields_cache to avoid
++        mutating the original instance's cached values (#30898).
++        """
++        return self._copy_set_state(deep=True, memo=memo)
++
++    def _copy_set_state(self, deep=False, memo=None):
++        """
++        Helper for __copy__ and __deepcopy__ that creates a copy without
++        calling __init__.
++        """
++        if deep:
++            new_instance = copy.deepcopy(self.__dict__, memo)
++        else:
++            new_instance = copy.copy(self.__dict__)
++        new_object = object.__new__(self.__class__)
++        new_object.__dict__.update(new_instance)
++        # Create a new ModelState instance with a fresh fields_cache
++        # to avoid sharing cached values with the original instance.
++        new_object._state = ModelState()
++        new_object._state.adding = True
++        new_object._state.db = None
++        if deep and memo:
++            memo[id(self)] = new_object
++        return new_object
++
+     def __reduce__(self):
+         data = self.__getstate__()
+         data[DJANGO_VERSION_PICKLE_KEY] = django.__version__

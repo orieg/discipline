@@ -1,0 +1,48 @@
+diff --git a/django/core/management/__init__.py b/django/core/management/__init__.py
+--- a/django/core/management/__init__.py
++++ b/django/core/management/__init__.py
+@@ -120,15 +120,40 @@
+     parse_args = [str(a) for a in args]
+     # Any required arguments which are passed in via **options must be passed
+     # to parse_args().
+-    parse_args += [
+-        '{}={}'.format(min(opt.option_strings), arg_options[opt.dest])
+-        for opt in parser._actions if opt.required and opt.dest in options
+-    ]
++    def add_required_subparser_options(subparser, required_options):
++        for s_opt in subparser._actions:
++            if s_opt.required and s_opt.dest in options and s_opt.option_strings:
++                required_options.append(
++                    '{}={}'.format(
++                        min(s_opt.option_strings), arg_options[s_opt.dest]
++                    )
++                )
++            if isinstance(getattr(s_opt, 'choices', None), dict):
++                for sub_subparser in s_opt.choices.values():
++                    add_required_subparser_options(sub_subparser, required_options)
++    for opt in parser._actions:
++        if opt.option_strings and opt.required and opt.dest in options:
++            parse_args.append(
++                '{}={}'.format(min(opt.option_strings), arg_options[opt.dest])
++            )
++        if isinstance(getattr(opt, 'choices', None), dict):
++            for subparser in opt.choices.values():
++                add_required_subparser_options(subparser, parse_args)
+     defaults = parser.parse_args(args=parse_args)
+     defaults = dict(defaults._get_kwargs(), **arg_options)
+     # Raise an error if any unknown options were passed.
+     stealth_options = set(command.base_stealth_options + command.stealth_options)
+     dest_parameters = {action.dest for action in parser._actions}
++    def collect_dest_parameters(subparser):
++        for subaction in subparser._actions:
++            dest_parameters.add(subaction.dest)
++            if isinstance(getattr(subaction, 'choices', None), dict):
++                for sub_subparser in subaction.choices.values():
++                    collect_dest_parameters(sub_subparser)
++    for action in parser._actions:
++        if isinstance(getattr(action, 'choices', None), dict):
++            for subparser in action.choices.values():
++                collect_dest_parameters(subparser)
+     valid_options = (dest_parameters | stealth_options).union(opt_mapping)
+     unknown_options = set(options) - valid_options
+     if unknown_options:

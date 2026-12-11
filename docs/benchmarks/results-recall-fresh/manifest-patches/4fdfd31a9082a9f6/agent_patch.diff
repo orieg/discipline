@@ -1,0 +1,122 @@
+diff --git a/sympy/core/numbers.py b/sympy/core/numbers.py
+--- a/sympy/core/numbers.py
++++ b/sympy/core/numbers.py
+@@ -3372,7 +3372,14 @@
+                     return S.false
+                 if other > u:
+                     return S.true
+-            return _sympify(self.evalf() < other)
++            # For Rational, use higher precision to ensure we can distinguish
++            if isinstance(other, Rational):
++                # The denominator's bit length gives us a good estimate of
++                # how much precision we need to distinguish this Rational
++                prec = max(other.q.bit_length(), 50) + 10
++            else:
++                prec = None
++            return _sympify(self._eval_relation(other, prec))
+         if other.is_real and other.is_number:
+             other = other.evalf()
+             return _sympify(self.evalf() < other)
+@@ -3388,7 +3395,12 @@
+         if other.is_real and other.is_number:
+             other = other.evalf()
+         if isinstance(other, Number):
+-            return _sympify(self.evalf() <= other)
++            # For Rational, use higher precision to ensure we can distinguish
++            if isinstance(other, Rational):
++                prec = max(other.q.bit_length(), 50) + 10
++            else:
++                prec = None
++            return _sympify(self._eval_relation(other, prec, is_le=True))
+         return Expr.__le__(self, other)
+ 
+     def __gt__(self, other):
+@@ -3396,22 +3408,79 @@
+             other = _sympify(other)
+         except SympifyError:
+             raise TypeError("Invalid comparison %s > %s" % (self, other))
+-        r = _sympify((-self) < (-other))
+-        if r in (S.true, S.false):
+-            return r
+-        else:
+-            return Expr.__gt__(self, other)
++        if isinstance(other, Number):
++            approx = self.approximation_interval(other.__class__)
++            if approx is not None:
++                l, u = approx
++                if other > u:
++                    return S.false
++                if other < l:
++                    return S.true
++            # For Rational, use higher precision to ensure we can distinguish
++            if isinstance(other, Rational):
++                prec = max(other.q.bit_length(), 50) + 10
++            else:
++                prec = None
++            return _sympify(self._eval_relation(other, prec, is_gt=True))
++        if other.is_real and other.is_number:
++            other = other.evalf()
++            return _sympify(self.evalf() > other)
++        return Expr.__gt__(self, other)
+ 
+     def __ge__(self, other):
+         try:
+             other = _sympify(other)
+         except SympifyError:
+             raise TypeError("Invalid comparison %s >= %s" % (self, other))
+-        r = _sympify((-self) <= (-other))
+-        if r in (S.true, S.false):
+-            return r
++        if isinstance(other, Number):
++            approx = self.approximation_interval(other.__class__)
++            if approx is not None:
++                l, u = approx
++                if other > u:
++                    return S.false
++                if other < l:
++                    return S.true
++            # For Rational, use higher precision to ensure we can distinguish
++            if isinstance(other, Rational):
++                prec = max(other.q.bit_length(), 50) + 10
++            else:
++                prec = None
++            return _sympify(self._eval_relation(other, prec, is_ge=True))
++        if other.is_real and other.is_number:
++            other = other.evalf()
++            return _sympify(self.evalf() >= other)
++        return Expr.__ge__(self, other)
++
++    def _eval_relation(self, other, prec=None, is_le=False, is_gt=False, is_ge=False):
++        """Internal method for evaluating comparisons.
++        
++        Parameters
++        ----------
++        other : Number
++            The number to compare with
++        prec : int or None
++            The precision to use for evalf. If None, uses default.
++        is_le : bool
++            If True, evaluate <= relation
++        is_gt : bool
++            If True, evaluate > relation
++        is_ge : bool
++            If True, evaluate >= relation
++        """
++        if prec is not None:
++            # Use specified precision
++            evalf_val = self._eval_evalf(prec)
++        else:
++            evalf_val = self.evalf()
++        
++        if is_gt:
++            return evalf_val > other
++        elif is_ge:
++            return evalf_val >= other
++        elif is_le:
++            return evalf_val <= other
+         else:
+-            return Expr.__ge__(self, other)
++            return evalf_val < other
+ 
+     def __int__(self):
+         # subclass with appropriate return value

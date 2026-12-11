@@ -1,0 +1,11 @@
+diff --git a/testing/deprecated_test.py b/testing/deprecated_test.py
+--- a/testing/deprecated_test.py
++++ b/testing/deprecated_test.py
+@@ -176,6 +176,6 @@
+     (record,) = r
+     assert record.filename == __file__
+     assert l1 < record.lineno < l2
+-   assert record.filename == ""
++    assert record.filename == ""
+ 
+     hooks.pytest_ignore_collect(config=request.config, fspath=tmp_path)

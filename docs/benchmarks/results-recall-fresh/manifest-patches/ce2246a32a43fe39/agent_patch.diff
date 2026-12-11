@@ -1,0 +1,46 @@
+diff --git a/sklearn/impute.py b/sklearn/impute.py
+--- a/sklearn/impute.py
++++ b/sklearn/impute.py
+@@ -47,9 +47,7 @@
+             # np.isnan does not work on object dtypes.
+             return _object_dtype_isnan(X)
+     else:
+-        # X == value_to_mask with object dytpes does not always perform
+-        # element-wise for old versions of numpy
+-        return np.equal(X, value_to_mask)
++        return X == value_to_mask
+ 
+ 
+ def _most_frequent(array, extra_value, n_repeat):
+@@ -549,9 +547,14 @@
+         """
+         if not is_scalar_nan(self.missing_values):
+             force_all_finite = True
++            if isinstance(self.missing_values, str):
++                dtype = None
++            else:
++                dtype = "numeric"
+         else:
+             force_all_finite = "allow-nan"
+-        X = check_array(X, accept_sparse=('csc', 'csr'),
++            dtype = "numeric"
++        X = check_array(X, accept_sparse=('csc', 'csr'), dtype=dtype,
+                         force_all_finite=force_all_finite)
+         _check_inputs_dtype(X, self.missing_values)
+ 
+@@ -591,9 +594,14 @@
+ 
+         if not is_scalar_nan(self.missing_values):
+             force_all_finite = True
++            if isinstance(self.missing_values, str):
++                dtype = None
++            else:
++                dtype = "numeric"
+         else:
+             force_all_finite = "allow-nan"
+-        X = check_array(X, accept_sparse=('csc', 'csr'),
++            dtype = "numeric"
++        X = check_array(X, accept_sparse=('csc', 'csr'), dtype=dtype,
+                         force_all_finite=force_all_finite)
+         _check_inputs_dtype(X, self.missing_values)
+ 

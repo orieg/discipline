@@ -1,0 +1,18 @@
+diff --git a/django/db/migrations/autodetector.py b/django/db/migrations/autodetector.py
+--- a/django/db/migrations/autodetector.py
++++ b/django/db/migrations/autodetector.py
+@@ -928,6 +928,14 @@
+                     to_field_rename_key = rename_key + (remote_field_name,)
+                     if to_field_rename_key in self.renamed_fields:
+                         new_field.remote_field.field_name = old_field.remote_field.field_name
++                elif rename_key in [key[:2] for key in self.renamed_fields.keys()]:
++                    # ForeignKey points to the primary key by default (to_field=None).
++                    # Check if the primary key was renamed.
++                    new_remote_model = self.new_apps.get_model(rename_key[0], rename_key[1])
++                    new_pk_name = new_remote_model._meta.pk.name
++                    to_field_rename_key = rename_key + (new_pk_name,)
++                    if to_field_rename_key in self.renamed_fields:
++                        new_field.remote_field.field_name = self.renamed_fields[to_field_rename_key]
+                 # Handle ForeignObjects which can have multiple from_fields/to_fields.
+                 from_fields = getattr(new_field, 'from_fields', None)
+                 if from_fields:

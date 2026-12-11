@@ -1,0 +1,30 @@
+diff --git a/pylint/lint/expand_modules.py b/pylint/lint/expand_modules.py
+--- a/pylint/lint/expand_modules.py
++++ b/pylint/lint/expand_modules.py
+@@ -33,6 +33,9 @@
+ 
+ def _is_in_ignore_list_re(element: str, ignore_list_re: List[Pattern]) -> bool:
+     """determines if the element is matched in a regex ignore-list"""
++    # Normalize the path to use forward slashes for consistent matching
++    # across platforms (Windows uses backslashes, Linux/macOS use forward slashes)
++    element = element.replace("\\", "/")
+     for file_pattern in ignore_list_re:
+         if file_pattern.match(element):
+             return True
+diff --git a/pylint/utils/utils.py b/pylint/utils/utils.py
+--- a/pylint/utils/utils.py
++++ b/pylint/utils/utils.py
+@@ -251,7 +251,12 @@
+     for provider in checker.linter.options_providers:
+         for options in provider.options:
+             if options[0] == option:
+-                return getattr(provider.config, option.replace("-", "_"))
++                # Use the 'dest' attribute if available, otherwise use the
++                # option name with dashes replaced by underscores
++                attrname = options[1].get(
++                    "dest", option.replace("-", "_")
++                )
++                return getattr(provider.config, attrname)
+     return default
+ 
+ 

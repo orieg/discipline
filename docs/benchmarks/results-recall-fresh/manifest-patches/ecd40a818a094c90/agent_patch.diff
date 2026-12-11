@@ -1,0 +1,28 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -850,6 +850,24 @@
+             self._print(expr.args[1]),
+             self._print(expr.args[2]))
+ 
++    # SciPy's gammainc/gammaincc are the regularized incomplete gamma functions.
++    # To get the unregularized versions, we need to multiply by gamma(a).
++    def _print_lowergamma(self, expr):
++        a, x = expr.args
++        return "{0}({1}, {2}) * {3}({1})".format(
++            self._module_format('scipy.special.gammainc'),
++            self._print(a),
++            self._print(x),
++            self._module_format('scipy.special.gamma'))
++
++    def _print_uppergamma(self, expr):
++        a, x = expr.args
++        return "{0}({1}, {2}) * {3}({1})".format(
++            self._module_format('scipy.special.gammaincc'),
++            self._print(a),
++            self._print(x),
++            self._module_format('scipy.special.gamma'))
++
+ for k in SciPyPrinter._kf:
+     setattr(SciPyPrinter, '_print_%s' % k, _print_known_func)
+ 

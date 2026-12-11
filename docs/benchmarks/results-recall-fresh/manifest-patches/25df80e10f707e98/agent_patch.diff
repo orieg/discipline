@@ -1,0 +1,40 @@
+diff --git a/doc/en/deprecations.rst b/doc/en/deprecations.rst
+--- a/doc/en/deprecations.rst
++++ b/doc/en/deprecations.rst
+@@ -42,6 +42,21 @@
+ The construction of nodes new should use the named constructor ``from_parent``.
+ This limitation in api surface intends to enable better/simpler refactoring of the collection tree.
+ 
++The following warning will be emitted when using the deprecated constructor::
++
++    DeprecationWarning: Direct construction of <NodeSubClass> has been deprecated, please use <NodeSubClass>.from_parent. See https://docs.pytest.org/en/latest/deprecations.html#node-construction-changed-to-node-from-parent for more information.
++
++The preferred way to construct nodes is to use the ``from_parent`` classmethod::
++
++    # Before (deprecated):
++    node = Module(name="test.py", parent=session)
++
++    # After (preferred):
++    node = Module.from_parent(parent=session, name="test.py")
++
++The ``from_parent`` method does not accept ``config`` or ``session`` as arguments,
++they are derived from the parent node.
++
+ 
+ ``junit_family`` default value change to "xunit2"
+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+diff --git a/src/_pytest/deprecated.py b/src/_pytest/deprecated.py
+--- a/src/_pytest/deprecated.py
++++ b/src/_pytest/deprecated.py
+@@ -35,8 +35,9 @@
+ )
+ 
+ NODE_USE_FROM_PARENT = UnformattedWarning(
+-    PytestDeprecationWarning,
+-    "direct construction of {name} has been deprecated, please use {name}.from_parent",
++    DeprecationWarning,
++    "Direct construction of {name} has been deprecated, please use {name}.from_parent. "
++    "See https://docs.pytest.org/en/latest/deprecations.html#node-construction-changed-to-node-from-parent for more information.",
+ )
+ 
+ JUNIT_XML_DEFAULT_FAMILY = PytestDeprecationWarning(

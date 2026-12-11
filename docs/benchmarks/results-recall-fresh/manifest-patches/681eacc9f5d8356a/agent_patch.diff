@@ -1,0 +1,49 @@
+diff --git a/sklearn/utils/_pprint.py b/sklearn/utils/_pprint.py
+--- a/sklearn/utils/_pprint.py
++++ b/sklearn/utils/_pprint.py
+@@ -67,6 +67,8 @@
+ import pprint
+ from collections import OrderedDict
+ 
++import numpy as np
++
+ from ..base import BaseEstimator
+ from .._config import get_config
+ from . import is_scalar_nan
+@@ -95,12 +97,34 @@
+     init_params = signature(init_func).parameters
+     init_params = {name: param.default for name, param in init_params.items()}
+     for k, v in params.items():
+-        if (v != init_params[k] and
+-                not (is_scalar_nan(init_params[k]) and is_scalar_nan(v))):
++        if _is_changed(v, init_params[k], is_scalar_nan):
+             filtered_params[k] = v
+     return filtered_params
+ 
+ 
++def _is_changed(value, default, is_scalar_nan_func):
++    """Check if a value is different from the default value.
++    
++    Handles comparison of array-like values properly by using
++    np.array_equal for arrays.
++    """
++    # Handle NaN comparisons first
++    if is_scalar_nan_func(default) and is_scalar_nan_func(value):
++        return False
++    
++    # For array-like values, use np.array_equal to avoid
++    # ValueError when comparing arrays with != in a boolean context
++    try:
++        return bool(not np.array_equal(value, default))
++    except (ValueError, TypeError):
++        # Fall back to regular comparison for cases where
++        # np.array_equal doesn't work (e.g., mixed types)
++        pass
++    
++    # Regular comparison for scalars and simple types
++    return value != default
++
++
+ class _EstimatorPrettyPrinter(pprint.PrettyPrinter):
+     """Pretty Printer class for estimator objects.
+ 

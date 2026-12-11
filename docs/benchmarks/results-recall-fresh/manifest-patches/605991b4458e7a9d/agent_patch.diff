@@ -1,0 +1,74 @@
+diff --git a/sklearn/datasets/base.py b/sklearn/datasets/base.py
+--- a/sklearn/datasets/base.py
++++ b/sklearn/datasets/base.py
+@@ -767,16 +767,8 @@
+     >>> first_img_data.dtype               #doctest: +SKIP
+     dtype('uint8')
+     """
+-    # Try to import imread from scipy. We do this lazily here to prevent
+-    # this module from depending on PIL.
+-    try:
+-        try:
+-            from scipy.misc import imread
+-        except ImportError:
+-            from scipy.misc.pilutil import imread
+-    except ImportError:
+-        raise ImportError("The Python Imaging Library (PIL) "
+-                          "is required to load data from jpeg files")
++    import numpy as np
++    from PIL import Image
+     module_path = join(dirname(__file__), "images")
+     with open(join(module_path, 'README.txt')) as f:
+         descr = f.read()
+@@ -784,7 +776,7 @@
+                  for filename in os.listdir(module_path)
+                  if filename.endswith(".jpg")]
+     # Load image data for each image in the source folder.
+-    images = [imread(filename) for filename in filenames]
++    images = [np.array(Image.open(filename)) for filename in filenames]
+ 
+     return Bunch(images=images,
+                  filenames=filenames,
+diff --git a/sklearn/datasets/tests/test_base.py b/sklearn/datasets/tests/test_base.py
+--- a/sklearn/datasets/tests/test_base.py
++++ b/sklearn/datasets/tests/test_base.py
+@@ -68,7 +68,6 @@
+     data_home = get_data_home(data_home=DATA_HOME)
+     assert_equal(data_home, DATA_HOME)
+     assert_true(os.path.exists(data_home))
+-   assert_equal(data_home, None)
+ 
+     # clear_data_home will delete both the content and the folder it-self
+     clear_data_home(data_home=data_home)
+diff --git a/sklearn/externals/_pilutil.py b/sklearn/externals/_pilutil.py
+new file mode 100644
+--- /dev/null
++++ b/sklearn/externals/_pilutil.py
+@@ -0,0 +1,27 @@
++"""Utilities for image manipulation using PIL/Pillow."""
++
++import numpy as np
++
++try:
++    from PIL import Image
++    pillow_installed = True
++except ImportError:
++    pillow_installed = False
++
++
++def imsave(fname, arr, **kwargs):
++    """Save a numpy array as an image.
++    
++    Parameters
++    ----------
++    fname : str
++        File name to save the image to.
++    arr : ndarray
++        Array to save as image.
++    kwargs : dict
++        Additional keyword arguments passed to PIL Image.save.
++    """
++    if not pillow_installed:
++        raise ImportError("PIL (Pillow) is required to save images")
++    im = Image.fromarray(arr)
++    im.save(fname, **kwargs)

@@ -1,0 +1,77 @@
+diff --git a/lib/matplotlib/patches.py b/lib/matplotlib/patches.py
+--- a/lib/matplotlib/patches.py
++++ b/lib/matplotlib/patches.py
+@@ -1526,11 +1526,10 @@
+         angle : float, default: 0
+             Rotation in degrees anti-clockwise.
+ 
+-        Notes
+-        -----
+-        Valid keyword arguments are:
+-
+-        %(Patch:kwdoc)s
++        Other Parameters
++        ----------------
++        **kwargs : `.Patch` properties
++            %(Patch:kwdoc)s
+         """
+         super().__init__(**kwargs)
+ 
+@@ -1538,6 +1537,7 @@
+         self._width, self._height = width, height
+         self._angle = angle
+         self._path = Path.unit_circle()
++        self._show_arrow = False
+         # Required for EllipseSelector with axes aspect ratio != 1
+         # The patch is defined in data coordinates and when changing the
+         # selector with square modifier and not in data coordinates, we need
+@@ -1654,6 +1654,49 @@
+         return self.get_patch_transform().transform(
+             [(-1, -1), (1, -1), (1, 1), (-1, 1)])
+ 
++    def get_vertices(self):
++        """
++        Return the major vertices of the ellipse.
++
++        The vertices are the endpoints of the major axis of the ellipse,
++        rotated by the *angle*.
++        """
++        # For degenerate ellipses (width=0), return the unit circle vertices
++        if self._width == 0:
++            return [(1.0, 0.0), (0.0, 0.0)]
++        return self.get_patch_transform().transform(
++            [(self._width / 2, 0), (-self._width / 2, 0)])
++
++    def get_co_vertices(self):
++        """
++        Return the co-vertices of the ellipse.
++
++        The co-vertices are the endpoints of the minor axis of the ellipse,
++        rotated by the *angle*.
++        """
++        return self.get_patch_transform().transform(
++            [(0, 1), (0, -1)])
++
++    def set_show_arrow(self, show_arrow):
++        """
++        Set whether to show a rotation arrow.
++
++        Parameters
++        ----------
++        show_arrow : bool, default: False
++            Whether to draw an arrow showing the rotation angle.
++        """
++        self._show_arrow = show_arrow
++        self.stale = True
++
++    def get_show_arrow(self):
++        """
++        Return whether the rotation arrow is shown.
++        """
++        return self._show_arrow
++
++    show_arrow = property(get_show_arrow, set_show_arrow)
++
+ 
+ class Annulus(Patch):
+     """

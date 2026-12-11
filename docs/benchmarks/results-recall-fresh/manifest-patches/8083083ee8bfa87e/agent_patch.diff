@@ -1,0 +1,18 @@
+diff --git a/sympy/core/mul.py b/sympy/core/mul.py
+--- a/sympy/core/mul.py
++++ b/sympy/core/mul.py
+@@ -240,6 +240,14 @@
+ 
+             # Mul([...])
+             if o.is_Mul:
++                # MatMul is a special case of Mul that should not be decomposed
++                # since it contains MatrixExpr objects that need to be kept together
++                if isinstance(o, MatrixExpr):
++                    if isinstance(coeff, MatrixExpr):
++                        coeff *= o
++                    else:
++                        coeff = o.__mul__(coeff)
++                    continue
+                 if o.is_commutative:
+                     seq.extend(o.args)    # XXX zerocopy?
+ 

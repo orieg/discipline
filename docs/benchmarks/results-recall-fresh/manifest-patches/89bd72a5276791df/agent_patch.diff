@@ -1,0 +1,35 @@
+diff --git a/django/core/mail/message.py b/django/core/mail/message.py
+--- a/django/core/mail/message.py
++++ b/django/core/mail/message.py
+@@ -96,16 +96,27 @@
+         nm, address = addr
+         localpart, domain = address.rsplit('@', 1)
+ 
+-    nm = Header(nm, encoding).encode()
+-    # Avoid UTF-8 encode, if it's possible.
++    if '\n' in nm or '\r' in nm:
++        raise ValueError('Invalid address; address parts cannot contain newlines.')
++    try:
++        nm.encode('ascii')
++    except UnicodeEncodeError:
++        nm = Header(nm, encoding).encode()
++
++    if '\n' in localpart or '\r' in localpart:
++        raise ValueError('Invalid address; address parts cannot contain newlines.')
+     try:
+         localpart.encode('ascii')
+     except UnicodeEncodeError:
+         localpart = Header(localpart, encoding).encode()
++
+     domain = punycode(domain)
+ 
+-    parsed_address = Address(nm, username=localpart, domain=domain)
+-    return str(parsed_address)
++    # Construct the address string manually because Address class rejects
++    # newlines in display_name (which may be introduced by Header.encode()).
++    if nm:
++        return '%s <%s@%s>' % (nm, localpart, domain)
++    return '%s@%s' % (localpart, domain)
+ 
+ 
+ class MIMEMixin:

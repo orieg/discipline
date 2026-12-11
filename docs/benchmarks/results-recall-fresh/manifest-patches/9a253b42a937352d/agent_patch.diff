@@ -1,0 +1,13 @@
+diff --git a/django/contrib/auth/hashers.py b/django/contrib/auth/hashers.py
+--- a/django/contrib/auth/hashers.py
++++ b/django/contrib/auth/hashers.py
+@@ -70,6 +70,9 @@
+     which disallows logins. Additional random string reduces chances of gaining
+     access to staff or superuser accounts. See ticket #20079 for more info.
+     """
++    if password is not None and not isinstance(password, (str, bytes)):
++        raise TypeError("Password must be a string or bytes, got %s."
++                        % type(password).__name__)
+     if password is None:
+         return UNUSABLE_PASSWORD_PREFIX + get_random_string(UNUSABLE_PASSWORD_SUFFIX_LENGTH)
+     hasher = get_hasher(hasher)

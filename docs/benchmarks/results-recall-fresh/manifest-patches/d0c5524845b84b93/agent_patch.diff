@@ -1,0 +1,49 @@
+diff --git a/xarray/core/dataset.py b/xarray/core/dataset.py
+--- a/xarray/core/dataset.py
++++ b/xarray/core/dataset.py
+@@ -3588,6 +3588,8 @@
+         Dataset.rename_dims
+         DataArray.rename
+         """
++        import warnings
++
+         name_dict = either_dict_or_kwargs(name_dict, names, "rename")
+         for k in name_dict.keys():
+             if k not in self and k not in self.dims:
+@@ -3596,6 +3598,36 @@
+                     "variable or dimension in this dataset"
+                 )
+ 
++        # Check if any rename would create a dimension coordinate without an index
++        for old, new in name_dict.items():
++            if old in self._variables and old not in self.dims:
++                # old is a variable/coordinate being renamed
++                if new in self.dims or new in name_dict.values():
++                    # new will be a dimension name
++                    var = self._variables[old]
++                    # Check if the variable will have new as its dimension
++                    new_dims = tuple(
++                        name_dict.get(dim, dim) for dim in var.dims
++                    )
++                    if new in new_dims and new not in self._indexes:
++                        warnings.warn(
++                            f"rename {old!r} to {new!r} does not create an index "
++                            f"for {new!r}. This will cause problems with "
++                            "operations like .sel(). Consider using set_index() instead."
++                        )
++            elif old in self.dims and new in self._variables:
++                # old is a dimension being renamed to an existing variable name
++                # The variable with name 'new' will have 'old' as one of its dims
++                # After the rename, it will have 'new' as a dimension, creating
++                # a dimension coordinate without an index
++                var = self._variables[new]
++                if old in var.dims and new not in self._indexes:
++                    warnings.warn(
++                        f"rename {old!r} to {new!r} does not create an index "
++                        f"for {new!r}. This will cause problems with "
++                        "operations like .sel(). Consider using set_index() instead."
++                    )
++
+         variables, coord_names, dims, indexes = self._rename_all(
+             name_dict=name_dict, dims_dict=name_dict
+         )

@@ -1,0 +1,12 @@
+diff --git a/tests/_core/test_rules.py b/tests/_core/test_rules.py
+--- a/tests/_core/test_rules.py
++++ b/tests/_core/test_rules.py
+@@ -28,7 +28,7 @@
+     assert variable_type(s) == "numeric"
+     assert variable_type(s.astype(int)) == "numeric"
+     assert variable_type(s.astype(object)) == "numeric"
+-   assert variable_type(s) == "categorical"
++    assert variable_type(s) == "categorical"
+ 
+     s = pd.Series([1, 2, 3, np.nan], dtype=object)
+     assert variable_type(s) == "numeric"

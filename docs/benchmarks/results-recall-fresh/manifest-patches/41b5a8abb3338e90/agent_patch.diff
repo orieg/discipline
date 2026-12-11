@@ -1,0 +1,98 @@
+diff --git a/sklearn/metrics/_classification.py b/sklearn/metrics/_classification.py
+--- a/sklearn/metrics/_classification.py
++++ b/sklearn/metrics/_classification.py
+@@ -193,7 +193,8 @@
+     return _weighted_sum(score, sample_weight, normalize)
+ 
+ 
+-def confusion_matrix(y_true, y_pred, labels=None, sample_weight=None):
++def confusion_matrix(y_true, y_pred, labels=None, sample_weight=None,
++                     normalize=None):
+     """Compute confusion matrix to evaluate the accuracy of a classification
+ 
+     By definition a confusion matrix :math:`C` is such that :math:`C_{i, j}`
+@@ -223,10 +224,23 @@
+     sample_weight : array-like of shape (n_samples,), default=None
+         Sample weights.
+ 
++    normalize : str, optional (default=None)
++        This parameter is a legacy parameter that didn't appear before
++        version 0.22.
++
++        The possible values are 'true', 'pred', 'all', which normalizes
++        confusion matrix over the true labels, predicted labels, or the
++        whole confusion matrix. If the whole matrix is set to normalize,
++        the sum of the normalized values is equal to 1.0. The normalized
++        confusion matrix doesn't sum to 1.0, instead the sum of row
++        'true' equals to 1.0, the sum of columns 'pred' equals 1.0.
++
++        .. versionadded:: 0.22
++
+     Returns
+     -------
+     C : ndarray of shape (n_classes, n_classes)
+-        Confusion matrix
++        Confusion matrix. If normalize is not None, returns a float array.
+ 
+     References
+     ----------
+@@ -263,6 +277,10 @@
+     if y_type not in ("binary", "multiclass"):
+         raise ValueError("%s is not supported" % y_type)
+ 
++    if normalize not in ('true', 'pred', 'all', None):
++        raise ValueError("normalize must be set to 'true', 'pred', 'all' or "
++                         "None.")
++
+     if labels is None:
+         labels = unique_labels(y_true, y_pred)
+     else:
+@@ -300,6 +318,23 @@
+                     shape=(n_labels, n_labels), dtype=dtype,
+                     ).toarray()
+ 
++    if normalize == 'true':
++        CM = CM.astype(np.float64)
++        row_sums = CM.sum(axis=1, keepdims=True)
++        with np.errstate(divide='ignore', invalid='ignore'):
++            CM = np.where(row_sums == 0, 0, CM / row_sums)
++    elif normalize == 'pred':
++        CM = CM.astype(np.float64)
++        pred_sums = CM.sum(axis=0, keepdims=True)
++        with np.errstate(divide='ignore', invalid='ignore'):
++            CM = np.where(pred_sums == 0, 0, CM / pred_sums)
++    elif normalize == 'all':
++        CM = CM.astype(np.float64)
++        if CM.sum() == 0:
++            CM = np.zeros_like(CM)
++        else:
++            CM = CM / CM.sum()
++
+     return CM
+ 
+ 
+diff --git a/sklearn/metrics/_plot/confusion_matrix.py b/sklearn/metrics/_plot/confusion_matrix.py
+--- a/sklearn/metrics/_plot/confusion_matrix.py
++++ b/sklearn/metrics/_plot/confusion_matrix.py
+@@ -184,20 +184,9 @@
+     if not is_classifier(estimator):
+         raise ValueError("plot_confusion_matrix only supports classifiers")
+ 
+-    if normalize not in {'true', 'pred', 'all', None}:
+-        raise ValueError("normalize must be one of {'true', 'pred', "
+-                         "'all', None}")
+-
+     y_pred = estimator.predict(X)
+     cm = confusion_matrix(y_true, y_pred, sample_weight=sample_weight,
+-                          labels=labels)
+-
+-    if normalize == 'true':
+-        cm = cm / cm.sum(axis=1, keepdims=True)
+-    elif normalize == 'pred':
+-        cm = cm / cm.sum(axis=0, keepdims=True)
+-    elif normalize == 'all':
+-        cm = cm / cm.sum()
++                          labels=labels, normalize=normalize)
+ 
+     if display_labels is None:
+         if labels is None:

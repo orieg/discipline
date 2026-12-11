@@ -1,0 +1,34 @@
+diff --git a/seaborn/regression.py b/seaborn/regression.py
+--- a/seaborn/regression.py
++++ b/seaborn/regression.py
+@@ -568,7 +568,7 @@
+     units=None, seed=None, order=1, logistic=False, lowess=False,
+     robust=False, logx=False, x_partial=None, y_partial=None,
+     truncate=True, x_jitter=None, y_jitter=None, scatter_kws=None,
+-    line_kws=None, size=None
++    line_kws=None, facet_kws=None, size=None
+ ):
+ 
+     # Handle deprecations
+@@ -587,12 +587,20 @@
+     data = data[cols]
+ 
+     # Initialize the grid
++    if facet_kws is None:
++        facet_kws = {}
++    facet_kws = {
++        "sharex": sharex,
++        "sharey": sharey,
++        "legend_out": legend_out,
++        **facet_kws
++    }
+     facets = FacetGrid(
+         data, row=row, col=col, hue=hue,
+         palette=palette,
+         row_order=row_order, col_order=col_order, hue_order=hue_order,
+         height=height, aspect=aspect, col_wrap=col_wrap,
+-        sharex=sharex, sharey=sharey, legend_out=legend_out
++        **facet_kws
+     )
+ 
+     # Add the markers here as FacetGrid has figured out how many levels of the

@@ -1,0 +1,35 @@
+diff --git a/sklearn/ensemble/forest.py b/sklearn/ensemble/forest.py
+--- a/sklearn/ensemble/forest.py
++++ b/sklearn/ensemble/forest.py
+@@ -547,7 +547,7 @@
+ 
+         else:
+             n_samples = proba[0].shape[0]
+-            predictions = np.zeros((n_samples, self.n_outputs_))
++            predictions = np.empty((n_samples, self.n_outputs_), dtype=object)
+ 
+             for k in range(self.n_outputs_):
+                 predictions[:, k] = self.classes_[k].take(np.argmax(proba[k],
+diff --git a/sklearn/ensemble/tests/test_forest.py b/sklearn/ensemble/tests/test_forest.py
+--- a/sklearn/ensemble/tests/test_forest.py
++++ b/sklearn/ensemble/tests/test_forest.py
+@@ -572,7 +572,6 @@
+         assert len(proba) == 2
+         assert proba[0].shape == (4, 2)
+         assert proba[1].shape == (4, 4)
+-       assert len(proba) == 3
+ 
+         log_proba = est.predict_log_proba(X_test)
+         assert len(log_proba) == 2
+diff --git a/sklearn/tree/tree.py b/sklearn/tree/tree.py
+--- a/sklearn/tree/tree.py
++++ b/sklearn/tree/tree.py
+@@ -438,7 +438,7 @@
+                 return self.classes_.take(np.argmax(proba, axis=1), axis=0)
+ 
+             else:
+-                predictions = np.zeros((n_samples, self.n_outputs_))
++                predictions = np.empty((n_samples, self.n_outputs_), dtype=object)
+ 
+                 for k in range(self.n_outputs_):
+                     predictions[:, k] = self.classes_[k].take(

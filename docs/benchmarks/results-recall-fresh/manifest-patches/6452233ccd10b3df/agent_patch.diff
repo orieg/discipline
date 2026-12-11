@@ -1,0 +1,105 @@
+diff --git a/django/utils/cache.py b/django/utils/cache.py
+--- a/django/utils/cache.py
++++ b/django/utils/cache.py
+@@ -46,41 +46,81 @@
+     * All other parameters are added with their value, after applying
+       str() to it.
+     """
+-    def dictitem(s):
+-        t = s.split('=', 1)
+-        if len(t) > 1:
+-            return (t[0].lower(), t[1])
+-        else:
+-            return (t[0].lower(), True)
+-
+     def dictvalue(t):
+         if t[1] is True:
+             return t[0]
+         else:
+             return '%s=%s' % (t[0], t[1])
+ 
+-    if response.get('Cache-Control'):
+-        cc = cc_delim_re.split(response['Cache-Control'])
+-        cc = dict(dictitem(el) for el in cc)
++    cc_value = response.get('Cache-Control', '')
++    if cc_value:
++        cc = cc_delim_re.split(cc_value)
+     else:
+-        cc = {}
++        cc = []
++
++    # Parse Cache-Control directives into a dict, handling no-cache specially
++    # since multiple no-cache=field-name entries are allowed
++    cc_dict = {}
++    no_cache_values = []
++    for el in cc:
++        if '=' in el:
++            k, v = el.split('=', 1)
++            k, v = k.lower(), v
++        else:
++            k, v = el.lower(), True
++        if k == 'no-cache':
++            if v is not True:
++                no_cache_values.append(v)
++        else:
++            cc_dict[k] = v
+ 
+     # If there's already a max-age header but we're being asked to set a new
+     # max-age, use the minimum of the two ages. In practice this happens when
+     # a decorator and a piece of middleware both operate on a given view.
+-    if 'max-age' in cc and 'max_age' in kwargs:
+-        kwargs['max_age'] = min(int(cc['max-age']), kwargs['max_age'])
++    if 'max-age' in cc_dict and 'max_age' in kwargs:
++        kwargs['max_age'] = min(int(cc_dict['max-age']), kwargs['max_age'])
+ 
+     # Allow overriding private caching and vice versa
+-    if 'private' in cc and 'public' in kwargs:
+-        del cc['private']
+-    elif 'public' in cc and 'private' in kwargs:
+-        del cc['public']
++    if 'private' in cc_dict and 'public' in kwargs:
++        del cc_dict['private']
++    elif 'public' in cc_dict and 'private' in kwargs:
++        del cc_dict['public']
++
++    # Handle no-cache specially
++    # Accept both no_cache (underscore) and no-cache (hyphen) as kwargs
++    no_cache_kwarg = kwargs.pop('no_cache', kwargs.pop('no-cache', None))
++    if no_cache_kwarg is not None:
++        if no_cache_kwarg is True:
++            # no_cache=True means no-cache without field names, replace all
++            no_cache_values = []
++            cc_dict['no-cache'] = True
++        else:
++            # no_cache="field" means add a field name to no-cache
++            no_cache_values.append(str(no_cache_kwarg))
++            # Remove any existing no-cache entries with values since we're
++            # building the list of values ourselves
++            cc_dict.pop('no-cache', None)
+ 
+     for (k, v) in kwargs.items():
+-        cc[k.replace('_', '-')] = v
+-    cc = ', '.join(dictvalue(el) for el in cc.items())
+-    response['Cache-Control'] = cc
++        cc_dict[k.replace('_', '-')] = v
++
++    # Rebuild Cache-Control header
++    cc_parts = []
++    # Add no-cache entries first
++    if 'no-cache' in cc_dict and cc_dict['no-cache'] is True:
++        cc_parts.append('no-cache')
++    elif no_cache_values:
++        # Add each no-cache field name separately
++        for val in no_cache_values:
++            cc_parts.append('no-cache=%s' % val)
++
++    # Add other cache control directives
++    for k, v in cc_dict.items():
++        if k == 'no-cache':
++            continue  # Already handled above
++        cc_parts.append(dictvalue((k, v)))
++
++    response['Cache-Control'] = ', '.join(cc_parts)
+ 
+ 
+ def get_max_age(response):

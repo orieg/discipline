@@ -1,0 +1,38 @@
+diff --git a/django/core/checks/translation.py b/django/core/checks/translation.py
+--- a/django/core/checks/translation.py
++++ b/django/core/checks/translation.py
+@@ -65,6 +65,4 @@
+     messages = []
+     if settings.LANGUAGE_CODE not in available_tags:
+         messages.append(E004)
+-    if not available_tags.issuperset(settings.LANGUAGES_BIDI):
+-        messages.append(E005)
+     return messages
+diff --git a/docs/ref/checks.txt b/docs/ref/checks.txt
+--- a/docs/ref/checks.txt
++++ b/docs/ref/checks.txt
+@@ -448,9 +448,6 @@
+ * **translation.E004**: You have provided a value for the
+   :setting:`LANGUAGE_CODE` setting that is not in the :setting:`LANGUAGES`
+   setting.
+-* **translation.E005**: You have provided values in the
+-  :setting:`LANGUAGES_BIDI` setting that are not in the :setting:`LANGUAGES`
+-  setting.
+ 
+ URLs
+ ----
+diff --git a/tests/check_framework/test_translation.py b/tests/check_framework/test_translation.py
+--- a/tests/check_framework/test_translation.py
++++ b/tests/check_framework/test_translation.py
+@@ -81,7 +81,10 @@
+             'not in the LANGUAGES setting.'
+         )
+         with self.settings(LANGUAGE_CODE='fr', LANGUAGES=[('en', 'English')]):
+-            self.assertEqual(check_language_settings_consistent(None), [])
+             self.assertEqual(check_language_settings_consistent(None), [
+                 Error(msg, id='translation.E004'),
+             ])
++
++    def test_languages_without_bidi(self):
++        with self.settings(LANGUAGE_CODE='en', LANGUAGES=[('en', 'English')]):
++            self.assertEqual(check_language_settings_consistent(None), [])

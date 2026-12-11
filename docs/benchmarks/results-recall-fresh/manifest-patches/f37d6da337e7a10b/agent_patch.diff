@@ -1,0 +1,205 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -79,6 +79,15 @@
+                 "paths of generated migration files to stdout."
+             ),
+         )
++        parser.add_argument(
++            "--update",
++            action="store_true",
++            help=(
++                "Update the most recent migration for the specified app(s), instead "
++                "of creating a new one. Useful for refining the most recent migration "
++                "after a failed migration or when iterating on changes."
++            ),
++        )
+ 
+     @property
+     def log_output(self):
+@@ -101,6 +110,7 @@
+         self.include_header = options["include_header"]
+         check_changes = options["check_changes"]
+         self.scriptable = options["scriptable"]
++        self.update = options["update"]
+         # If logs and prompts are diverted to stderr, remove the ERROR style.
+         if self.scriptable:
+             self.stderr.style_func = None
+@@ -178,6 +188,9 @@
+         if self.merge and conflicts:
+             return self.handle_merge(loader, conflicts)
+ 
++        if self.update:
++            return self.handle_update(loader, app_labels)
++
+         if self.interactive:
+             questioner = InteractiveMigrationQuestioner(
+                 specified_apps=app_labels,
+@@ -240,6 +253,167 @@
+             if check_changes:
+                 sys.exit(1)
+ 
++    def handle_update(self, loader, app_labels):
++        """
++        Handle the --update option: update the latest migration for specified apps.
++        """
++        # Get the set of apps to update
++        app_labels = set(app_labels) if app_labels else {
++            config.label for config in apps.get_app_configs()
++        }
++
++        # Get the latest migration for each app
++        latest_migrations = {}
++        for app_label in app_labels:
++            # Get leaf nodes for this app
++            leaf_nodes = loader.graph.leaf_nodes(app_label)
++            if not leaf_nodes:
++                raise CommandError(
++                    f"App {app_label} has no migration, cannot update last migration."
++                )
++            if len(leaf_nodes) > 1:
++                # This shouldn't happen because conflicts are handled earlier,
++                # but just in case
++                raise CommandError(
++                    f"App {app_label} has multiple leaf nodes, cannot update last migration."
++                )
++            latest_migrations[app_label] = leaf_nodes[0]
++
++        # Check each migration for validity
++        for app_label, (leaf_app, leaf_name) in latest_migrations.items():
++            migration = loader.get_migration(leaf_app, leaf_name)
++
++            # Check if the migration is applied
++            if (leaf_app, leaf_name) in loader.applied_migrations:
++                raise CommandError(
++                    f"Cannot update applied migration '{leaf_app}.{leaf_name}'."
++                )
++
++            # Check if it's a squash migration
++            if migration.replaces:
++                # It's a squash migration replacement, handle specially
++                pass  # Will handle this case during migration generation
++
++            # Check if other migrations depend on this one
++            node = loader.graph.node_map.get((leaf_app, leaf_name))
++            if node:
++                # Get all migrations that depend on this one (transitively)
++                # We need to check if any other app's migrations depend on this one
++                for other_app in app_labels:
++                    if other_app != leaf_app:
++                        # Check if any migration in other_app depends on this one
++                        other_leaves = loader.graph.leaf_nodes(other_app)
++                        for other_leaf in other_leaves:
++                            other_migration = loader.get_migration(*other_leaf)
++                            # Check the full dependency chain
++                            def check_dependencies(app, name, checked=None):
++                                if checked is None:
++                                    checked = set()
++                                key = (app, name)
++                                if key in checked:
++                                    return False
++                                checked.add(key)
++                                node = loader.graph.node_map.get(key)
++                                if not node:
++                                    return False
++                                for parent_key in node.parents:
++                                    if parent_key == (leaf_app, leaf_name):
++                                        return True
++                                    if parent_key[0] != other_app:
++                                        # Cross-app dependency, check it
++                                        if check_dependencies(*parent_key, checked):
++                                            return True
++                                return False
++                            if check_dependencies(*other_leaf):
++                                raise CommandError(
++                                    f"Cannot update migration '{leaf_app}.{leaf_name}' "
++                                    f"that migrations '{other_app}.{other_leaf[1]}' "
++                                    f"depend on."
++                                )
++
++        # Check if there are changes to make
++        if self.interactive:
++            questioner = InteractiveMigrationQuestioner(
++                specified_apps=app_labels,
++                dry_run=self.dry_run,
++                prompt_output=self.log_output,
++            )
++        else:
++            questioner = NonInteractiveMigrationQuestioner(
++                specified_apps=app_labels,
++                dry_run=self.dry_run,
++                verbosity=self.verbosity,
++                log=self.log,
++            )
++
++        autodetector = MigrationAutodetector(
++            loader.project_state(),
++            ProjectState.from_apps(apps),
++            questioner,
++        )
++
++        # Detect changes
++        changes = autodetector.changes(
++            graph=loader.graph,
++            trim_to_apps=app_labels or None,
++            convert_apps=app_labels or None,
++            migration_name=self.migration_name,
++        )
++
++        if not changes:
++            if self.verbosity >= 1:
++                if app_labels:
++                    if len(app_labels) == 1:
++                        self.log(f"No changes detected in app '{app_labels.pop()}'")
++                    else:
++                        self.log(
++                            f"No changes detected in apps '{', '.join(app_labels)}'"
++                        )
++                else:
++                    self.log("No changes detected")
++            return
++
++        # Delete the old migration files and prepare for writing new ones
++        self.update_migration_files(changes, latest_migrations, loader)
++
++        if check_changes:
++            sys.exit(1)
++
++    def update_migration_files(self, changes, latest_migrations, loader):
++        """
++        Delete old migration files and write updated ones.
++        """
++        for app_label, app_migrations in changes.items():
++            if app_label not in latest_migrations:
++                continue
++
++            for migration in app_migrations:
++                # Get the old migration info
++                old_leaf = latest_migrations[app_label]
++                old_migration = loader.get_migration(*old_leaf)
++                old_migration_path = self.get_migration_path(old_leaf, loader)
++
++                # Check if the old migration has `replaces` (squash migration)
++                # In this case, we keep the old migration and warn the user
++                if old_migration.replaces:
++                    self.log(
++                        f"Updated migration {migration.file_path} requires manual "
++                        f"porting.\n"
++                        f"Previous migration {old_migration_path} was kept and must be "
++                        f"deleted after porting functions manually."
++                    )
++                    # Don't delete the old file, just write the new one
++                    continue
++
++                # Delete the old migration file
++                if os.path.exists(old_migration_path):
++                    if not self.dry_run:
++                        os.remove(old_migration_path)
++                    self.log(f"Deleted {old_migration_path}")
++
++        # Now write the new migration files
++        self.write_migration_files(changes)
++
+     def write_migration_files(self, changes):
+         """
+         Take a changes dict and write them out as migration files.

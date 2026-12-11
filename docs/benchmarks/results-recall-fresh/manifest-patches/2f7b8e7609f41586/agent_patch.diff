@@ -1,0 +1,30 @@
+diff --git a/sklearn/impute.py b/sklearn/impute.py
+--- a/sklearn/impute.py
++++ b/sklearn/impute.py
+@@ -172,6 +172,26 @@
+         else:
+             force_all_finite = "allow-nan"
+ 
++        # Check for incompatible dtype between X and missing_values
++        # This check should be done before check_array to ensure
++        # that the proper TypeError is raised when types are incompatible
++        # (e.g., string missing_values with numeric X)
++        X_is_numeric = False
++        try:
++            X_arr = np.asarray(X)
++            X_is_numeric = X_arr.dtype.kind in ("i", "u", "f")
++        except (ValueError, TypeError):
++            X_is_numeric = False
++
++        if X_is_numeric and isinstance(self.missing_values, str):
++            # missing_values is a string but X is numeric
++            if X_arr.dtype.kind == "f" and np.isnan(X_arr).any():
++                raise TypeError("Input contains NaN")
++            else:
++                raise TypeError(
++                    "types are expected to be both numerical."
++                )
++
+         try:
+             X = check_array(X, accept_sparse='csc', dtype=dtype,
+                             force_all_finite=force_all_finite, copy=self.copy)

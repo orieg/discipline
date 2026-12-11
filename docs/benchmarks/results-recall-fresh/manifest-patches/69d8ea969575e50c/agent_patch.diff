@@ -1,0 +1,21 @@
+diff --git a/sphinx/pycode/parser.py b/sphinx/pycode/parser.py
+--- a/sphinx/pycode/parser.py
++++ b/sphinx/pycode/parser.py
+@@ -310,7 +310,16 @@
+ 
+     def get_self(self) -> Optional[ast.arg]:
+         """Returns the name of the first argument if in a function."""
+-        if self.current_function and self.current_function.args.args:
++        if self.current_function is None:
++            return None
++        elif hasattr(self.current_function.args, 'posonlyargs'):
++            if self.current_function.args.posonlyargs:
++                return self.current_function.args.posonlyargs[0]
++            elif self.current_function.args.args:
++                return self.current_function.args.args[0]
++            else:
++                return None
++        elif self.current_function.args.args:
+             return self.current_function.args.args[0]
+         else:
+             return None

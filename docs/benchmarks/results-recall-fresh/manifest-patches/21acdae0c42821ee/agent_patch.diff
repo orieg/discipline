@@ -1,0 +1,146 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -39,6 +39,14 @@
+ _log = logging.getLogger(__name__)
+ 
+ 
++class _SingularPluralError(ValueError, TypeError):
++    """
++    Exception raised when both singular and plural forms of an argument are
++    provided, as they are aliases of one another.
++    """
++    pass
++
++
+ # The axes module contains all the wrappers to plotting functions.
+ # All the other methods should go in the _AxesBase class.
+ 
+@@ -917,7 +925,7 @@
+         """
+         if slope is not None and (self.get_xscale() != 'linear' or
+                                   self.get_yscale() != 'linear'):
+-            raise TypeError("'slope' cannot be used with non-linear scales")
++            raise _SingularPluralError("'slope' cannot be used with non-linear scales")
+ 
+         datalim = [xy1] if xy2 is None else [xy1, xy2]
+         if "transform" in kwargs:
+@@ -2484,7 +2492,7 @@
+                 try:
+                     left = x - width / 2
+                 except TypeError as e:
+-                    raise TypeError(f'the dtypes of parameters x ({x.dtype}) '
++                    raise _SingularPluralError(f'the dtypes of parameters x ({x.dtype}) '
+                                     f'and width ({width.dtype}) '
+                                     f'are incompatible') from e
+                 bottom = y
+@@ -2492,7 +2500,7 @@
+                 try:
+                     bottom = y - height / 2
+                 except TypeError as e:
+-                    raise TypeError(f'the dtypes of parameters y ({y.dtype}) '
++                    raise _SingularPluralError(f'the dtypes of parameters y ({y.dtype}) '
+                                     f'and height ({height.dtype}) '
+                                     f'are incompatible') from e
+                 left = x
+@@ -2836,7 +2844,7 @@
+                 elif callable(fmt):
+                     lbl = fmt(value)
+                 else:
+-                    raise TypeError("fmt must be a str or callable")
++                    raise _SingularPluralError("fmt must be a str or callable")
+             annotation = self.annotate(lbl,
+                                        xy, xytext, textcoords="offset points",
+                                        ha=ha, va=va, **kwargs)
+@@ -3293,7 +3301,7 @@
+                 elif callable(autopct):
+                     s = autopct(100. * frac)
+                 else:
+-                    raise TypeError(
++                    raise _SingularPluralError(
+                         'autopct must be callable or a format string')
+                 t = self.text(xt, yt, s,
+                               clip_on=False,
+@@ -4197,7 +4205,7 @@
+ 
+         positions = np.array(positions)
+         if len(positions) > 0 and not all(isinstance(p, Real) for p in positions):
+-            raise TypeError("positions should be an iterable of numbers")
++            raise _SingularPluralError("positions should be an iterable of numbers")
+ 
+         # width
+         if widths is None:
+@@ -4371,6 +4379,12 @@
+             The edgecolor.
+ 
+         """
++        # Check for conflicting singular and plural argument forms
++        if 'facecolor' in kwargs and 'facecolors' in kwargs:
++            raise _SingularPluralError(
++                "Got both 'facecolors' and 'facecolor', which are aliases "
++                "of one another; please use only one form at a time.")
++
+         facecolors = kwargs.pop('facecolors', None)
+         facecolors = kwargs.pop('facecolor', facecolors)
+         edgecolors = kwargs.pop('edgecolor', edgecolors)
+@@ -4619,6 +4633,17 @@
+         orig_edgecolor = edgecolors
+         if edgecolors is None:
+             orig_edgecolor = kwargs.get('edgecolor', None)
++
++        # Check for conflicting singular and plural argument forms
++        if linewidths is not None and 'linewidth' in kwargs:
++            raise _SingularPluralError(
++                "Got both 'linewidth' and 'linewidths', which are aliases "
++                "of one another; please use only one form at a time.")
++        if 'edgecolor' in kwargs and edgecolors is not None:
++            raise _SingularPluralError(
++                "Got both 'edgecolor' and 'edgecolors', which are aliases "
++                "of one another; please use only one form at a time.")
++
+         c, colors, edgecolors = \
+             self._parse_scatter_color_args(
+                 c, edgecolors, kwargs, x.size,
+@@ -5767,7 +5792,7 @@
+             y = Y.reshape(Ny, 1)
+             Y = y.repeat(Nx, axis=1)
+         if X.shape != Y.shape:
+-            raise TypeError(f'Incompatible X, Y inputs to {funcname}; '
++            raise _SingularPluralError(f'Incompatible X, Y inputs to {funcname}; '
+                             f'see help({funcname})')
+ 
+         if shading == 'auto':
+@@ -5778,13 +5803,13 @@
+ 
+         if shading == 'flat':
+             if (Nx, Ny) != (ncols + 1, nrows + 1):
+-                raise TypeError(f"Dimensions of C {C.shape} should"
++                raise _SingularPluralError(f"Dimensions of C {C.shape} should"
+                                 f" be one smaller than X({Nx}) and Y({Ny})"
+                                 f" while using shading='flat'"
+                                 f" see help({funcname})")
+         else:    # ['nearest', 'gouraud']:
+             if (Nx, Ny) != (ncols, nrows):
+-                raise TypeError('Dimensions of C %s are incompatible with'
++                raise _SingularPluralError('Dimensions of C %s are incompatible with'
+                                 ' X (%d) and/or Y (%d); see help(%s)' % (
+                                     C.shape, Nx, Ny, funcname))
+             if shading == 'nearest':
+@@ -6417,7 +6442,7 @@
+             elif x.ndim == 2 and y.ndim == 2:
+                 style = "quadmesh"
+             else:
+-                raise TypeError("arguments do not match valid signatures")
++                raise _SingularPluralError("arguments do not match valid signatures")
+         else:
+             raise _api.nargs_error('pcolorfast', '1 or 3', len(args))
+ 
+@@ -7233,7 +7258,7 @@
+         """
+         _api.check_in_list(["horizontal", "vertical"], orientation=orientation)
+         if "drawstyle" in kwargs or "ds" in kwargs:
+-            raise TypeError("Cannot pass 'drawstyle' or 'ds' to ecdf()")
++            raise _SingularPluralError("Cannot pass 'drawstyle' or 'ds' to ecdf()")
+         if np.ma.getmask(x).any():
+             raise ValueError("ecdf() does not support masked entries")
+         x = np.asarray(x)

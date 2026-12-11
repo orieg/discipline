@@ -1,0 +1,23 @@
+diff --git a/sklearn/cluster/k_means_.py b/sklearn/cluster/k_means_.py
+--- a/sklearn/cluster/k_means_.py
++++ b/sklearn/cluster/k_means_.py
+@@ -392,7 +392,7 @@
+                          random_state=None, tol=1e-4,
+                          precompute_distances=True):
+     if sp.issparse(X):
+-        raise ValueError("algorithm='elkan' not supported for sparse input X")
++        raise TypeError("algorithm='elkan' not supported for sparse input X")
+     X = check_array(X, order="C")
+     random_state = check_random_state(random_state)
+     if x_squared_norms is None:
+@@ -1361,8 +1361,8 @@
+                         dtype=[np.float64, np.float32])
+         n_samples, n_features = X.shape
+         if n_samples < self.n_clusters:
+-            raise ValueError("Number of samples smaller than number "
+-                             "of clusters.")
++            raise ValueError("n_samples=%d should be >= n_clusters=%d" %
++                             (n_samples, self.n_clusters))
+ 
+         n_init = self.n_init
+         if hasattr(self.init, '__array__'):

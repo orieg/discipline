@@ -1,0 +1,24 @@
+diff --git a/sympy/functions/combinatorial/factorials.py b/sympy/functions/combinatorial/factorials.py
+--- a/sympy/functions/combinatorial/factorials.py
++++ b/sympy/functions/combinatorial/factorials.py
+@@ -577,6 +577,8 @@
+                             return 1/reduce(lambda r, i:
+                                             r*(x - i),
+                                             range(1, abs(int(k)) + 1), 1)
++        elif k.is_integer is False and x.is_integer and x.is_negative:
++            return S.Zero
+ 
+     def _eval_rewrite_as_gamma(self, x, k, **kwargs):
+         from sympy import gamma
+diff --git a/sympy/functions/combinatorial/tests/test_comb_factorials.py b/sympy/functions/combinatorial/tests/test_comb_factorials.py
+--- a/sympy/functions/combinatorial/tests/test_comb_factorials.py
++++ b/sympy/functions/combinatorial/tests/test_comb_factorials.py
+@@ -41,7 +41,7 @@
+     assert rf(x, 0) == 1
+     assert rf(x, 1) == x
+     assert rf(x, 2) == x*(x + 1)
+-    assert rf(x, 3) == x*(x + 1)*(x + 3)
++    assert rf(x, 3) == x*(x + 1)*(x + 2)
+     assert rf(x, 5) == x*(x + 1)*(x + 2)*(x + 3)*(x + 4)
+ 
+     assert rf(x, -1) == 1/(x - 1)

@@ -1,0 +1,12 @@
+diff --git a/sympy/core/numbers.py b/sympy/core/numbers.py
+--- a/sympy/core/numbers.py
++++ b/sympy/core/numbers.py
+@@ -3372,6 +3372,8 @@
+                     return S.false
+                 if other > u:
+                     return S.true
++            if isinstance(other, Rational):
++                return _sympify(self.evalf(len(str(other.q))) < other)
+             return _sympify(self.evalf() < other)
+         if other.is_real and other.is_number:
+             other = other.evalf()

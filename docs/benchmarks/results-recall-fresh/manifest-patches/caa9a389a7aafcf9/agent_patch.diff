@@ -1,0 +1,50 @@
+diff --git a/lib/matplotlib/patches.py b/lib/matplotlib/patches.py
+--- a/lib/matplotlib/patches.py
++++ b/lib/matplotlib/patches.py
+@@ -1654,6 +1654,46 @@
+         return self.get_patch_transform().transform(
+             [(-1, -1), (1, -1), (1, 1), (-1, 1)])
+ 
++    def get_vertices(self):
++        """
++        Return the vertices of the ellipse.
++
++        The vertices are the endpoints of the major axis.
++        """
++        import numpy as np
++        if self.width == 0:
++            return [self.center, self.center]
++        angle = np.deg2rad(self.angle)
++        cos_a, sin_a = np.cos(angle), np.sin(angle)
++        # Endpoints of major axis (width) after rotation
++        # Unrotated: (cx ± w/2, cy)
++        # After rotation:
++        # (cx + w/2*cos(a), cy + w/2*sin(a))
++        # (cx - w/2*cos(a), cy - w/2*sin(a))
++        w2 = self.width / 2
++        return [(self.center[0] + w2 * cos_a, self.center[1] + w2 * sin_a),
++                (self.center[0] - w2 * cos_a, self.center[1] - w2 * sin_a)]
++
++    def get_co_vertices(self):
++        """
++        Return the co-vertices of the ellipse.
++
++        The co-vertices are the endpoints of the minor axis.
++        """
++        import numpy as np
++        if self.height == 0:
++            return [self.center, self.center]
++        angle = np.deg2rad(self.angle)
++        cos_a, sin_a = np.cos(angle), np.sin(angle)
++        # Endpoints of minor axis (height) after rotation
++        # Unrotated: (cx, cy ± h/2)
++        # After rotation:
++        # (cx - h/2*sin(a), cy + h/2*cos(a))
++        # (cx + h/2*sin(a), cy - h/2*cos(a))
++        h2 = self.height / 2
++        return [(self.center[0] - h2 * sin_a, self.center[1] + h2 * cos_a),
++                (self.center[0] + h2 * sin_a, self.center[1] - h2 * cos_a)]
++
+ 
+ class Annulus(Patch):
+     """

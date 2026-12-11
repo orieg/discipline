@@ -1,0 +1,21 @@
+diff --git a/sklearn/preprocessing/label.py b/sklearn/preprocessing/label.py
+--- a/sklearn/preprocessing/label.py
++++ b/sklearn/preprocessing/label.py
+@@ -132,6 +132,8 @@
+             diff = np.setdiff1d(classes, self.classes_)
+             raise ValueError(
+                     "y contains previously unseen labels: %s" % str(diff))
++        if len(y) == 0:
++            return y
+         return np.searchsorted(self.classes_, y)
+ 
+     def inverse_transform(self, y):
+@@ -153,6 +155,8 @@
+             raise ValueError(
+                     "y contains previously unseen labels: %s" % str(diff))
+         y = np.asarray(y)
++        if len(y) == 0:
++            return y
+         return self.classes_[y]
+ 
+ 

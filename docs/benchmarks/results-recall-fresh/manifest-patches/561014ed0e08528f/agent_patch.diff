@@ -1,0 +1,54 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -538,6 +538,26 @@
+             raise TypeError("Model instances without primary key value are unhashable")
+         return hash(self.pk)
+ 
++    def __copy__(self):
++        import copy
++
++        cls = self.__class__
++        result = cls.__new__(cls)
++        result.__dict__.update(self.__dict__)
++        result._state = copy.copy(self._state)
++        result._state.fields_cache = self._state.fields_cache.copy()
++        return result
++
++    def __deepcopy__(self, memo):
++        import copy
++
++        cls = self.__class__
++        result = cls.__new__(cls)
++        memo[id(self)] = result
++        for k, v in self.__dict__.items():
++            setattr(result, k, copy.deepcopy(v, memo))
++        return result
++
+     def __reduce__(self):
+         data = self.__getstate__()
+         data[DJANGO_VERSION_PICKLE_KEY] = django.__version__
+diff --git a/tests/model_fields/test_field_caching_change.py b/tests/model_fields/test_field_caching_change.py
+new file mode 100644
+--- /dev/null
++++ b/tests/model_fields/test_field_caching_change.py
+@@ -0,0 +1,19 @@
++import copy
++from django.test import TestCase
++from .models import Bar, Foo
++
++class ForeignKeyCachingBehaviorTest(TestCase):
++    def test_copy(self):
++        foo1 = Foo.objects.create(a='foo1', d=1)
++        foo2 = Foo.objects.create(a='foo2', d=2)
++        bar1 = Bar.objects.create(a=foo1, b='bar1')
++        bar2 = copy.copy(bar1)
++        bar2.pk = None
++        bar2.a = foo2
++        # bar2 points to foo2
++        self.assertEqual(bar2.a, foo2)
++        self.assertEqual(bar2.a.id, bar2.a_id)
++        # bar1 is unchanged and must still point to foo1
++        # These fail on Django >= 2.0
++        self.assertEqual(bar1.a, foo1)
++        self.assertEqual(bar1.a.id, bar1.a_id)

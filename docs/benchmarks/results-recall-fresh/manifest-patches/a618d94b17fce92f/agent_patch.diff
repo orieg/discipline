@@ -1,0 +1,27 @@
+diff --git a/django/forms/widgets.py b/django/forms/widgets.py
+--- a/django/forms/widgets.py
++++ b/django/forms/widgets.py
+@@ -146,8 +146,21 @@
+ 
+     def __add__(self, other):
+         combined = Media()
+-        combined._css_lists = self._css_lists + other._css_lists
+-        combined._js_lists = self._js_lists + other._js_lists
++        combined._css_lists = self._css_lists[:]
++        combined._js_lists = self._js_lists[:]
++        for item in other._css_lists:
++            if item and item not in self._css_lists:
++                combined._css_lists.append(item)
++        for item in other._js_lists:
++            if item and item not in self._js_lists:
++                combined._js_lists.append(item)
++        # Limit the number of lists to avoid performance issues when merging.
++        # When the number of lists exceeds a threshold, merge them immediately
++        # to avoid O(n^2) performance when accessing _css or _js.
++        if len(combined._css_lists) > 1000:
++            combined._css_lists = [dict(combined._css)]
++        if len(combined._js_lists) > 1000:
++            combined._js_lists = [list(combined._js)]
+         return combined
+ 
+ 

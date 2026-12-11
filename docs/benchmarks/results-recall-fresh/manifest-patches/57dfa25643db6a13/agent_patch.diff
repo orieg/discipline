@@ -1,0 +1,13 @@
+diff --git a/sphinx/domains/c.py b/sphinx/domains/c.py
+--- a/sphinx/domains/c.py
++++ b/sphinx/domains/c.py
+@@ -3026,7 +3026,8 @@
+         # have a dummy option to ensure proper errors on options,
+         # otherwise the option is taken as a continuation of the
+         # argument
+-        'dummy': None
++        'dummy': None,
++        'noindexentry': directives.flag,
+     }
+ 
+     def _add_enumerator_to_parent(self, ast: ASTDeclaration) -> None:

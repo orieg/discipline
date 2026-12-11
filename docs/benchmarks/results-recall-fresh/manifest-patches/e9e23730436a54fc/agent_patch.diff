@@ -1,0 +1,68 @@
+diff --git a/django/db/backends/sqlite3/base.py b/django/db/backends/sqlite3/base.py
+--- a/django/db/backends/sqlite3/base.py
++++ b/django/db/backends/sqlite3/base.py
+@@ -406,12 +406,31 @@
+     except (TypeError, ValueError):
+         return None
+     if conn_tzname:
+-        dt = dt.replace(tzinfo=pytz.timezone(conn_tzname))
++        dt = dt.replace(tzinfo=_get_timezone_from_sql(conn_tzname))
+     if tzname is not None and tzname != conn_tzname:
+-        dt = timezone.localtime(dt, pytz.timezone(tzname))
++        dt = timezone.localtime(dt, _get_timezone_from_sql(tzname))
+     return dt
+ 
+ 
++def _get_timezone_from_sql(tzname):
++    """
++    Convert a timezone name from SQL to a pytz timezone.
++
++    PostgreSQL accepts offset-based timezones in the format '+HH:MM' or '-HH:MM'
++    in addition to named timezones. SQLite's pytz doesn't understand these
++    offset formats, so we convert them to pytz.FixedOffset instances.
++    """
++    # Match offset format like '+05:00' or '-05:17'
++    match = re.match(r'^([+-])(\d{2}):(\d{2})$', tzname)
++    if match:
++        sign = -1 if match.group(1) == '-' else 1
++        hours = int(match.group(2))
++        minutes = int(match.group(3))
++        total_minutes = sign * (hours * 60 + minutes)
++        return pytz.FixedOffset(total_minutes)
++    return pytz.timezone(tzname)
++
++
+ def _sqlite_date_trunc(lookup_type, dt):
+     dt = _sqlite_datetime_parse(dt)
+     if dt is None:
+diff --git a/django/utils/timezone.py b/django/utils/timezone.py
+--- a/django/utils/timezone.py
++++ b/django/utils/timezone.py
+@@ -102,9 +102,24 @@
+     return _get_timezone_name(get_current_timezone())
+ 
+ 
+-def _get_timezone_name(timezone):
+-    """Return the name of ``timezone``."""
+-    return timezone.tzname(None)
++def _get_timezone_name(tz):
++    """Return the name of ``tz``."""
++    # If the tzinfo is a datetime.timezone instance (not pytz), return an offset
++    # string that can be used in SQL queries. This is needed because:
++    # - PostgreSQL interprets 'UTC+05:00' as POSIX style (UTC is abbreviation,
++    #   +05:00 is hours WEST of UTC), resulting in UTC-05:00 (wrong).
++    # - Using '+05:00' format ensures correct interpretation.
++    if type(tz) is timezone:
++        if tz is timezone.utc:
++            return 'UTC'
++        offset = tz.utcoffset(None)
++        total_seconds = int(offset.total_seconds())
++        sign = '+' if total_seconds >= 0 else '-'
++        abs_seconds = abs(total_seconds)
++        hours, remainder = divmod(abs_seconds, 3600)
++        minutes = remainder // 60
++        return f'{sign}{hours:02d}:{minutes:02d}'
++    return tz.tzname(None)
+ 
+ # Timezone selection functions.
+ 

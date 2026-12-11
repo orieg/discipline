@@ -1,0 +1,12 @@
+diff --git a/xarray/core/coordinates.py b/xarray/core/coordinates.py
+--- a/xarray/core/coordinates.py
++++ b/xarray/core/coordinates.py
+@@ -300,7 +300,7 @@
+                 new_coord_names.add(dim)
+ 
+         self._data._variables = variables
+-        self._data._coord_names.update(new_coord_names)
++        self._data._coord_names = new_coord_names
+         self._data._dims = dims
+ 
+         # TODO(shoyer): once ._indexes is always populated by a dict, modify

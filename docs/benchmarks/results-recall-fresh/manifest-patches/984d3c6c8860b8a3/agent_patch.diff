@@ -1,0 +1,142 @@
+diff --git a/sphinx/util/inspect.py b/sphinx/util/inspect.py
+--- a/sphinx/util/inspect.py
++++ b/sphinx/util/inspect.py
+@@ -350,36 +350,128 @@
+         raise AttributeError(name) from exc
+ 
+ 
+-def object_description(object: Any) -> str:
++def _make_sort_key(item: Any) -> tuple:
++    """Create a sort key that can handle mixed types for deterministic ordering.
++    
++    Returns a tuple that allows sorting items of different types in a consistent
++    order: strings first (alphabetically), then numbers (numerically), then None,
++    then other types (by their repr).
++    """
++    if isinstance(item, str):
++        return (0, item, '')
++    elif isinstance(item, (int, float)):
++        return (1, item, '')
++    elif item is None:
++        return (2, 0, '')
++    else:
++        return (3, 0, repr(item))
++
++
++def object_description(object: Any, _seen: set | None = None) -> str:
+     """A repr() implementation that returns text safe to use in reST context."""
++    if _seen is None:
++        _seen = set()
++
++    def _check_circular(obj: Any) -> str | None:
++        """Check for circular reference and return placeholder if found."""
++        obj_id = id(obj)
++        if isinstance(obj, dict):
++            if obj_id in _seen:
++                return "dict(...)"
++            _seen.add(obj_id)
++        elif isinstance(obj, list):
++            if obj_id in _seen:
++                return "list(...)"
++            _seen.add(obj_id)
++        elif isinstance(obj, tuple):
++            if obj_id in _seen:
++                return "tuple(...)"
++            _seen.add(obj_id)
++        elif isinstance(obj, (set, frozenset)):
++            if obj_id in _seen:
++                if isinstance(obj, frozenset):
++                    return "frozenset(...)"
++                return "set(...)"
++            _seen.add(obj_id)
++        return None
++
+     if isinstance(object, dict):
++        circular = _check_circular(object)
++        if circular:
++            return circular
+         try:
+             sorted_keys = sorted(object)
+         except Exception:
++            _seen.discard(id(object))
+             pass  # Cannot sort dict keys, fall back to generic repr
+         else:
+-            items = ("%s: %s" %
+-                     (object_description(key), object_description(object[key]))
+-                     for key in sorted_keys)
+-            return "{%s}" % ", ".join(items)
++            try:
++                items = ("%s: %s" %
++                         (object_description(key, _seen), object_description(object[key], _seen))
++                         for key in sorted_keys)
++                return "{%s}" % ", ".join(items)
++            finally:
++                _seen.discard(id(object))
++
+     elif isinstance(object, set):
++        circular = _check_circular(object)
++        if circular:
++            return circular
+         try:
+-            sorted_values = sorted(object)
++            sorted_values = sorted(object, key=_make_sort_key)
+         except TypeError:
++            _seen.discard(id(object))
+             pass  # Cannot sort set values, fall back to generic repr
+         else:
+-            return "{%s}" % ", ".join(object_description(x) for x in sorted_values)
++            try:
++                result = "{%s}" % ", ".join(object_description(x, _seen) for x in sorted_values)
++            finally:
++                _seen.discard(id(object))
++            return result
++
+     elif isinstance(object, frozenset):
++        circular = _check_circular(object)
++        if circular:
++            return circular
+         try:
+-            sorted_values = sorted(object)
++            sorted_values = sorted(object, key=_make_sort_key)
+         except TypeError:
++            _seen.discard(id(object))
+             pass  # Cannot sort frozenset values, fall back to generic repr
+         else:
+-            return "frozenset({%s})" % ", ".join(object_description(x)
+-                                                 for x in sorted_values)
++            try:
++                result = "frozenset({%s})" % ", ".join(object_description(x, _seen)
++                                                       for x in sorted_values)
++            finally:
++                _seen.discard(id(object))
++            return result
++
+     elif isinstance(object, enum.Enum):
+         return f"{object.__class__.__name__}.{object.name}"
+ 
++    elif isinstance(object, list):
++        circular = _check_circular(object)
++        if circular:
++            return circular
++        try:
++            result = "[%s]" % ", ".join(object_description(x, _seen) for x in object)
++        finally:
++            _seen.discard(id(object))
++        return result
++
++    elif isinstance(object, tuple):
++        circular = _check_circular(object)
++        if circular:
++            return circular
++        try:
++            if len(object) == 1:
++                result = "(%s,)" % object_description(object[0], _seen)
++            else:
++                result = "(%s)" % ", ".join(object_description(x, _seen) for x in object)
++        finally:
++            _seen.discard(id(object))
++        return result
++
+     try:
+         s = repr(object)
+     except Exception as exc:

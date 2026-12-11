@@ -1,0 +1,31 @@
+diff --git a/sympy/parsing/sympy_parser.py b/sympy/parsing/sympy_parser.py
+--- a/sympy/parsing/sympy_parser.py
++++ b/sympy/parsing/sympy_parser.py
+@@ -3,7 +3,7 @@
+ from __future__ import print_function, division
+ 
+ from tokenize import (generate_tokens, untokenize, TokenError,
+-    NUMBER, STRING, NAME, OP, ENDMARKER, ERRORTOKEN)
++    NUMBER, STRING, NAME, OP, ENDMARKER, ERRORTOKEN, NEWLINE, NL)
+ 
+ from keyword import iskeyword
+ 
+@@ -263,8 +263,7 @@
+     for tok, nextTok in zip(tokens, tokens[1:]):
+         result.append(tok)
+         if (tok[0] == NAME and
+-              nextTok[0] != OP and
+-              nextTok[0] != ENDMARKER):
++              nextTok[0] not in (OP, NEWLINE, NL, ENDMARKER)):
+             if _token_callable(tok, local_dict, global_dict, nextTok):
+                 result.append((OP, '('))
+                 appendParen += 1
+@@ -571,7 +570,7 @@
+     toknum, tokval = tokens[0]
+     tokLen = len(tokens)
+     if toknum == NAME and tokval == 'lambda':
+-        if tokLen == 2:
++        if tokLen >= 2 and tokens[1][0] in (NEWLINE, NL, ENDMARKER):
+             result.extend(tokens)
+         elif tokLen > 2:
+             result.extend([

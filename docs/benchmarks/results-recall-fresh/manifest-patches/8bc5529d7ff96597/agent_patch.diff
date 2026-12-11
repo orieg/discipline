@@ -1,0 +1,70 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -143,8 +143,18 @@
+             return None
+         positions = [np.arange(sl.start, sl.stop, sl.step) for sl in positions]
+ 
+-    indices = nputils.inverse_permutation(np.concatenate(positions))
+-    return indices
++    indices = np.concatenate(positions)
++
++    if len(indices) > 0:
++        # Check if this is a valid permutation (0, 1, 2, ..., N-1).
++        # When NaN values are present in the group variable, some positions
++        # are skipped, so the indices are not a valid permutation.
++        sorted_indices = np.sort(indices)
++        expected = np.arange(len(indices))
++        if not np.array_equal(sorted_indices, expected):
++            return None
++
++    return nputils.inverse_permutation(indices)
+ 
+ 
+ class _DummyGroup:
+@@ -713,6 +723,7 @@
+             else:
+                 combined.coords[coord.name] = coord
+         combined = self._maybe_restore_empty_groups(combined)
++        combined = self._expand_full_group_index(combined)
+         combined = self._maybe_unstack(combined)
+         return combined
+ 
+@@ -863,9 +874,37 @@
+         if coord is not None:
+             combined[coord.name] = coord
+         combined = self._maybe_restore_empty_groups(combined)
++        combined = self._expand_full_group_index(combined)
+         combined = self._maybe_unstack(combined)
+         return combined
+ 
++    def _expand_full_group_index(self, combined):
++        """Expand combined result to include original group positions.
++        
++        When the group variable contains NaN values, those groups are skipped
++        during apply. This method expands the result to include all original
++        positions, filling in NaN for skipped positions.
++        """
++        if self._group.name not in combined.dims:
++            return combined
++        
++        # Check if we need to expand (i.e., some groups were skipped)
++        full_size = self._group.size
++        current_size = combined.sizes[self._group.name]
++        
++        if current_size == full_size:
++            return combined
++        
++        # Expand to full size using reindex
++        # This will fill in NaN for positions that were skipped
++        try:
++            combined = combined.reindex(**{self._group.name: self._group})
++        except (KeyError, ValueError):
++            # reindex failed, return as is
++            pass
++        
++        return combined
++
+     def reduce(self, func, dim=None, keep_attrs=None, **kwargs):
+         """Reduce the items in this group by applying `func` along some
+         dimension(s).

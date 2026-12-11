@@ -1,0 +1,213 @@
+diff --git a/sklearn/cluster/mean_shift_.py b/sklearn/cluster/mean_shift_.py
+--- a/sklearn/cluster/mean_shift_.py
++++ b/sklearn/cluster/mean_shift_.py
+@@ -101,7 +101,7 @@
+         # If converged or at max_iter, adds the cluster
+         if (np.linalg.norm(my_mean - my_old_mean) < stop_thresh or
+                 completed_iterations == max_iter):
+-            return tuple(my_mean), len(points_within)
++            return tuple(my_mean), len(points_within), completed_iterations
+         completed_iterations += 1
+ 
+ 
+@@ -178,72 +178,11 @@
+     <sphx_glr_auto_examples_cluster_plot_mean_shift.py>`.
+ 
+     """
+-
+-    if bandwidth is None:
+-        bandwidth = estimate_bandwidth(X, n_jobs=n_jobs)
+-    elif bandwidth <= 0:
+-        raise ValueError("bandwidth needs to be greater than zero or None,"
+-                         " got %f" % bandwidth)
+-    if seeds is None:
+-        if bin_seeding:
+-            seeds = get_bin_seeds(X, bandwidth, min_bin_freq)
+-        else:
+-            seeds = X
+-    n_samples, n_features = X.shape
+-    center_intensity_dict = {}
+-
+-    # We use n_jobs=1 because this will be used in nested calls under
+-    # parallel calls to _mean_shift_single_seed so there is no need for
+-    # for further parallelism.
+-    nbrs = NearestNeighbors(radius=bandwidth, n_jobs=1).fit(X)
+-
+-    # execute iterations on all seeds in parallel
+-    all_res = Parallel(n_jobs=n_jobs)(
+-        delayed(_mean_shift_single_seed)
+-        (seed, X, nbrs, max_iter) for seed in seeds)
+-    # copy results in a dictionary
+-    for i in range(len(seeds)):
+-        if all_res[i] is not None:
+-            center_intensity_dict[all_res[i][0]] = all_res[i][1]
+-
+-    if not center_intensity_dict:
+-        # nothing near seeds
+-        raise ValueError("No point was within bandwidth=%f of any seed."
+-                         " Try a different seeding strategy \
+-                         or increase the bandwidth."
+-                         % bandwidth)
+-
+-    # POST PROCESSING: remove near duplicate points
+-    # If the distance between two kernels is less than the bandwidth,
+-    # then we have to remove one because it is a duplicate. Remove the
+-    # one with fewer points.
+-
+-    sorted_by_intensity = sorted(center_intensity_dict.items(),
+-                                 key=lambda tup: (tup[1], tup[0]),
+-                                 reverse=True)
+-    sorted_centers = np.array([tup[0] for tup in sorted_by_intensity])
+-    unique = np.ones(len(sorted_centers), dtype=np.bool)
+-    nbrs = NearestNeighbors(radius=bandwidth,
+-                            n_jobs=n_jobs).fit(sorted_centers)
+-    for i, center in enumerate(sorted_centers):
+-        if unique[i]:
+-            neighbor_idxs = nbrs.radius_neighbors([center],
+-                                                  return_distance=False)[0]
+-            unique[neighbor_idxs] = 0
+-            unique[i] = 1  # leave the current point as unique
+-    cluster_centers = sorted_centers[unique]
+-
+-    # ASSIGN LABELS: a point belongs to the cluster that it is closest to
+-    nbrs = NearestNeighbors(n_neighbors=1, n_jobs=n_jobs).fit(cluster_centers)
+-    labels = np.zeros(n_samples, dtype=np.int)
+-    distances, idxs = nbrs.kneighbors(X)
+-    if cluster_all:
+-        labels = idxs.flatten()
+-    else:
+-        labels.fill(-1)
+-        bool_selector = distances.flatten() <= bandwidth
+-        labels[bool_selector] = idxs.flatten()[bool_selector]
+-    return cluster_centers, labels
++    ms = MeanShift(bandwidth=bandwidth, seeds=seeds, bin_seeding=bin_seeding,
++                   min_bin_freq=min_bin_freq, cluster_all=cluster_all,
++                   max_iter=max_iter, n_jobs=n_jobs)
++    ms.fit(X)
++    return ms.cluster_centers_, ms.labels_
+ 
+ 
+ def get_bin_seeds(X, bin_size, min_bin_freq=1):
+@@ -339,6 +278,10 @@
+         not within any kernel. Orphans are assigned to the nearest kernel.
+         If false, then orphans are given cluster label -1.
+ 
++    max_iter : int, default 300
++        Maximum number of iterations, per seed point before the clustering
++        operation terminates (for that seed point), if has not converged yet.
++
+     n_jobs : int or None, optional (default=None)
+         The number of jobs to use for the computation. This works by computing
+         each of the n_init runs in parallel.
+@@ -355,6 +298,9 @@
+     labels_ :
+         Labels of each point.
+ 
++    n_iter_ : int
++        Number of iterations run.
++
+     Examples
+     --------
+     >>> from sklearn.cluster import MeanShift
+@@ -395,11 +341,13 @@
+ 
+     """
+     def __init__(self, bandwidth=None, seeds=None, bin_seeding=False,
+-                 min_bin_freq=1, cluster_all=True, n_jobs=None):
++                 min_bin_freq=1, cluster_all=True, max_iter=300,
++                 n_jobs=None):
+         self.bandwidth = bandwidth
+         self.seeds = seeds
+         self.bin_seeding = bin_seeding
+         self.cluster_all = cluster_all
++        self.max_iter = max_iter
+         self.min_bin_freq = min_bin_freq
+         self.n_jobs = n_jobs
+ 
+@@ -415,11 +363,81 @@
+ 
+         """
+         X = check_array(X)
+-        self.cluster_centers_, self.labels_ = \
+-            mean_shift(X, bandwidth=self.bandwidth, seeds=self.seeds,
+-                       min_bin_freq=self.min_bin_freq,
+-                       bin_seeding=self.bin_seeding,
+-                       cluster_all=self.cluster_all, n_jobs=self.n_jobs)
++        if self.bandwidth is None:
++            self.bandwidth_ = estimate_bandwidth(X, n_jobs=self.n_jobs)
++        elif self.bandwidth <= 0:
++            raise ValueError("bandwidth needs to be greater than zero or None,"
++                             " got %f" % self.bandwidth)
++        else:
++            self.bandwidth_ = self.bandwidth
++
++        if self.seeds is None:
++            if self.bin_seeding:
++                self.seeds_ = get_bin_seeds(X, self.bandwidth_,
++                                            self.min_bin_freq)
++            else:
++                self.seeds_ = X
++        else:
++            self.seeds_ = self.seeds
++
++        n_samples, n_features = X.shape
++        center_intensity_dict = {}
++        max_iter_ = 0
++
++        # We use n_jobs=1 because this will be used in nested calls under
++        # parallel calls to _mean_shift_single_seed so there is no need for
++        # for further parallelism.
++        nbrs = NearestNeighbors(radius=self.bandwidth_, n_jobs=1).fit(X)
++
++        # execute iterations on all seeds in parallel
++        all_res = Parallel(n_jobs=self.n_jobs)(
++            delayed(_mean_shift_single_seed)
++            (seed, X, nbrs, self.max_iter) for seed in self.seeds_)
++        # copy results in a dictionary
++        for i in range(len(self.seeds_)):
++            if all_res[i] is not None:
++                center_intensity_dict[all_res[i][0]] = all_res[i][1]
++                max_iter_ = max(max_iter_, all_res[i][2])
++
++        if not center_intensity_dict:
++            # nothing near seeds
++            raise ValueError("No point was within bandwidth=%f of any seed."
++                             " Try a different seeding strategy \
++                             or increase the bandwidth."
++                             % self.bandwidth_)
++
++        # POST PROCESSING: remove near duplicate points
++        # If the distance between two kernels is less than the bandwidth,
++        # then we have to remove one because it is a duplicate. Remove the
++        # one with fewer points.
++
++        sorted_by_intensity = sorted(center_intensity_dict.items(),
++                                     key=lambda tup: (tup[1], tup[0]),
++                                     reverse=True)
++        sorted_centers = np.array([tup[0] for tup in sorted_by_intensity])
++        unique = np.ones(len(sorted_centers), dtype=np.bool)
++        nbrs = NearestNeighbors(radius=self.bandwidth_,
++                                n_jobs=self.n_jobs).fit(sorted_centers)
++        for i, center in enumerate(sorted_centers):
++            if unique[i]:
++                neighbor_idxs = nbrs.radius_neighbors([center],
++                                                      return_distance=False)[0]
++                unique[neighbor_idxs] = 0
++                unique[i] = 1  # leave the current point as unique
++        self.cluster_centers_ = sorted_centers[unique]
++
++        # ASSIGN LABELS: a point belongs to the cluster that it is closest to
++        nbrs = NearestNeighbors(n_neighbors=1, n_jobs=self.n_jobs).fit(
++            self.cluster_centers_)
++        self.labels_ = np.zeros(n_samples, dtype=np.int)
++        distances, idxs = nbrs.kneighbors(X)
++        if self.cluster_all:
++            self.labels_ = idxs.flatten()
++        else:
++            self.labels_.fill(-1)
++            bool_selector = distances.flatten() <= self.bandwidth_
++            self.labels_[bool_selector] = idxs.flatten()[bool_selector]
++        self.n_iter_ = max_iter_
+         return self
+ 
+     def predict(self, X):

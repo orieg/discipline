@@ -1,0 +1,15 @@
+diff --git a/django/core/mail/message.py b/django/core/mail/message.py
+--- a/django/core/mail/message.py
++++ b/django/core/mail/message.py
+@@ -2,9 +2,9 @@
+ from email import (
+     charset as Charset, encoders as Encoders, generator, message_from_string,
+ )
+-from email.errors import InvalidHeaderDefect, NonASCIILocalPartDefect
++from email.errors import HeaderParseError, InvalidHeaderDefect, NonASCIILocalPartDefect
+ from email.header import Header
+-from email.headerregistry import Address
++from email.headerregistry import Address, parser
+ from email.message import Message
+ from email.mime.base import MIMEBase
+ from email.mime.message import MIMEMessage

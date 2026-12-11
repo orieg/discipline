@@ -1,0 +1,41 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -926,7 +926,7 @@
+             **kwargs,
+         )
+ 
+-    def update_or_create(self, defaults=None, **kwargs):
++    def update_or_create(self, defaults=None, create_defaults=None, **kwargs):
+         """
+         Look up an object with the given kwargs, updating one with defaults
+         if it exists, otherwise create a new one.
+@@ -934,11 +934,15 @@
+         specifying whether an object was created.
+         """
+         defaults = defaults or {}
++        create_defaults = create_defaults or {}
+         self._for_write = True
+         with transaction.atomic(using=self.db):
+             # Lock the row so that a concurrent update is blocked until
+             # update_or_create() has performed its save.
+-            obj, created = self.select_for_update().get_or_create(defaults, **kwargs)
++            # Use create_defaults for creation, defaults for update.
++            obj, created = self.select_for_update().get_or_create(
++                create_defaults or defaults, **kwargs
++            )
+             if created:
+                 return obj, created
+             for k, v in resolve_callables(defaults):
+@@ -964,9 +968,10 @@
+                 obj.save(using=self.db)
+         return obj, False
+ 
+-    async def aupdate_or_create(self, defaults=None, **kwargs):
++    async def aupdate_or_create(self, defaults=None, create_defaults=None, **kwargs):
+         return await sync_to_async(self.update_or_create)(
+             defaults=defaults,
++            create_defaults=create_defaults,
+             **kwargs,
+         )
+ 

@@ -1,0 +1,64 @@
+diff --git a/pylint/config/option.py b/pylint/config/option.py
+--- a/pylint/config/option.py
++++ b/pylint/config/option.py
+@@ -17,6 +17,9 @@
+ def _regexp_validator(_, name, value):
+     if hasattr(value, "pattern"):
+         return value
++    # Normalize the pattern by replacing backslashes with forward slashes
++    # This ensures cross-platform compatibility for path patterns
++    value = value.replace("\\", "/")
+     return re.compile(value)
+ 
+ 
+diff --git a/pylint/lint/expand_modules.py b/pylint/lint/expand_modules.py
+--- a/pylint/lint/expand_modules.py
++++ b/pylint/lint/expand_modules.py
+@@ -32,7 +32,15 @@
+ 
+ 
+ def _is_in_ignore_list_re(element: str, ignore_list_re: List[Pattern]) -> bool:
+-    """determines if the element is matched in a regex ignore-list"""
++    """determines if the element is matched in a regex ignore-list
++
++    The element (typically a path) is normalized by replacing backslashes with
++    forward slashes to ensure cross-platform compatibility.
++    """
++    # Normalize the element by replacing backslashes with forward slashes
++    # This ensures that patterns written with forward slashes work on Windows
++    # where paths use backslashes
++    element = element.replace("\\", "/")
+     for file_pattern in ignore_list_re:
+         if file_pattern.match(element):
+             return True
+diff --git a/pylint/utils/utils.py b/pylint/utils/utils.py
+--- a/pylint/utils/utils.py
++++ b/pylint/utils/utils.py
+@@ -244,14 +244,25 @@
+     # First, try in the given checker's config.
+     # After that, look in the options providers.
+ 
++    # Get the correct attribute name using option_attrname if available
++    attr_name = option.replace("-", "_")
+     try:
+-        return getattr(checker.config, option.replace("-", "_"))
++        attr_name = checker.option_attrname(option)
++    except (AttributeError, KeyError, Exception):
++        pass
++
++    try:
++        return getattr(checker.config, attr_name)
+     except AttributeError:
+         pass
+     for provider in checker.linter.options_providers:
+         for options in provider.options:
+             if options[0] == option:
+-                return getattr(provider.config, option.replace("-", "_"))
++                try:
++                    attr_name = provider.option_attrname(option)
++                except (AttributeError, KeyError, Exception):
++                    attr_name = option.replace("-", "_")
++                return getattr(provider.config, attr_name)
+     return default
+ 
+ 

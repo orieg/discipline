@@ -1,0 +1,20 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -994,9 +994,15 @@
+         combined = _maybe_reorder(combined, dim, positions)
+         # assign coord when the applied function does not return that coord
+         if coord is not None and dim not in applied_example.dims:
++            from .dataarray import DataArray
++            from .dataset import Dataset
++
+             index, index_vars = create_default_index_implicit(coord)
+             indexes = {k: index for k in index_vars}
+-            combined = combined._overwrite_indexes(indexes, variables=index_vars)
++            if isinstance(combined, Dataset):
++                combined = combined._overwrite_indexes(indexes, variables=index_vars)
++            elif isinstance(combined, DataArray):
++                combined = combined._overwrite_indexes(indexes, coords=index_vars)
+         combined = self._maybe_restore_empty_groups(combined)
+         combined = self._maybe_unstack(combined)
+         return combined

@@ -1,0 +1,109 @@
+diff --git a/xarray/core/formatting.py b/xarray/core/formatting.py
+--- a/xarray/core/formatting.py
++++ b/xarray/core/formatting.py
+@@ -436,11 +436,105 @@
+     return "\n".join(summary)
+ 
+ 
++def _element_formatter(elements, col_width, max_rows):
++    """Format elements across multiple lines, wrapping at col_width.
++
++    Parameters
++    ----------
++    elements : list of str
++        Elements to format.
++    col_width : int
++        Number of characters for indentation of continuation lines.
++    max_rows : int
++        Maximum number of lines to show (not including the ellipsis line).
++
++    Returns
++    -------
++    str
++        Formatted string with elements wrapped across lines.
++    """
++    if not elements:
++        return ""
++
++    # Determine how many elements fit on a line
++    # Use a threshold that allows reasonable line wrapping
++    # Each element is typically about 8-12 chars, separator is 2 chars
++    # We use col_width + 10 to allow elements to extend slightly beyond col_width
++    threshold = col_width + 10
++
++    elements_per_line = 1
++    for i in range(1, len(elements) + 1):
++        test = ", ".join(elements[:i]) + ","
++        if len(test) > threshold:
++            elements_per_line = i - 1
++            break
++        if i == len(elements):
++            elements_per_line = i
++            break
++
++    # Handle edge case
++    if elements_per_line < 1:
++        elements_per_line = 1
++
++    # Split elements into lines
++    lines = []
++    for i in range(0, len(elements), elements_per_line):
++        chunk = elements[i : i + elements_per_line]
++        lines.append(", ".join(chunk) + ",")
++
++    # If we need to limit lines
++    if len(lines) > max_rows:
++        first_half = max_rows // 2 + max_rows % 2
++        last_half = max_rows // 2
++
++        # First half
++        first_lines = lines[:first_half]
++        # Last half
++        last_lines = lines[-last_half:]
++
++        # Add ellipsis line
++        ellipsis_line = "..."
++
++        lines = first_lines + [ellipsis_line] + last_lines
++
++    # Handle trailing comma on the very last line
++    if lines:
++        lines[-1] = lines[-1].rstrip(",")
++
++    # Join lines with proper indentation
++    result_lines = [lines[0]]
++    for line in lines[1:]:
++        result_lines.append(" " * col_width + line)
++
++    return "\n".join(result_lines)
++
++
+ def dim_summary(obj):
+     elements = [f"{k}: {v}" for k, v in obj.sizes.items()]
+     return ", ".join(elements)
+ 
+ 
++def dim_summary_limited(obj, col_width, max_rows):
++    """Summarize dimensions with limited output.
++
++    Parameters
++    ----------
++    obj : Dataset or DataArray
++        Object with `.sizes` attribute.
++    col_width : int
++        Number of characters for indentation of continuation lines.
++    max_rows : int
++        Maximum number of lines to show (not including the ellipsis line).
++
++    Returns
++    -------
++    str
++        Formatted dimension summary.
++    """
++    elements = [f"{k}: {v}" for k, v in obj.sizes.items()]
++    return _element_formatter(elements, col_width, max_rows)
++
++
+ def unindexed_dims_repr(dims, coords):
+     unindexed_dims = [d for d in dims if d not in coords]
+     if unindexed_dims:

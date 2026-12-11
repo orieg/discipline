@@ -1,0 +1,28 @@
+diff --git a/django/db/backends/sqlite3/operations.py b/django/db/backends/sqlite3/operations.py
+--- a/django/db/backends/sqlite3/operations.py
++++ b/django/db/backends/sqlite3/operations.py
+@@ -201,13 +201,21 @@
+             # Simulate TRUNCATE CASCADE by recursively collecting the tables
+             # referencing the tables to be flushed.
+             tables = set(chain.from_iterable(self._references_graph(table) for table in tables))
+-        # Note: No requirement for reset of auto-incremented indices (cf. other
+-        # sql_flush() implementations). Just return SQL at this point
+-        return ['%s %s %s;' % (
++        sql = ['%s %s %s;' % (
+             style.SQL_KEYWORD('DELETE'),
+             style.SQL_KEYWORD('FROM'),
+             style.SQL_FIELD(self.quote_name(table))
+         ) for table in tables]
++        if reset_sequences:
++            reset_seq_value = 0 if allow_cascade else 1
++            table_names = ', '.join("'%s'" % table for table in tables)
++            sql.append(
++                'UPDATE "sqlite_sequence" SET "seq" = %d WHERE "name" IN (%s);' % (
++                    reset_seq_value,
++                    table_names,
++                )
++            )
++        return sql
+ 
+     def adapt_datetimefield_value(self, value):
+         if value is None:

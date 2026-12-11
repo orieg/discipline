@@ -1,0 +1,69 @@
+diff --git a/django/urls/resolvers.py b/django/urls/resolvers.py
+--- a/django/urls/resolvers.py
++++ b/django/urls/resolvers.py
+@@ -15,7 +15,7 @@
+ from django.conf import settings
+ from django.core.checks import Error, Warning
+ from django.core.checks.urls import check_resolver
+-from django.core.exceptions import ImproperlyConfigured
++from django.core.exceptions import ImproperlyConfigured, ViewDoesNotExist
+ from django.utils.datastructures import MultiValueDict
+ from django.utils.functional import cached_property
+ from django.utils.http import RFC3986_SUBDELIMS, escape_leading_slashes
+@@ -405,7 +405,21 @@
+         # All handlers take (request, exception) arguments except handler500
+         # which takes (request).
+         for status_code, num_parameters in [(400, 2), (403, 2), (404, 2), (500, 1)]:
+-            handler, param_dict = self.resolve_error_handler(status_code)
++            callback = getattr(self.urlconf_module, 'handler%s' % status_code, None)
++            if callback:
++                try:
++                    handler, path = self.resolve_error_handler(status_code)
++                except (ImportError, ViewDoesNotExist) as e:
++                    messages.append(Error(
++                        "The custom handler{status_code} view '{path}' could not be "
++                        "imported.".format(status_code=status_code, path=callback),
++                        e.args[0] if e.args else str(e),
++                        id='urls.E008',
++                    ))
++                    continue
++            else:
++                # No handler specified; use the default from django.conf.urls
++                handler, path = self.resolve_error_handler(status_code)
+             signature = inspect.signature(handler)
+             args = [None] * num_parameters
+             try:
+@@ -582,12 +596,16 @@
+ 
+     def resolve_error_handler(self, view_type):
+         callback = getattr(self.urlconf_module, 'handler%s' % view_type, None)
+-        if not callback:
+-            # No handler specified in file; use lazy import, since
+-            # django.conf.urls imports this file.
+-            from django.conf import urls
+-            callback = getattr(urls, 'handler%s' % view_type)
+-        return get_callable(callback), {}
++        if callback:
++            try:
++                return get_callable(callback), callback
++            except (ImportError, ViewDoesNotExist):
++                raise
++        # No handler specified in file; use lazy import, since
++        # django.conf.urls imports this file.
++        from django.conf import urls
++        callback = getattr(urls, 'handler%s' % view_type)
++        return get_callable(callback), callback
+ 
+     def reverse(self, lookup_view, *args, **kwargs):
+         return self._reverse_with_prefix(lookup_view, '', *args, **kwargs)
+diff --git a/tests/check_framework/urls/bad_error_handlers_invalid_path.py b/tests/check_framework/urls/bad_error_handlers_invalid_path.py
+new file mode 100644
+--- /dev/null
++++ b/tests/check_framework/urls/bad_error_handlers_invalid_path.py
+@@ -0,0 +1,6 @@
++urlpatterns = []
++
++handler400 = 'django.views.bad_handler'
++handler403 = 'django.invalid_module.bad_handler'
++handler404 = 'invalid_module.bad_handler'
++handler500 = 'django'

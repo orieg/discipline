@@ -1,0 +1,26 @@
+diff --git a/sympy/parsing/sympy_parser.py b/sympy/parsing/sympy_parser.py
+--- a/sympy/parsing/sympy_parser.py
++++ b/sympy/parsing/sympy_parser.py
+@@ -1065,6 +1065,22 @@
+                 result.append(arg)
+         return result
+ 
++    def visit_Call(self, node):
++        """Visit Call nodes to add evaluate=False to function calls."""
++        node.func = self.visit(node.func)
++        node.args = [self.visit(arg) for arg in node.args]
++        node.keywords = [self.visit(kw) for kw in node.keywords]
++        # Don't add evaluate=False to factory functions like Integer, Float,
++        # Rational, or Function which are used for parsing
++        if isinstance(node.func, ast.Name) and node.func.id in (
++                'Integer', 'Float', 'Rational', 'Function'):
++            return node
++        evaluate_kw = ast.keyword(
++            arg='evaluate',
++            value=ast.NameConstant(value=False, ctx=ast.Load()))
++        node.keywords.append(evaluate_kw)
++        return node
++
+     def visit_BinOp(self, node):
+         if node.op.__class__ in self.operators:
+             sympy_class = self.operators[node.op.__class__]

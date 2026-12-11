@@ -1,0 +1,55 @@
+diff --git a/sympy/sets/fancysets.py b/sympy/sets/fancysets.py
+--- a/sympy/sets/fancysets.py
++++ b/sympy/sets/fancysets.py
+@@ -911,11 +911,50 @@
+     def as_relational(self, x):
+         """Rewrite a Range in terms of equalities and logic operators. """
+         from sympy.functions.elementary.integers import floor
++        from sympy.core.numbers import Integer, Float
++        from sympy import Mod
+         if self.size == 1:
+             return Eq(x, self[0])
++        elif self.size is S.Infinity or self.has(Symbol):
++            # For infinite or symbolic ranges, we need to determine
++            # the modulus condition based on step
++            step = self.step
++            if step.is_Symbol or step.is_Float:
++                raise ValueError("Cannot determine modulus for Range with "
++                                 "symbolic or float step")
++            # Get reference value for modulus calculation
++            # Use inf if finite, otherwise use sup - step if sup is finite
++            inf = self.inf
++            sup = self.sup
++            if inf.is_Number and inf.is_finite:
++                reference = inf
++            elif sup.is_Number and sup.is_finite:
++                reference = sup - step
++            else:
++                raise ValueError("Cannot determine modulus for Range with "
++                                 "infinite bounds")
++            if step == 1 or step == -1:
++                # For step = +/- 1, x is an integer iff Mod(x, 1) = 0
++                return And(
++                    Eq(Mod(x, 1), 0),
++                    x >= inf if inf in self else x > inf,
++                    x <= sup if sup in self else x < sup)
++            return And(
++                Eq(Mod(x, abs(step)), reference % abs(step)),
++                x >= inf if inf in self else x > inf,
++                x <= sup if sup in self else x < sup)
+         else:
++            # Finite range
++            step = self.step
++            if step == 1 or step == -1:
++                # For step = +/- 1, x is an integer iff Mod(x, 1) = 0
++                return And(
++                    Eq(Mod(x, 1), 0),
++                    x >= self.inf if self.inf in self else x > self.inf,
++                    x <= self.sup if self.sup in self else x < self.sup)
++            # Use inf as reference for modulus calculation
+             return And(
+-                Eq(x, floor(x)),
++                Eq(Mod(x, abs(step)), self.inf % abs(step)),
+                 x >= self.inf if self.inf in self else x > self.inf,
+                 x <= self.sup if self.sup in self else x < self.sup)
+ 

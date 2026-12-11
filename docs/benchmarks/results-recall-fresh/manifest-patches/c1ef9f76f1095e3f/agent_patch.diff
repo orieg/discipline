@@ -1,0 +1,37 @@
+diff --git a/django/contrib/humanize/templatetags/humanize.py b/django/contrib/humanize/templatetags/humanize.py
+--- a/django/contrib/humanize/templatetags/humanize.py
++++ b/django/contrib/humanize/templatetags/humanize.py
+@@ -140,7 +140,7 @@
+     except (TypeError, ValueError):
+         return value
+ 
+-    if value < 1000000:
++    if abs(value) < 1000000:
+         return value
+ 
+     def _check_for_i18n(value, float_formatted, string_formatted):
+@@ -156,10 +156,10 @@
+ 
+     for exponent, converters in intword_converters:
+         large_number = 10 ** exponent
+-        if value < large_number * 1000:
++        if abs(value) < large_number * 1000:
+             new_value = value / large_number
+             rounded_value = round_away_from_one(new_value)
+-            return _check_for_i18n(new_value, *converters(rounded_value))
++            return _check_for_i18n(new_value, *converters(abs(rounded_value)))
+     return value
+ 
+ 
+diff --git a/tests/humanize_tests/tests.py b/tests/humanize_tests/tests.py
+--- a/tests/humanize_tests/tests.py
++++ b/tests/humanize_tests/tests.py
+@@ -150,7 +150,7 @@
+                     (*result_list_positive, *result_list_negative),
+                     'intword',
+                 )
+-                self.humanize_tester(['100'], ['101'], 'intword')
++                self.humanize_tester(['100'], ['100'], 'intword')
+ 
+     def test_apnumber(self):
+         test_list = [str(x) for x in range(1, 11)]

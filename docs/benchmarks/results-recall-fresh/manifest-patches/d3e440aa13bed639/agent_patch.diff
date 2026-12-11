@@ -1,0 +1,63 @@
+diff --git a/sympy/polys/matrices/sdm.py b/sympy/polys/matrices/sdm.py
+--- a/sympy/polys/matrices/sdm.py
++++ b/sympy/polys/matrices/sdm.py
+@@ -869,6 +869,8 @@
+     # that column.
+     #
+ 
++    K = A.domain
++
+     # Row dicts sorted by index of first nonzero column
+     # (Maybe sorting is not needed/useful.)
+     Arows = sorted((Ai.copy() for Ai in A.values()), key=min)
+@@ -903,13 +905,16 @@
+             Ainz = set(Ai)
+             Ajnz = set(Aj)
+             for k in Ajnz - Ainz:
+-                Ai[k] = - Aij * Aj[k]
++                Aik = - Aij * Aj[k]
++                if K.almosteq(Aik, K.zero):
++                    continue
++                Ai[k] = Aik
+             for k in Ajnz & Ainz:
+                 Aik = Ai[k] - Aij * Aj[k]
+-                if Aik:
+-                    Ai[k] = Aik
+-                else:
++                if K.almosteq(Aik, K.zero):
+                     Ai.pop(k)
++                else:
++                    Ai[k] = Aik
+ 
+         # We have now cancelled previously seen pivots from Ai.
+         # If it is zero then discard it.
+@@ -936,20 +941,22 @@
+             Akj = Ak[j]
+             Aknz = set(Ak)
+             for l in Ainz - Aknz:
+-                Ak[l] = - Akj * Ai[l]
+-                nonzero_columns[l].add(k)
++                Akl = - Akj * Ai[l]
++                if not K.almosteq(Akl, K.zero):
++                    Ak[l] = Akl
++                    nonzero_columns[l].add(k)
+             for l in Ainz & Aknz:
+                 Akl = Ak[l] - Akj * Ai[l]
+-                if Akl:
+-                    Ak[l] = Akl
+-                else:
++                if K.almosteq(Akl, K.zero):
+                     # Drop nonzero elements
+                     Ak.pop(l)
+                     if l != j:
+-                        nonzero_columns[l].remove(k)
++                        nonzero_columns[l].discard(k)
++                else:
++                    Ak[l] = Akl
+             if len(Ak) == 1:
+                 reduced_pivots.add(k)
+-                nonreduced_pivots.remove(k)
++                nonreduced_pivots.discard(k)
+ 
+         if len(Ai) == 1:
+             reduced_pivots.add(j)

@@ -1,0 +1,20 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1059,6 +1059,16 @@
+                 (isinstance(table, Join) and table.join_field.related_model._meta.db_table != alias) or
+                 (isinstance(table, BaseTable) and table.table_name != table.table_alias)
+             )
++        # Also resolve combined queries' expressions (OuterRef, etc.).
++        if clone.combined_queries:
++            for combined_query in clone.combined_queries:
++                combined_query.subquery = True
++                combined_query.where.resolve_expression(query, *args, **kwargs)
++                for key, value in combined_query.annotations.items():
++                    resolved = value.resolve_expression(query, *args, **kwargs)
++                    if hasattr(resolved, 'external_aliases'):
++                        resolved.external_aliases.update(clone.external_aliases)
++                    combined_query.annotations[key] = resolved
+         return clone
+ 
+     def get_external_cols(self):

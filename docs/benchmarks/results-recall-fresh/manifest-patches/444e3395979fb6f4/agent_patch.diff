@@ -1,0 +1,42 @@
+diff --git a/sklearn/metrics/pairwise.py b/sklearn/metrics/pairwise.py
+--- a/sklearn/metrics/pairwise.py
++++ b/sklearn/metrics/pairwise.py
+@@ -224,6 +224,16 @@
+     """
+     X, Y = check_pairwise_arrays(X, Y)
+ 
++    # Keep track of original dtype for float32
++    # We need to cast to float64 for intermediate computation to avoid
++    # catastrophic cancellation
++    dtype = X.dtype
++
++    # Use float64 for intermediate computation to avoid precision loss
++    if dtype == np.float32:
++        X = X.astype(np.float64)
++        Y = Y.astype(np.float64)
++
+     if X_norm_squared is not None:
+         XX = check_array(X_norm_squared)
+         if XX.shape == (1, X.shape[0]):
+@@ -245,6 +255,11 @@
+     else:
+         YY = row_norms(Y, squared=True)[np.newaxis, :]
+ 
++    # Cast norms to float64 if needed to match X and Y
++    if dtype == np.float32:
++        XX = XX.astype(np.float64)
++        YY = YY.astype(np.float64)
++
+     distances = safe_sparse_dot(X, Y.T, dense_output=True)
+     distances *= -2
+     distances += XX
+@@ -256,6 +271,9 @@
+         # This may not be the case due to floating point rounding errors.
+         distances.flat[::distances.shape[0] + 1] = 0.0
+ 
++    if dtype == np.float32:
++        distances = distances.astype(np.float32)
++
+     return distances if squared else np.sqrt(distances, out=distances)
+ 
+ 

@@ -1,0 +1,27 @@
+diff --git a/sympy/sets/handlers/intersection.py b/sympy/sets/handlers/intersection.py
+--- a/sympy/sets/handlers/intersection.py
++++ b/sympy/sets/handlers/intersection.py
+@@ -245,6 +245,11 @@
+         if gm is not None:
+             fn = self.lamda.expr
+             n = self.lamda.variables[0]
++            # Ensure n and m are different symbols for diophantine solver
++            # when both ImageSets use the same symbol
++            if n == m:
++                m = Dummy('m')
++                gm = gm.subs(n, m)
+             solns = list(diophantine(fn - gm, syms=(n, m)))
+             if len(solns) == 0:
+                 return EmptySet
+diff --git a/sympy/solvers/diophantine.py b/sympy/solvers/diophantine.py
+--- a/sympy/solvers/diophantine.py
++++ b/sympy/solvers/diophantine.py
+@@ -533,7 +533,7 @@
+ 
+     elif (total_degree > 3 and total_degree % 2 == 0 and
+             all(k.is_Pow and k.exp == total_degree for k in coeff if k != 1)):
+-        if all(coeff[k] == 1 for k in coeff if k != 1):
++        if all(coeff[k] in (1, -1) for k in coeff if k != 1):
+             diop_type = 'general_sum_of_even_powers'
+ 
+     if diop_type is not None:

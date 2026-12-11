@@ -1,0 +1,20 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -17,7 +17,6 @@
+     NonInteractiveMigrationQuestioner,
+ )
+ from django.db.migrations.state import ProjectState
+-from django.db.migrations.utils import get_migration_name_timestamp
+ from django.db.migrations.writer import MigrationWriter
+ 
+ 
+@@ -297,7 +296,7 @@
+                 })
+                 migration_name = "%04i_%s" % (
+                     biggest_number + 1,
+-                    self.migration_name or ("merge_%s" % get_migration_name_timestamp())
++                    self.migration_name or "merge_" + "_".join(migration.name for migration in merge_migrations)
+                 )
+                 new_migration = subclass(migration_name, app_label)
+                 writer = MigrationWriter(new_migration, self.include_header)

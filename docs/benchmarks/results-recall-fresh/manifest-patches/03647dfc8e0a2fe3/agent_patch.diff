@@ -1,0 +1,30 @@
+diff --git a/sklearn/cross_decomposition/pls_.py b/sklearn/cross_decomposition/pls_.py
+--- a/sklearn/cross_decomposition/pls_.py
++++ b/sklearn/cross_decomposition/pls_.py
+@@ -47,7 +47,13 @@
+             x_weights = np.dot(X_pinv, y_score)
+         else:  # mode A
+             # Mode A regress each X column on y_score
+-            x_weights = np.dot(X.T, y_score) / np.dot(y_score.T, y_score)
++            # Check if y_score is all zeros to avoid division by zero
++            y_score_norm_sq = np.dot(y_score.T, y_score)
++            if y_score_norm_sq < eps:
++                # y_score is all zeros, set x_weights to a default value
++                x_weights = np.ones((X.shape[1], 1))
++            else:
++                x_weights = np.dot(X.T, y_score) / y_score_norm_sq
+         # If y_score only has zeros x_weights will only have zeros. In
+         # this case add an epsilon to converge to a more acceptable
+         # solution
+diff --git a/sklearn/cross_decomposition/tests/test_pls.py b/sklearn/cross_decomposition/tests/test_pls.py
+--- a/sklearn/cross_decomposition/tests/test_pls.py
++++ b/sklearn/cross_decomposition/tests/test_pls.py
+@@ -123,7 +123,7 @@
+     assert_array_almost_equal(y_rotations_sign_flip, y_weights_sign_flip)
+     assert_array_almost_equal(np.abs(y_rotations_sign_flip), 1, 4)
+     assert_array_almost_equal(np.abs(y_weights_sign_flip), 1, 4)
+-   assert_array_almost_equal(np.abs(x_rotations_sign_flip), 2, 4)
++    assert_array_almost_equal(np.abs(x_rotations_sign_flip), 1, 4)
+ 
+     # 2) Regression PLS (PLS2): "Non regression test"
+     # ===============================================

@@ -1,0 +1,38 @@
+diff --git a/src/_pytest/tmpdir.py b/src/_pytest/tmpdir.py
+--- a/src/_pytest/tmpdir.py
++++ b/src/_pytest/tmpdir.py
+@@ -21,6 +21,18 @@
+ from _pytest.monkeypatch import MonkeyPatch
+ 
+ 
++def _fix_world_writable(path: Path) -> None:
++    """Fix world/group-writable permissions on a directory.
++
++    If the directory already exists with insecure permissions (world or group
++    readable/writable/execute), fix them up to be private (owner only).
++    """
++    mode = path.stat().st_mode
++    # Remove group and world bits if any are set
++    if mode & 0o077:
++        os.chmod(str(path), mode & ~0o077)
++
++
+ @final
+ @attr.s(init=False)
+ class TempPathFactory:
+@@ -117,11 +129,13 @@
+             # make_numbered_dir() call
+             rootdir = temproot.joinpath(f"pytest-of-{user}")
+             try:
+-                rootdir.mkdir(exist_ok=True)
++                rootdir.mkdir(exist_ok=True, mode=0o700)
+             except OSError:
+                 # getuser() likely returned illegal characters for the platform, use unknown back off mechanism
+                 rootdir = temproot.joinpath("pytest-of-unknown")
+-                rootdir.mkdir(exist_ok=True)
++                rootdir.mkdir(exist_ok=True, mode=0o700)
++            # Fix up world/group permissions if the directory already existed.
++            _fix_world_writable(rootdir)
+             basetemp = make_numbered_dir_with_cleanup(
+                 prefix="pytest-", root=rootdir, keep=3, lock_timeout=LOCK_TIMEOUT
+             )

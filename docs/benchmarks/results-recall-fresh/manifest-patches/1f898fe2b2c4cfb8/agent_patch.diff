@@ -1,0 +1,27 @@
+diff --git a/django/core/management/commands/sqlmigrate.py b/django/core/management/commands/sqlmigrate.py
+--- a/django/core/management/commands/sqlmigrate.py
++++ b/django/core/management/commands/sqlmigrate.py
+@@ -55,9 +55,22 @@
+                 migration_name, app_label))
+         target = (app_label, migration.name)
+ 
++        # If the migration has been squashed, it may not be in the graph anymore.
++        # In that case, find the squashed migration that replaces it and use that.
++        if target not in executor.loader.graph.nodes:
++            for key, squashed_migration in executor.loader.replacements.items():
++                if target in squashed_migration.replaces:
++                    target = key
++                    break
++            else:
++                raise CommandError(
++                    "Migration %s in app %s has been squashed and cannot be "
++                    "displayed individually." % (migration_name, app_label)
++                )
++
+         # Show begin/end around output for atomic migrations, if the database
+         # supports transactional DDL.
+-        self.output_transaction = migration.atomic and connection.features.can_rollback_ddl
++        self.output_transaction = executor.loader.graph.nodes[target].atomic and connection.features.can_rollback_ddl
+ 
+         # Make a plan that represents just the requested migrations and show SQL
+         # for it

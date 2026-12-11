@@ -1,0 +1,21 @@
+diff --git a/sympy/physics/vector/frame.py b/sympy/physics/vector/frame.py
+--- a/sympy/physics/vector/frame.py
++++ b/sympy/physics/vector/frame.py
+@@ -697,7 +697,16 @@
+ 
+         """
+ 
+-        newframe = self.__class__(newname, variables, indices, latexs)
++        if indices is not None:
++            newframe = self.__class__(newname, indices, latexs, variables)
++            old_indices = list(self.indices)
++            self.indices = list(indices)
++            # Update all existing children's indices to match
++            for child in list(self._dcm_dict.keys()):
++                if child.indices == old_indices:
++                    child.indices = list(indices)
++        else:
++            newframe = self.__class__(newname, indices, latexs, variables)
+         newframe.orient(self, rot_type, amounts, rot_order)
+         return newframe
+ 

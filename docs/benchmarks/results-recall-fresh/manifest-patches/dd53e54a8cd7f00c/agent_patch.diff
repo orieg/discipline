@@ -1,0 +1,47 @@
+diff --git a/sympy/physics/vector/frame.py b/sympy/physics/vector/frame.py
+--- a/sympy/physics/vector/frame.py
++++ b/sympy/physics/vector/frame.py
+@@ -90,6 +90,7 @@
+ 
+     """
+     _count = 0
++    _all_frames = []
+ 
+     def __init__(self, name, indices=None, latexs=None, variables=None):
+         """ReferenceFrame initialization method.
+@@ -218,6 +219,7 @@
+                         CoordinateSym(variables[2], self, 2))
+         ReferenceFrame._count += 1
+         self.index = ReferenceFrame._count
++        ReferenceFrame._all_frames.append(self)
+ 
+     def __getitem__(self, ind):
+         """
+@@ -544,13 +546,26 @@
+         for frame in dcm_cache_del:
+             del frame._dcm_cache[self]
+         # Add the dcm relationship to _dcm_dict
+-        self._dcm_dict = self._dlist[0] = {}
+         self._dcm_dict.update({parent: parent_orient.T})
+         parent._dcm_dict.update({self: parent_orient})
+         # Also update the dcm cache after resetting it
+         self._dcm_cache = {}
+         self._dcm_cache.update({parent: parent_orient.T})
+         parent._dcm_cache.update({self: parent_orient})
++        # Add identity relationships between all frames for connectivity
++        for frame in ReferenceFrame._all_frames:
++            if frame is self:
++                continue
++            if frame is parent:
++                continue
++            if frame not in self._dcm_dict:
++                self._dcm_dict[frame] = eye(3)
++            if self not in frame._dcm_dict:
++                frame._dcm_dict[self] = eye(3)
++            if frame not in parent._dcm_dict:
++                parent._dcm_dict[frame] = eye(3)
++            if parent not in frame._dcm_dict:
++                frame._dcm_dict[parent] = eye(3)
+ 
+     def orient_axis(self, parent, axis, angle):
+         """Sets the orientation of this reference frame with respect to a

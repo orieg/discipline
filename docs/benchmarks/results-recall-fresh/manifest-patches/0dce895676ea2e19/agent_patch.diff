@@ -1,0 +1,20 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -143,7 +143,15 @@
+             return None
+         positions = [np.arange(sl.start, sl.stop, sl.step) for sl in positions]
+ 
+-    indices = nputils.inverse_permutation(np.concatenate(positions))
++    indices = np.concatenate(positions)
++    # When the grouping variable contains NaN values, some positions will be
++    # missing from the groups. In this case, the positions array won't contain
++    # all indices from 0 to n-1, so we can't compute a valid inverse permutation.
++    # We detect this by checking if all indices are within the valid range.
++    if len(indices) > 0 and (np.min(indices) < 0 or np.max(indices) >= len(indices)):
++        return None
++
++    indices = nputils.inverse_permutation(indices)
+     return indices
+ 
+ 

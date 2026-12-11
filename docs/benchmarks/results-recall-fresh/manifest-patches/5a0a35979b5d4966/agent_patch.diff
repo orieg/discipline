@@ -1,0 +1,25 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -1586,8 +1586,8 @@
+     """
+     empty_strings_allowed = False
+     default_error_messages = {
+-        'invalid': _("'%(value)s' value has an invalid format. It must be in "
+-                     "[DD] [HH:[MM:]]ss[.uuuuuu] format.")
++        'invalid_format': _("'%(value)s' value has an invalid format. It must be in "
++                            "[DD] [[HH:]MM:]ss[.uuuuuu] format.")
+     }
+     description = _("Duration")
+ 
+@@ -1608,8 +1608,8 @@
+                 return parsed
+ 
+         raise exceptions.ValidationError(
+-            self.error_messages['invalid'],
+-            code='invalid',
++            self.error_messages['invalid_format'],
++            code='invalid_format',
+             params={'value': value},
+         )
+ 

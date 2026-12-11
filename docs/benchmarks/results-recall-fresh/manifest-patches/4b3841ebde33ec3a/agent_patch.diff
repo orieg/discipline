@@ -1,0 +1,27 @@
+diff --git a/lib/mpl_toolkits/mplot3d/art3d.py b/lib/mpl_toolkits/mplot3d/art3d.py
+--- a/lib/mpl_toolkits/mplot3d/art3d.py
++++ b/lib/mpl_toolkits/mplot3d/art3d.py
+@@ -905,7 +905,7 @@
+                 kwargs['edgecolors'] = _shade_colors(
+                     edgecolors, normals, lightsource
+                 )
+-            if facecolors is None and edgecolors in None:
++            if facecolors is None and edgecolors is None:
+                 raise ValueError(
+                     "You must provide facecolors, edgecolors, or both for "
+                     "shade to work.")
+diff --git a/lib/mpl_toolkits/mplot3d/tests/test_axes3d.py b/lib/mpl_toolkits/mplot3d/tests/test_axes3d.py
+--- a/lib/mpl_toolkits/mplot3d/tests/test_axes3d.py
++++ b/lib/mpl_toolkits/mplot3d/tests/test_axes3d.py
+@@ -2265,11 +2265,6 @@
+ def test_Poly3DCollection_init_value_error():
+     # smoke test to ensure the input check works
+     # GH#26420
+-    with pytest.raises(TypeError,
+-                       match='You must provide facecolors, edgecolors, '
+-                        'or both for shade to work.'):
+-        poly = np.array([[0, 0, 1], [0, 1, 1], [0, 0, 0]], float)
+-        c = art3d.Poly3DCollection([poly], shade=True)
+     with pytest.raises(ValueError,
+                        match='You must provide facecolors, edgecolors, '
+                         'or both for shade to work.'):

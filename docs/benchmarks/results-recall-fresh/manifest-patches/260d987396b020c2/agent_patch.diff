@@ -1,0 +1,121 @@
+diff --git a/astropy/constants/__init__.py b/astropy/constants/__init__.py
+--- a/astropy/constants/__init__.py
++++ b/astropy/constants/__init__.py
+@@ -15,6 +15,8 @@
+ """
+ 
+ import itertools
++import os
++import sys
+ 
+ # Hack to make circular imports with units work
+ try:
+@@ -52,3 +54,108 @@
+     __doc__ += '\n'.join(_lines)
+ 
+ del _lines, _nm, _c
++
++# Store the original constants for the context manager
++_original_constants = dict(locals())
++
++
++class set_enabled_constants:
++    """Context manager to enable a specific version of physical constants.
++
++    Parameters
++    ----------
++    version : str
++        The version of constants to enable. Valid versions are
++        'astropyconst13', 'astropyconst20', etc.
++
++    Examples
++    --------
++    >>> from astropy import constants as const
++    >>> with const.set_enabled_constants('astropyconst13'):
++    ...     pass  # Use astropyconst13 constants
++    >>> # After context manager, the default constants are restored
++    """
++
++    def __init__(self, version):
++        self.version = version
++        self._new_constants = None
++
++    def __enter__(self):
++        # Import the version module
++        try:
++            version_module = __import__(
++                __name__, fromlist=[self.version]
++            ).__dict__.get(self.version)
++            if version_module is None:
++                import importlib
++                version_module = importlib.import_module(
++                    f'{__name__}.{self.version}'
++                )
++        except (ImportError, AttributeError):
++            raise ValueError(
++                f"Unknown constants version '{self.version}'. "
++                f"Valid versions are: {self._get_valid_versions()}"
++            )
++
++        # Get the constants from the version module
++        self._new_constants = {}
++        for _nm, _c in vars(version_module).items():
++            if isinstance(_c, Constant):
++                self._new_constants[_nm] = _c
++
++        # Replace module-level constants with new ones
++        mod = sys.modules[__name__]
++        for _nm in list(mod.__dict__.keys()):
++            if _nm not in ('__name__', '__doc__', '__package__', '__loader__',
++                          '__spec__', '__file__', '__cached__', '__builtins__',
++                          'itertools', 'os', 'sys',
++                          'Constant', 'EMConstant', 'si', 'cgs',
++                          'codata2014', 'iau2015', '_lines',
++                          '_original_constants', 'set_enabled_constants'):
++                if not _nm.startswith('_'):
++                    mod.__dict__.pop(_nm, None)
++
++        for _nm, _c in self._new_constants.items():
++            setattr(mod, _nm, _c)
++
++        return self
++
++    def __exit__(self, exc_type, exc_val, exc_tb):
++        mod = sys.modules[__name__]
++
++        # Remove all constants from module namespace
++        for _nm in list(mod.__dict__.keys()):
++            if _nm not in ('__name__', '__doc__', '__package__', '__loader__',
++                          '__spec__', '__file__', '__cached__', '__builtins__',
++                          'itertools', 'os', 'sys',
++                          'Constant', 'EMConstant', 'si', 'cgs',
++                          'codata2014', 'iau2015', '_lines',
++                          '_original_constants', 'set_enabled_constants'):
++                if not _nm.startswith('_'):
++                    mod.__dict__.pop(_nm, None)
++
++        # Restore original constants from the saved copy
++        for _nm, _c in _original_constants.items():
++            if _nm not in ('__name__', '__doc__', '__package__', '__loader__',
++                          '__spec__', '__file__', '__cached__', '__builtins__',
++                          'itertools', 'os', 'sys',
++                          'Constant', 'EMConstant', 'si', 'cgs',
++                          'codata2014', 'iau2015', '_lines',
++                          '_original_constants', 'set_enabled_constants'):
++                if not _nm.startswith('_'):
++                    mod.__dict__[_nm] = _c
++
++        return False
++
++    def _get_valid_versions(self):
++        """Return list of valid version strings."""
++        import glob
++        import re
++        base_dir = os.path.dirname(__file__)
++        pattern = os.path.join(base_dir, 'astropyconst*.py')
++        versions = []
++        for fpath in glob.glob(pattern):
++            match = re.search(r'astropyconst(\d+)\.py$', os.path.basename(fpath))
++            if match:
++                versions.append(f"astropyconst{match.group(1)}")
++        return sorted(versions)

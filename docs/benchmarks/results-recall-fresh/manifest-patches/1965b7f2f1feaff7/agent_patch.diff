@@ -1,0 +1,13 @@
+diff --git a/django/db/models/fields/related.py b/django/db/models/fields/related.py
+--- a/django/db/models/fields/related.py
++++ b/django/db/models/fields/related.py
+@@ -461,6 +461,9 @@
+                  related_query_name=None, limit_choices_to=None, parent_link=False,
+                  swappable=True, **kwargs):
+ 
++        if not callable(on_delete):
++            raise TypeError("on_delete must be callable.")
++
+         if rel is None:
+             rel = self.rel_class(
+                 self, to,

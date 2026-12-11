@@ -1,0 +1,17 @@
+diff --git a/sklearn/compose/_column_transformer.py b/sklearn/compose/_column_transformer.py
+--- a/sklearn/compose/_column_transformer.py
++++ b/sklearn/compose/_column_transformer.py
+@@ -389,9 +389,11 @@
+                         check_inverse=False,
+                         feature_names_out="one-to-one",
+                     ).set_output(transform=output_config["dense"])
+-                elif trans == "drop":
++                if trans == "drop":
+                     continue
+-                elif _is_empty_column_selection(columns):
++                # When fitted=True, skip transformers with empty column selection
++                # to ensure consistency with feature names output
++                if fitted and _is_empty_column_selection(columns):
+                     continue
+ 
+             if column_as_strings:

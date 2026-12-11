@@ -1,0 +1,26 @@
+diff --git a/astropy/coordinates/angles.py b/astropy/coordinates/angles.py
+--- a/astropy/coordinates/angles.py
++++ b/astropy/coordinates/angles.py
+@@ -573,8 +573,8 @@
+         # objects, for speed.
+         if angles is None:
+             angles = self
+-        lower = u.degree.to(angles.unit, -90.0)
+-        upper = u.degree.to(angles.unit, 90.0)
++        upper = self.dtype.type(u.degree.to(angles.unit, 90.0))
++        lower = -upper
+         # This invalid catch block can be removed when the minimum numpy
+         # version is >= 1.19 (NUMPY_LT_1_19)
+         with np.errstate(invalid='ignore'):
+diff --git a/astropy/coordinates/tests/test_angles.py b/astropy/coordinates/tests/test_angles.py
+--- a/astropy/coordinates/tests/test_angles.py
++++ b/astropy/coordinates/tests/test_angles.py
+@@ -1105,7 +1105,7 @@
+     [
+         (np.pi / 2, np.pi / 2, None, np.float64),
+         (np.pi / 2, np.pi / 2, np.float64, np.float64),
+-        (np.float32(np.pi / 2), np.float32(0), None, np.float32),
++        (np.float32(np.pi / 2), np.float32(np.pi / 2), None, np.float32),
+         (np.float32(np.pi / 2), np.float32(np.pi / 2), np.float32, np.float32),
+         # these cases would require coercing the float32 value to the float64 value
+         # making validate have side effects, so it's not implemented for now

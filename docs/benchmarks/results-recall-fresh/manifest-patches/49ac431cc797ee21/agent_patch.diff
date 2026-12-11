@@ -1,0 +1,16 @@
+diff --git a/lib/matplotlib/cbook.py b/lib/matplotlib/cbook.py
+--- a/lib/matplotlib/cbook.py
++++ b/lib/matplotlib/cbook.py
+@@ -674,6 +674,12 @@
+         # If we have already made a copy, do the byteswap in place, else make a
+         # copy with the byte order swapped.
+         x = x.byteswap(inplace=copy).newbyteorder('N')  # Swap to native order.
++    # If x is a MaskedArray with a read-only mask, we need to make a copy
++    # to allow the mask to be modified.
++    if (isinstance(x, np.ma.MaskedArray) and
++            x.mask is not np.ma.nomask and
++            not x.mask.flags.writeable):
++        x = np.ma.array(x, copy=True)
+     try:
+         xm = np.ma.masked_invalid(x, copy=False)
+         xm.shrink_mask()

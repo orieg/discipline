@@ -1,0 +1,34 @@
+diff --git a/sklearn/compose/_column_transformer.py b/sklearn/compose/_column_transformer.py
+--- a/sklearn/compose/_column_transformer.py
++++ b/sklearn/compose/_column_transformer.py
+@@ -379,6 +379,13 @@
+         get_weight = (self.transformer_weights or {}).get
+ 
+         output_config = _get_output_config("transform", self)
++        # When replace_strings=True and fitted=True, the fitted passthrough
++        # transformers are stored in _name_to_fitted_passthrough. We need to
++        # track which transformers were originally passthrough to avoid
++        # skipping them when they have empty column selections.
++        name_to_fitted_passthrough = getattr(
++            self, "_name_to_fitted_passthrough", {}
++        )
+         for name, trans, columns in transformers:
+             if replace_strings:
+                 # replace 'passthrough' with identity transformer and
+@@ -391,7 +398,15 @@
+                     ).set_output(transform=output_config["dense"])
+                 elif trans == "drop":
+                     continue
+-                elif _is_empty_column_selection(columns):
++                # Skip transformers with empty column selection, but only
++                # if they were not originally 'passthrough' with empty columns.
++                # Passthrough transformers with empty columns are still valid
++                # and produce output (even if empty), so they should be
++                # included to match with the outputs in Xs.
++                elif (
++                    _is_empty_column_selection(columns)
++                    and name not in name_to_fitted_passthrough
++                ):
+                     continue
+ 
+             if column_as_strings:

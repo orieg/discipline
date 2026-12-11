@@ -1,0 +1,39 @@
+diff --git a/lib/matplotlib/figure.py b/lib/matplotlib/figure.py
+--- a/lib/matplotlib/figure.py
++++ b/lib/matplotlib/figure.py
+@@ -615,14 +615,19 @@
+             fig.add_axes(ax)
+         """
+ 
+-        if not len(args) and 'rect' not in kwargs:
+-            raise TypeError(
+-                "add_axes() missing 1 required positional argument: 'rect'")
+-        elif 'rect' in kwargs:
++        if 'rect' in kwargs:
+             if len(args):
+                 raise TypeError(
+                     "add_axes() got multiple values for argument 'rect'")
+             args = (kwargs.pop('rect'), )
++        elif 'position' in kwargs:
++            if len(args):
++                raise TypeError(
++                    "add_axes() got multiple values for argument 'position'")
++            args = (kwargs.pop('position'), )
++        elif not len(args):
++            raise TypeError(
++                "add_axes() missing 1 required positional argument: 'rect'")
+ 
+         if isinstance(args[0], Axes):
+             a = args[0]
+diff --git a/lib/matplotlib/pyplot.py b/lib/matplotlib/pyplot.py
+--- a/lib/matplotlib/pyplot.py
++++ b/lib/matplotlib/pyplot.py
+@@ -1060,7 +1060,7 @@
+     """
+     fig = gcf()
+     if arg is None:
+-        return fig.add_subplot(**kwargs)
++        return fig.add_axes(**kwargs) if 'position' in kwargs else fig.add_subplot(**kwargs)
+     else:
+         return fig.add_axes(arg, **kwargs)
+ 

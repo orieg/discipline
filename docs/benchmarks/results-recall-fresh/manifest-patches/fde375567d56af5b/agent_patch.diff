@@ -1,0 +1,34 @@
+diff --git a/django/db/models/sql/constants.py b/django/db/models/sql/constants.py
+--- a/django/db/models/sql/constants.py
++++ b/django/db/models/sql/constants.py
+@@ -16,7 +16,7 @@
+ CURSOR = 'cursor'
+ NO_RESULTS = 'no results'
+ 
+-ORDER_PATTERN = _lazy_re_compile(r'\?|[-+]?[.\w]+$')
++ORDER_PATTERN = _lazy_re_compile(r'\?|[-+]?[.\-\w]+$')
+ ORDER_DIR = {
+     'ASC': ('ASC', 'DESC'),
+     'DESC': ('DESC', 'ASC'),
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1895,8 +1895,16 @@
+         """
+         errors = []
+         for item in ordering:
+-            if not hasattr(item, 'resolve_expression') and not ORDER_PATTERN.match(item):
+-                errors.append(item)
++            if not hasattr(item, 'resolve_expression'):
++                if not ORDER_PATTERN.match(item):
++                    errors.append(item)
++                elif '.' in item:
++                    warnings.warn(
++                        "Passing column raw column aliases to order_by() is "
++                        "deprecated. Wrap '%s' in a RawSQL expression before "
++                        "passing it to order_by()." % item,
++                        category=RemovedInDjango40Warning,
++                    )
+             if getattr(item, 'contains_aggregate', False):
+                 raise FieldError(
+                     'Using an aggregate in order_by() without also including '

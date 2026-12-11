@@ -1,0 +1,32 @@
+diff --git a/sklearn/compose/tests/test_column_transformer.py b/sklearn/compose/tests/test_column_transformer.py
+--- a/sklearn/compose/tests/test_column_transformer.py
++++ b/sklearn/compose/tests/test_column_transformer.py
+@@ -234,7 +234,7 @@
+     assert_array_equal(ct.fit(X_df).transform(X_df), X_res_first)
+ 
+     assert len(ct.transformers_) == 2
+-   assert_array_equal(ct.fit_transform(X_df), X_res_both)
++    assert_array_equal(ct.fit_transform(X_df), X_res_both)
+     assert ct.transformers_[-1][0] == 'remainder'
+     assert ct.transformers_[-1][1] == 'drop'
+     assert_array_equal(ct.transformers_[-1][2], [1])
+diff --git a/sklearn/utils/metaestimators.py b/sklearn/utils/metaestimators.py
+--- a/sklearn/utils/metaestimators.py
++++ b/sklearn/utils/metaestimators.py
+@@ -41,10 +41,12 @@
+         if attr in params:
+             setattr(self, attr, params.pop(attr))
+         # 2. Step replacement
+-        names, _ = zip(*getattr(self, attr))
+-        for name in list(six.iterkeys(params)):
+-            if '__' not in name and name in names:
+-                self._replace_estimator(attr, name, params.pop(name))
++        estimators = getattr(self, attr)
++        if estimators:
++            names, _ = zip(*estimators)
++            for name in list(six.iterkeys(params)):
++                if '__' not in name and name in names:
++                    self._replace_estimator(attr, name, params.pop(name))
+         # 3. Step parameters and other initialisation arguments
+         super(_BaseComposition, self).set_params(**params)
+         return self

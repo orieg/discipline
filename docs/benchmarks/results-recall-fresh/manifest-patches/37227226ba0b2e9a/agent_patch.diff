@@ -1,0 +1,58 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -67,6 +67,11 @@
+             '--check', action='store_true', dest='check_unapplied',
+             help='Exits with a non-zero status if unapplied migrations exist.',
+         )
++        parser.add_argument(
++            '--prune', action='store_true',
++            help='Delete migrated records for migrations that no longer have '
++                 'corresponding migration files.',
++        )
+ 
+     @no_translations
+     def handle(self, *args, **options):
+diff --git a/tests/migrations/test_migrations_squashed_no_replaces/0001_squashed_0002.py b/tests/migrations/test_migrations_squashed_no_replaces/0001_squashed_0002.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_squashed_no_replaces/0001_squashed_0002.py
+@@ -0,0 +1,32 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    # This is a squashed migration that doesn't track what it replaced.
++    # This simulates the case where the original migrations were deleted
++    # after squashing, but the squashed migration doesn't have a replaces
++    # attribute (e.g., manually edited or generated without tracking).
++    replaces = []
++
++    dependencies = []
++
++    operations = [
++        migrations.CreateModel(
++            "Author",
++            [
++                ("id", models.AutoField(primary_key=True)),
++                ("name", models.CharField(max_length=255)),
++                ("slug", models.SlugField(null=True)),
++                ("age", models.IntegerField(default=0)),
++                ("rating", models.IntegerField(default=0)),
++            ],
++        ),
++        migrations.CreateModel(
++            "Book",
++            [
++                ("id", models.AutoField(primary_key=True)),
++                ("author", models.ForeignKey("migrations.Author", models.SET_NULL, null=True)),
++            ],
++        ),
++    ]
+diff --git a/tests/migrations/test_migrations_squashed_no_replaces/__init__.py b/tests/migrations/test_migrations_squashed_no_replaces/__init__.py
+new file mode 100644
+--- /dev/null
++++ b/tests/migrations/test_migrations_squashed_no_replaces/__init__.py
+@@ -0,0 +1,1 @@
++# Empty __init__.py to make this a package

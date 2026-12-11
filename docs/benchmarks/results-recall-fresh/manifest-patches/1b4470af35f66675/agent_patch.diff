@@ -1,0 +1,35 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -4491,6 +4491,9 @@
+         orig_edgecolor = edgecolors
+         if edgecolors is None:
+             orig_edgecolor = kwargs.get('edgecolor', None)
++        # Track if colormap-related arguments were provided
++        cmap_or_norm = cmap is not None or norm is not None
++        vmin_or_vmax = vmin is not None or vmax is not None
+         c, colors, edgecolors = \
+             self._parse_scatter_color_args(
+                 c, edgecolors, kwargs, x.size,
+@@ -4578,6 +4581,21 @@
+             collection.set_cmap(cmap)
+             collection.set_norm(norm)
+             collection._scale_norm(norm, vmin, vmax)
++        elif cmap_or_norm or vmin_or_vmax:
++            # Warn when colormap/norm/vmin/vmax are provided but c was not
++            # appropriate for colormapping (e.g., c is None and a default
++            # color was used, or c is empty while data exists).
++            _api.warn_external(
++                "No data for colormapping provided "
++                "and these parameters will be ignored.")
++            collection.set_cmap(cmap)
++            collection.set_norm(norm)
++            # Only call _scale_norm if we have actual numeric data to scale.
++            # Single color strings or empty arrays don't need scaling.
++            c_is_color = isinstance(c, str) and c not in ['none', 'None']
++            if not c_is_color and c is not None and (
++                    np.isscalar(c) or (np.iterable(c) and len(c) > 0)):
++                collection._scale_norm(norm, vmin, vmax)
+         collection._internal_update(kwargs)
+ 
+         # Classic mode only:

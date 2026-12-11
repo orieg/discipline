@@ -1,0 +1,91 @@
+diff --git a/django/utils/cache.py b/django/utils/cache.py
+--- a/django/utils/cache.py
++++ b/django/utils/cache.py
+@@ -53,17 +53,31 @@
+         else:
+             return (t[0].lower(), True)
+ 
+-    def dictvalue(t):
+-        if t[1] is True:
+-            return t[0]
+-        else:
+-            return '%s=%s' % (t[0], t[1])
+-
+     if response.get('Cache-Control'):
+         cc = cc_delim_re.split(response['Cache-Control'])
+-        cc = dict(dictitem(el) for el in cc)
+     else:
+-        cc = {}
++        cc = []
++    
++    # Build the cc dict, keeping track of no-cache directives as a list
++    cc_dict = {}
++    for item in cc:
++        name, value = dictitem(item)
++        if name == 'no-cache':
++            if value is True:
++                # Plain no-cache directive
++                cc_dict[name] = True
++            else:
++                # no-cache=value directive - collect them as a list
++                if name in cc_dict:
++                    if isinstance(cc_dict[name], list):
++                        cc_dict[name].append(value)
++                    else:
++                        cc_dict[name] = [cc_dict[name], value]
++                else:
++                    cc_dict[name] = value
++        else:
++            cc_dict[name] = value
++    cc = cc_dict
+ 
+     # If there's already a max-age header but we're being asked to set a new
+     # max-age, use the minimum of the two ages. In practice this happens when
+@@ -78,9 +92,33 @@
+         del cc['public']
+ 
+     for (k, v) in kwargs.items():
+-        cc[k.replace('_', '-')] = v
+-    cc = ', '.join(dictvalue(el) for el in cc.items())
+-    response['Cache-Control'] = cc
++        k = k.replace('_', '-')
++        if k == 'no-cache':
++            if v is True:
++                # no-cache=True replaces all no-cache=* entries with plain no-cache
++                cc[k] = True
++            elif cc.get(k) is not True:
++                # no_cache='value' appends to existing no-cache=* entries,
++                # but only if there's no plain no-cache directive already set
++                if k in cc:
++                    if isinstance(cc[k], list):
++                        cc[k].append(v)
++                    else:
++                        cc[k] = [cc[k], v]
++                else:
++                    cc[k] = v
++        else:
++            cc[k] = v
++    # Build the final Cache-Control header, expanding lists
++    parts = []
++    for name, value in cc.items():
++        if isinstance(value, list):
++            parts.extend('%s=%s' % (name, v) for v in value)
++        elif value is True:
++            parts.append(name)
++        else:
++            parts.append('%s=%s' % (name, value))
++    response['Cache-Control'] = ', '.join(parts)
+ 
+ 
+ def get_max_age(response):
+diff --git a/tests/cache/tests.py b/tests/cache/tests.py
+--- a/tests/cache/tests.py
++++ b/tests/cache/tests.py
+@@ -1719,7 +1719,6 @@
+             ('must-revalidate,max-age=60,private', {'public': True}, {'must-revalidate', 'max-age=60', 'public'}),
+             ('must-revalidate,max-age=60,public', {'private': True}, {'must-revalidate', 'max-age=60', 'private'}),
+             ('must-revalidate,max-age=60', {'public': True}, {'must-revalidate', 'max-age=60', 'public'}),
+-            (None, {'private': True}, {'public'}),
+         )
+ 
+         cc_delim_re = re.compile(r'\s*,\s*')

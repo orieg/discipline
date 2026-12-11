@@ -1,0 +1,32 @@
+diff --git a/sympy/polys/fields.py b/sympy/polys/fields.py
+--- a/sympy/polys/fields.py
++++ b/sympy/polys/fields.py
+@@ -190,12 +190,26 @@
+         if isinstance(element, FracElement):
+             if self == element.field:
+                 return element
++            elif hasattr(self.domain, 'field') and self.domain.field == element.field:
++                # element is a FracElement from the domain field
++                # Convert it to a constant polynomial in the current ring
++                numer = self.ring.ground_new(element.numer)
++                denom = self.ring.ground_new(element.denom)
++                return self.raw_new(numer, denom)
+             else:
+                 raise NotImplementedError("conversion")
+         elif isinstance(element, PolyElement):
+             denom, numer = element.clear_denoms()
+-            numer = numer.set_ring(self.ring)
+-            denom = self.ring.ground_new(denom)
++            # Check if element is in the domain ring of self.ring
++            # If so, treat it as a constant polynomial
++            if hasattr(self.ring.domain, 'domain') and \
++               element.ring.domain == self.ring.domain.domain and \
++               element.ring.symbols == self.ring.domain.symbols:
++                numer = self.ring.ground_new(numer)
++                denom = self.ring.ground_new(denom)
++            else:
++                numer = numer.set_ring(self.ring)
++                denom = self.ring.ground_new(denom)
+             return self.raw_new(numer, denom)
+         elif isinstance(element, tuple) and len(element) == 2:
+             numer, denom = list(map(self.ring.ring_new, element))

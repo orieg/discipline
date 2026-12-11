@@ -1,0 +1,48 @@
+diff --git a/django/utils/version.py b/django/utils/version.py
+--- a/django/utils/version.py
++++ b/django/utils/version.py
+@@ -77,18 +77,24 @@
+     This value isn't guaranteed to be unique, but collisions are very unlikely,
+     so it's sufficient for generating the development version numbers.
+     """
+-    repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+-    git_log = subprocess.run(
+-        'git log --pretty=format:%ct --quiet -1 HEAD',
+-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+-        shell=True, cwd=repo_dir, universal_newlines=True,
+-    )
++    try:
++        repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++    except NameError:
++        return None
++    try:
++        git_log = subprocess.run(
++            'git log --pretty=format:%ct --quiet -1 HEAD',
++            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
++            shell=True, cwd=repo_dir, universal_newlines=True,
++        )
++    except Exception:
++        return None
+     timestamp = git_log.stdout
+     try:
+         timestamp = datetime.datetime.utcfromtimestamp(int(timestamp))
+-    except ValueError:
++    except (ValueError, TypeError):
+         return None
+-    return timestamp.strftime('%Y%m%d%H%M%S')
++    return timestamp.strftime('%Y%m%d%H%M%S') if timestamp else None
+ 
+ 
+ def get_version_tuple(version):
+diff --git a/tests/version/tests.py b/tests/version/tests.py
+--- a/tests/version/tests.py
++++ b/tests/version/tests.py
+@@ -28,7 +28,7 @@
+         version_file = django.utils.version.__file__
+         try:
+             del django.utils.version.__file__
+-            self.assertIsNone(version_file)
++            self.assertIsNone(get_git_changeset())
+         finally:
+             django.utils.version.__file__ = version_file
+ 

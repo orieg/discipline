@@ -1,0 +1,73 @@
+diff --git a/django/core/management/commands/dumpdata.py b/django/core/management/commands/dumpdata.py
+--- a/django/core/management/commands/dumpdata.py
++++ b/django/core/management/commands/dumpdata.py
+@@ -1,4 +1,8 @@
++import bz2
++import gzip
++import os
+ import warnings
++import zipfile
+ 
+ from django.apps import apps
+ from django.core import serializers
+@@ -6,6 +10,18 @@
+ from django.core.management.utils import parse_apps_and_model_labels
+ from django.db import DEFAULT_DB_ALIAS, router
+ 
++HAS_BZ2 = True
++try:
++    import bz2  # NOQA
++except ImportError:
++    HAS_BZ2 = False
++
++try:
++    import lzma  # NOQA
++    HAS_LZMA = True
++except ImportError:
++    HAS_LZMA = False
++
+ 
+ class ProxyModelWarning(Warning):
+     pass
+@@ -184,7 +200,10 @@
+             if output and self.stdout.isatty() and options['verbosity'] > 0:
+                 progress_output = self.stdout
+                 object_count = sum(get_objects(count_only=True))
+-            stream = open(output, 'w') if output else None
++            if output:
++                stream = self.get_output_stream(output)
++            else:
++                stream = None
+             try:
+                 serializers.serialize(
+                     format, get_objects(), indent=indent,
+@@ -200,3 +219,29 @@
+             if show_traceback:
+                 raise
+             raise CommandError("Unable to serialize database: %s" % e)
++
++    def get_output_stream(self, output):
++        """
++        Return the output stream for compressed file handling.
++        """
++        ext = os.path.splitext(output)[1]
++        compression_formats = {
++            '.gz': gzip.open,
++        }
++        if HAS_BZ2:
++            compression_formats['.bz2'] = bz2.open
++        if HAS_LZMA:
++            compression_formats['.lzma'] = lzma.open
++            compression_formats['.xz'] = lzma.open
++        compression_func = compression_formats.get(ext)
++        if compression_func is None:
++            if ext == '.zip':
++                # zip is only used to read fixtures, not create them
++                warnings.warn(
++                    "Unsupported file extension (%s). Fixtures saved in '%s'."
++                    % (ext, os.path.splitext(os.path.basename(output))[0]),
++                    RuntimeWarning,
++                )
++                return open(os.path.splitext(output)[0], 'w')
++            return open(output, 'w')
++        return compression_func(output, 'wt')

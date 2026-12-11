@@ -1,0 +1,25 @@
+diff --git a/django/db/models/fields/json.py b/django/db/models/fields/json.py
+--- a/django/db/models/fields/json.py
++++ b/django/db/models/fields/json.py
+@@ -368,12 +368,19 @@
+     def as_oracle(self, compiler, connection):
+         if not self.rhs:
+             return HasKey(self.lhs.lhs, self.lhs.key_name).as_oracle(compiler, connection)
+-        return super().as_sql(compiler, connection)
++        lhs, lhs_params, lhs_key_transforms = self.lhs.preprocess_lhs(compiler, connection)
++        json_path = compile_json_path(lhs_key_transforms)
++        return (
++            'NOT JSON_EXISTS(%s, \'%%s\')' % lhs,
++            tuple(lhs_params) + (json_path,),
++        )
+ 
+     def as_sqlite(self, compiler, connection):
+         if not self.rhs:
+             return HasKey(self.lhs.lhs, self.lhs.key_name).as_sqlite(compiler, connection)
+-        return super().as_sql(compiler, connection)
++        lhs, params, key_transforms = self.lhs.preprocess_lhs(compiler, connection)
++        json_path = compile_json_path(key_transforms)
++        return 'JSON_TYPE(%s, %%s) IS NULL' % lhs, tuple(params) + (json_path,)
+ 
+ 
+ class KeyTransformIn(lookups.In):

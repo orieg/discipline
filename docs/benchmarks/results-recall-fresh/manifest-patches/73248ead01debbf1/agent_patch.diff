@@ -1,0 +1,16 @@
+diff --git a/django/views/debug.py b/django/views/debug.py
+--- a/django/views/debug.py
++++ b/django/views/debug.py
+@@ -394,7 +394,11 @@
+         # Get the exception and all its causes
+         exceptions = []
+         exc_value = self.exc_value
+-        while exc_value:
++        seen = set()
++        while exc_value is not None:
++            if id(exc_value) in seen:
++                break
++            seen.add(id(exc_value))
+             exceptions.append(exc_value)
+             exc_value = explicit_or_implicit_cause(exc_value)
+ 

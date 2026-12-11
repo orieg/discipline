@@ -1,0 +1,82 @@
+diff --git a/sphinx/util/inspect.py b/sphinx/util/inspect.py
+--- a/sphinx/util/inspect.py
++++ b/sphinx/util/inspect.py
+@@ -350,35 +350,68 @@
+         raise AttributeError(name) from exc
+ 
+ 
+-def object_description(object: Any) -> str:
++def object_description(object: Any, _seen: set | None = None) -> str:
+     """A repr() implementation that returns text safe to use in reST context."""
++    if _seen is None:
++        _seen = set()
++
++    obj_id = id(object)
+     if isinstance(object, dict):
++        # Handle recursive dict references
++        if obj_id in _seen:
++            return "dict(...)"
++        _seen.add(obj_id)
+         try:
+             sorted_keys = sorted(object)
+         except Exception:
++            _seen.discard(obj_id)
+             pass  # Cannot sort dict keys, fall back to generic repr
+         else:
+             items = ("%s: %s" %
+-                     (object_description(key), object_description(object[key]))
++                     (object_description(key, _seen), object_description(object[key], _seen))
+                      for key in sorted_keys)
+-            return "{%s}" % ", ".join(items)
++            result = "{%s}" % ", ".join(items)
++            _seen.discard(obj_id)
++            return result
++        return repr(object).replace('\n', ' ')
+     elif isinstance(object, set):
+         try:
+             sorted_values = sorted(object)
+         except TypeError:
+-            pass  # Cannot sort set values, fall back to generic repr
+-        else:
+-            return "{%s}" % ", ".join(object_description(x) for x in sorted_values)
++            # Cannot sort set values directly (e.g., mixed types, enums),
++            # fall back to sorting by object_description
++            sorted_values = sorted(object, key=object_description)
++        return "{%s}" % ", ".join(object_description(x, _seen) for x in sorted_values)
+     elif isinstance(object, frozenset):
+         try:
+             sorted_values = sorted(object)
+         except TypeError:
+-            pass  # Cannot sort frozenset values, fall back to generic repr
+-        else:
+-            return "frozenset({%s})" % ", ".join(object_description(x)
+-                                                 for x in sorted_values)
++            # Cannot sort frozenset values directly,
++            # fall back to sorting by object_description
++            sorted_values = sorted(object, key=object_description)
++        return "frozenset({%s})" % ", ".join(object_description(x, _seen)
++                                             for x in sorted_values)
+     elif isinstance(object, enum.Enum):
+         return f"{object.__class__.__name__}.{object.name}"
++    elif isinstance(object, list):
++        # Handle recursive list references
++        if obj_id in _seen:
++            return "list(...)"
++        _seen.add(obj_id)
++        result = "[%s]" % ", ".join(object_description(x, _seen) for x in object)
++        _seen.discard(obj_id)
++        return result
++    elif isinstance(object, tuple):
++        # Handle recursive tuple references (though tuples are immutable, they can still be cyclic)
++        if obj_id in _seen:
++            return "tuple(...)"
++        _seen.add(obj_id)
++        if len(object) == 1:
++            result = "(%s,)" % object_description(object[0], _seen)
++        else:
++            result = "(%s)" % ", ".join(object_description(x, _seen) for x in object)
++        _seen.discard(obj_id)
++        return result
+ 
+     try:
+         s = repr(object)

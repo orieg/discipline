@@ -1,0 +1,47 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -93,18 +93,37 @@
+     else:
+         kwargs = {}
+ 
+-    if env.config.python_use_unqualified_type_names:
++    # Handle . and ~ prefixes (like PyXrefMixin.make_xref does)
++    # . prefix: relative to current module
++    # ~ prefix: show short name, but use full path as target
++    if text.startswith(('.', '~')):
++        prefix, reftarget = text[0], text[1:]
++    else:
++        prefix, reftarget = None, text
++
++    if prefix == '.':
++        # Relative to current module
++        display = reftarget
++    elif prefix == '~':
++        # Show short name, use full path as target
++        display = reftarget.split('.')[-1]
++    elif env and env.config.python_use_unqualified_type_names:
+         # Note: It would be better to use qualname to describe the object to support support
+         # nested classes.  But python domain can't access the real python object because this
+         # module should work not-dynamically.
+-        shortname = text.split('.')[-1]
+-        contnodes: List[Node] = [pending_xref_condition('', shortname, condition='resolved'),
+-                                 pending_xref_condition('', text, condition='*')]
++        display = reftarget.split('.')[-1]
++    else:
++        # Use fully qualified name
++        display = reftarget
++
++    if env and env.config.python_use_unqualified_type_names:
++        contnodes: List[Node] = [pending_xref_condition('', display, condition='resolved'),
++                                 pending_xref_condition('', reftarget, condition='*')]
+     else:
+-        contnodes = [nodes.Text(text)]
++        contnodes = [nodes.Text(display)]
+ 
+     return pending_xref('', *contnodes,
+-                        refdomain='py', reftype=reftype, reftarget=text, **kwargs)
++                        refdomain='py', reftype=reftype, reftarget=reftarget, **kwargs)
+ 
+ 
+ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Node]:

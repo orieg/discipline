@@ -1,0 +1,138 @@
+diff --git a/django/utils/timesince.py b/django/utils/timesince.py
+--- a/django/utils/timesince.py
++++ b/django/utils/timesince.py
+@@ -24,23 +24,91 @@
+ )
+ 
+ 
+-def timesince(d, now=None, reversed=False, time_strings=None):
++def timesince_timedelta(delta, now=None, reversed=False, time_strings=None, depth=2):
++    """
++    Internal function that takes a timedelta and returns the formatted string.
++    This is extracted to allow for custom implementations.
++    """
++    if time_strings is None:
++        time_strings = TIME_STRINGS
++
++    if reversed:
++        delta = -delta
++
++    # ignore microseconds
++    since = delta.days * 24 * 60 * 60 + delta.seconds
++    if since <= 0:
++        # d is in the future compared to now, stop processing.
++        return avoid_wrapping(time_strings['minute'] % 0)
++
++    return _format_timedelta(since, time_strings, depth)
++
++
++def _format_timedelta(since, time_strings, depth):
++    """
++    Format a number of seconds into a human-readable string with the given depth.
++    """
++    # Calculate counts for each unit
++    counts = []
++    remainder = since
++    for seconds, name in TIMESINCE_CHUNKS:
++        count = remainder // seconds
++        remainder %= seconds
++        counts.append((count, name))
++
++    # Find first non-zero unit
++    first = None
++    for i, (count, name) in enumerate(counts):
++        if count != 0:
++            first = i
++            break
++
++    if first is None:
++        # All units are zero, shouldn't happen since since > 0
++        return avoid_wrapping(time_strings['minute'] % 0)
++
++    # Build result with up to `depth` adjacent units
++    result = avoid_wrapping(time_strings[counts[first][1]] % counts[first][0])
++    unit_count = 1  # We've already added the first unit
++
++    # Continue showing adjacent units up to depth
++    for i in range(first + 1, len(counts)):
++        if unit_count >= depth:
++            break
++        curr_count, curr_name = counts[i]
++        if curr_count != 0:
++            result += gettext(', ') + avoid_wrapping(time_strings[curr_name] % curr_count)
++            unit_count += 1
++        else:
++            # If this unit is 0, stop (units must be adjacent)
++            break
++
++    return result
++
++
++def timesince(d, now=None, reversed=False, time_strings=None, depth=2):
+     """
+     Take two datetime objects and return the time between d and now as a nicely
+     formatted string, e.g. "10 minutes". If d occurs after now, return
+     "0 minutes".
+ 
+     Units used are years, months, weeks, days, hours, and minutes.
+-    Seconds and microseconds are ignored.  Up to two adjacent units will be
+-    displayed.  For example, "2 weeks, 3 days" and "1 year, 3 months" are
++    Seconds and microseconds are ignored.  Up to ``depth`` adjacent units will be
++    displayed. For example, "2 weeks, 3 days" and "1 year, 3 months" are
+     possible outputs, but "2 weeks, 3 hours" and "1 year, 5 days" are not.
+ 
++    ``depth`` is an optional argument that controls how many time units are
++    displayed. Default is 2.
++
+     `time_strings` is an optional dict of strings to replace the default
+     TIME_STRINGS dict.
+ 
+     Adapted from
+     https://web.archive.org/web/20060617175230/http://blog.natbat.co.uk/archive/2003/Jun/14/time_since
+     """
++    if depth < 1:
++        raise ValueError('depth must be greater than 0.')
++
+     if time_strings is None:
+         time_strings = TIME_STRINGS
+ 
+@@ -56,7 +124,7 @@
+         d, now = now, d
+     delta = now - d
+ 
+-    # Deal with leapyears by subtracing the number of leapdays
++    # Deal with leapyears by subtracting the number of leapdays
+     leapdays = calendar.leapdays(d.year, now.year)
+     if leapdays != 0:
+         if calendar.isleap(d.year):
+@@ -65,27 +133,11 @@
+             leapdays += 1
+     delta -= datetime.timedelta(leapdays)
+ 
+-    # ignore microseconds
+-    since = delta.days * 24 * 60 * 60 + delta.seconds
+-    if since <= 0:
+-        # d is in the future compared to now, stop processing.
+-        return avoid_wrapping(time_strings['minute'] % 0)
+-    for i, (seconds, name) in enumerate(TIMESINCE_CHUNKS):
+-        count = since // seconds
+-        if count != 0:
+-            break
+-    result = avoid_wrapping(time_strings[name] % count)
+-    if i + 1 < len(TIMESINCE_CHUNKS):
+-        # Now get the second item
+-        seconds2, name2 = TIMESINCE_CHUNKS[i + 1]
+-        count2 = (since - (seconds * count)) // seconds2
+-        if count2 != 0:
+-            result += gettext(', ') + avoid_wrapping(time_strings[name2] % count2)
+-    return result
++    return timesince_timedelta(delta, time_strings=time_strings, depth=depth)
+ 
+ 
+-def timeuntil(d, now=None, time_strings=None):
++def timeuntil(d, now=None, time_strings=None, depth=2):
+     """
+     Like timesince, but return a string measuring the time until the given time.
+     """
+-    return timesince(d, now, reversed=True, time_strings=time_strings)
++    return timesince(d, now, reversed=True, time_strings=time_strings, depth=depth)

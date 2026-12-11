@@ -1,0 +1,21 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -538,6 +538,17 @@
+             raise TypeError("Model instances without primary key value are unhashable")
+         return hash(self.pk)
+ 
++    def __copy__(self):
++        """
++        Create a copy of the model instance with an independent _state.
++        """
++        cls = self.__class__
++        result = cls.__new__(cls)
++        result.__dict__.update(self.__dict__)
++        result._state = copy.copy(self._state)
++        result._state.fields_cache = self._state.fields_cache.copy()
++        return result
++
+     def __reduce__(self):
+         data = self.__getstate__()
+         data[DJANGO_VERSION_PICKLE_KEY] = django.__version__

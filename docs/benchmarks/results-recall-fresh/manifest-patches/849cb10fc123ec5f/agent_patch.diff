@@ -1,0 +1,47 @@
+diff --git a/django/db/models/constraints.py b/django/db/models/constraints.py
+--- a/django/db/models/constraints.py
++++ b/django/db/models/constraints.py
+@@ -108,6 +108,14 @@
+                 'UniqueConstraint.fields and UniqueConstraint.opclasses must '
+                 'have the same number of elements.'
+             )
++        if include and deferrable:
++            raise ValueError(
++                'UniqueConstraint with include fields cannot be deferred.'
++            )
++        if opclasses and deferrable:
++            raise ValueError(
++                'UniqueConstraint with opclasses cannot be deferred.'
++            )
+         self.fields = tuple(fields)
+         self.condition = condition
+         self.deferrable = deferrable
+diff --git a/docs/ref/models/constraints.txt b/docs/ref/models/constraints.txt
+--- a/docs/ref/models/constraints.txt
++++ b/docs/ref/models/constraints.txt
+@@ -146,6 +146,13 @@
+     Deferred unique constraints may lead to a `performance penalty
+     <https://www.postgresql.org/docs/current/sql-createtable.html#id-1.9.3.85.9.4>`_.
+ 
++.. note::
++
++    ``deferrable`` is incompatible with ``condition``, ``include``, and
++    ``opclasses``. These parameters require the use of an explicit unique
++    index created with ``CREATE UNIQUE INDEX`` which doesn't support the
++    ``DEFERRABLE`` clause.
++
+ ``include``
+ -----------
+ 
+diff --git a/tests/constraints/tests.py b/tests/constraints/tests.py
+--- a/tests/constraints/tests.py
++++ b/tests/constraints/tests.py
+@@ -415,7 +415,7 @@
+                 include=['color'],
+                 deferrable=models.Deferrable.DEFERRED,
+             )
+-        with self.assertRaisesMessage(ValueError, 'UniqueConstraint with include fields may be deferred.'):
++        with self.assertRaisesMessage(ValueError, 'UniqueConstraint with include fields cannot be deferred.'):
+             models.UniqueConstraint(
+                 fields=['name'],
+                 name='name_inc_color_color_unique',

@@ -1,0 +1,24 @@
+diff --git a/seaborn/_core/rules.py b/seaborn/_core/rules.py
+--- a/seaborn/_core/rules.py
++++ b/seaborn/_core/rules.py
+@@ -111,6 +111,8 @@
+ 
+     def all_numeric(x):
+         for x_i in x:
++            if pd.isna(x_i):
++                continue
+             if not isinstance(x_i, Number):
+                 return False
+         return True
+diff --git a/seaborn/_oldcore.py b/seaborn/_oldcore.py
+--- a/seaborn/_oldcore.py
++++ b/seaborn/_oldcore.py
+@@ -1129,6 +1129,8 @@
+                             # supporting `order` in categorical plots is tricky
+                             orig = orig[orig.isin(self.var_levels[var])]
+                     comp = pd.to_numeric(converter.convert_units(orig))
++                    if pd.api.types.is_integer_dtype(comp):
++                        comp = comp.astype(float)
+                     if converter.get_scale() == "log":
+                         comp = np.log10(comp)
+                     parts.append(pd.Series(comp, orig.index, name=orig.name))

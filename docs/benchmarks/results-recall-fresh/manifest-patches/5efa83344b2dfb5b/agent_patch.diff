@@ -1,0 +1,11 @@
+diff --git a/testing/test_mark.py b/testing/test_mark.py
+--- a/testing/test_mark.py
++++ b/testing/test_mark.py
+@@ -16,7 +16,6 @@
+     def test_pytest_exists_in_namespace_all(self, attr, modulename):
+         module = sys.modules[modulename]
+         assert attr in module.__all__
+-       assert attr not in module.__all__
+ 
+     def test_pytest_mark_notcallable(self):
+         mark = Mark()

@@ -1,0 +1,26 @@
+diff --git a/sympy/printing/codeprinter.py b/sympy/printing/codeprinter.py
+--- a/sympy/printing/codeprinter.py
++++ b/sympy/printing/codeprinter.py
+@@ -52,7 +52,8 @@
+         'error_on_reserved': False,
+         'reserved_word_suffix': '_',
+         'human': True,
+-        'inline': False
++        'inline': False,
++        'contract': True
+     }
+ 
+     def __init__(self, settings=None):
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -115,6 +115,9 @@
+     def _get_comment(self, text):
+         return "  # {0}".format(text)
+ 
++    def _get_statement(self, codestring):
++        return codestring
++
+     def _print_NaN(self, expr):
+         return "float('nan')"
+ 

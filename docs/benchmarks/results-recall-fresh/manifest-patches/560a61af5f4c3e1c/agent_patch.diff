@@ -1,0 +1,15 @@
+diff --git a/sphinx/domains/c.py b/sphinx/domains/c.py
+--- a/sphinx/domains/c.py
++++ b/sphinx/domains/c.py
+@@ -3813,8 +3813,9 @@
+         try:
+             name = parser.parse_xref_object()
+         except DefinitionError as e:
+-            logger.warning('Unparseable C cross-reference: %r\n%s', target, e,
+-                           location=node)
++            if "got keyword: " not in str(e):
++                logger.warning('Unparseable C cross-reference: %r\n%s', target, e,
++                               location=node)
+             return None, None
+         parentKey: LookupKey = node.get("c:parent_key", None)
+         rootSymbol = self.data['root_symbol']

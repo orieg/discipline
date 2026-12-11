@@ -1,0 +1,39 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -67,8 +67,17 @@
+     """Handle known read-only errors during rmtree.
+ 
+     The returned value is used only by our own tests.
++
++    In Python 3.12+, the exc argument is an exception instance (not a
++    tuple), see https://github.com/python/cpython/issues/102828.
+     """
+-    exctype, excvalue = exc[:2]
++    # Handle both the old-style (type, value, tb) tuple and
++    # the new-style (exception instance) for Python 3.12+.
++    if isinstance(exc, BaseException):
++        exctype = type(exc)
++        excvalue = exc
++    else:
++        exctype, excvalue, traceback = exc[:3]
+ 
+     # Another process removed the file in the middle of the "rm_rf" (xdist for example).
+     # More context: https://github.com/pytest-dev/pytest/issues/5974#issuecomment-543799018
+@@ -148,8 +157,14 @@
+     """Remove the path contents recursively, even if some elements
+     are read-only."""
+     path = ensure_extended_length_path(path)
+-    onerror = partial(on_rm_rf_error, start_path=path)
+-    shutil.rmtree(str(path), onerror=onerror)
++    # In Python 3.12+, the `onerror` parameter is deprecated in favor of
++    # `onexc`. See https://github.com/python/cpython/issues/102828.
++    if sys.version_info >= (3, 12):
++        onexc = partial(on_rm_rf_error, start_path=path)
++        shutil.rmtree(str(path), onexc=onexc)
++    else:
++        onerror = partial(on_rm_rf_error, start_path=path)
++        shutil.rmtree(str(path), onerror=onerror)
+ 
+ 
+ def find_prefixed(root: Path, prefix: str) -> Iterator[Path]:

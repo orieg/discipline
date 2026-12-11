@@ -1,0 +1,51 @@
+diff --git a/xarray/core/weighted.py b/xarray/core/weighted.py
+--- a/xarray/core/weighted.py
++++ b/xarray/core/weighted.py
+@@ -235,6 +235,17 @@
+ 
+ class DataArrayWeighted(Weighted["DataArray"]):
+     def _implementation(self, func, dim, **kwargs) -> "DataArray":
++        if dim is not None and dim is not ...:
++            if isinstance(dim, str):
++                dim = [dim]
++            else:
++                dim = list(dim)
++            missing_dims = [d for d in dim if d not in self.obj.dims]
++            if missing_dims:
++                raise ValueError(
++                    f"{self.obj.__class__.__name__}Weighted "
++                    f"does not contain the dimensions: {set(missing_dims)}"
++                )
+ 
+         dataset = self.obj._to_temp_dataset()
+         dataset = dataset.map(func, dim=dim, **kwargs)
+@@ -243,6 +254,17 @@
+ 
+ class DatasetWeighted(Weighted["Dataset"]):
+     def _implementation(self, func, dim, **kwargs) -> "Dataset":
++        if dim is not None and dim is not ...:
++            if isinstance(dim, str):
++                dim = [dim]
++            else:
++                dim = list(dim)
++            missing_dims = [d for d in dim if d not in self.obj.dims]
++            if missing_dims:
++                raise ValueError(
++                    f"{self.obj.__class__.__name__}Weighted "
++                    f"does not contain the dimensions: {set(missing_dims)}"
++                )
+ 
+         return self.obj.map(func, dim=dim, **kwargs)
+ 
+diff --git a/xarray/tests/test_weighted.py b/xarray/tests/test_weighted.py
+--- a/xarray/tests/test_weighted.py
++++ b/xarray/tests/test_weighted.py
+@@ -380,7 +380,7 @@
+ 
+     error_msg = (
+         f"{data.__class__.__name__}Weighted"
+-        " does not contain the dimensions: {'incorrect_dim'}"
++        " does not contain the dimensions: {'bad_dim'}"
+     )
+     with pytest.raises(ValueError, match=error_msg):
+         data.weighted(weights).mean("bad_dim")

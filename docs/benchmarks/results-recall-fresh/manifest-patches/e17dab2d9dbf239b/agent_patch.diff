@@ -1,0 +1,114 @@
+diff --git a/django/forms/widgets.py b/django/forms/widgets.py
+--- a/django/forms/widgets.py
++++ b/django/forms/widgets.py
+@@ -115,39 +115,85 @@
+         raise KeyError('Unknown media type "%s"' % name)
+ 
+     @staticmethod
+-    def merge(list_1, list_2):
++    def merge(*list_sets):
+         """
+-        Merge two lists while trying to keep the relative order of the elements.
++        Merge lists while trying to keep the relative order of the elements.
+         Warn if the lists have the same two elements in a different relative
+         order.
+ 
+         For static assets it can be important to have them included in the DOM
+         in a certain order. In JavaScript you may not be able to reference a
+         global or in CSS you might want to override a style.
++
++        The first argument is the first list, the second is the second list,
++        etc.
+         """
+-        # Start with a copy of list_1.
+-        combined_list = list(list_1)
+-        last_insert_index = len(list_1)
+-        # Walk list_2 in reverse, inserting each element into combined_list if
+-        # it doesn't already exist.
+-        for path in reversed(list_2):
+-            try:
+-                # Does path already exist in the list?
+-                index = combined_list.index(path)
+-            except ValueError:
+-                # Add path to combined_list since it doesn't exist.
+-                combined_list.insert(last_insert_index, path)
+-            else:
+-                if index > last_insert_index:
+-                    warnings.warn(
+-                        'Detected duplicate Media files in an opposite order:\n'
+-                        '%s\n%s' % (combined_list[last_insert_index], combined_list[index]),
+-                        MediaOrderConflictWarning,
+-                    )
+-                # path already exists in the list. Update last_insert_index so
+-                # that the following elements are inserted in front of this one.
+-                last_insert_index = index
+-        return combined_list
++        from django.utils.topological_sort import (
++            CyclicDependencyError, stable_topological_sort,
++        )
++
++        if not list_sets:
++            return []
++        if len(list_sets) == 1:
++            return list(list_sets[0])
++
++        # Build a set of all items in order of first appearance.
++        all_items = []
++        seen = set()
++        for list_set in list_sets:
++            for item in list_set:
++                if item not in seen:
++                    all_items.append(item)
++                    seen.add(item)
++
++        # Build dependency graph. For each list, each element depends on its
++        # predecessor in that list.
++        # graph[child] = set of items that must come before child
++        graph = {item: set() for item in all_items}
++        for list_set in list_sets:
++            for i in range(len(list_set) - 1):
++                parent, child = list_set[i], list_set[i + 1]
++                if parent != child:
++                    graph[child].add(parent)
++
++        # Use stable topological sort to merge the lists.
++        try:
++            return stable_topological_sort(all_items, graph)
++        except CyclicDependencyError:
++            # If there's a cycle, emit a warning and fall back to a simpler merge.
++            # Find the conflicting constraint by checking for each pair of items
++            # that they appear in both orders across different lists.
++            for i, list_1 in enumerate(list_sets):
++                for j, list_2 in enumerate(list_sets):
++                    if j <= i:
++                        continue
++                    # Check if any pair of items appears in opposite order
++                    for a in list_1:
++                        for b in list_1:
++                            if a == b:
++                                continue
++                            try:
++                                idx1_a = list_1.index(a)
++                                idx1_b = list_1.index(b)
++                                idx2_a = list_2.index(a)
++                                idx2_b = list_2.index(b)
++                                if (idx1_a < idx1_b) and (idx2_a > idx2_b):
++                                    warnings.warn(
++                                        'Detected duplicate Media files in an '
++                                        'opposite order: %s, %s' % (list_1, list_2),
++                                        MediaOrderConflictWarning,
++                                    )
++                                    # Return a simple merge for the non-conflicting case.
++                                    # This is a fallback; the result may not be optimal.
++                                    result = []
++                                    for item in all_items:
++                                        if item not in result:
++                                            result.append(item)
++                                    return result
++                            except ValueError:
++                                continue
++            # If we can't find the conflict, just return items in order of first appearance.
++            return list(all_items)
+ 
+     def __add__(self, other):
+         combined = Media()

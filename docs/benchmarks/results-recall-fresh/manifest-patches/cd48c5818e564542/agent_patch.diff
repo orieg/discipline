@@ -1,0 +1,36 @@
+diff --git a/sphinx/domains/c.py b/sphinx/domains/c.py
+--- a/sphinx/domains/c.py
++++ b/sphinx/domains/c.py
+@@ -61,6 +61,22 @@
+     '_Thread_local', 'thread_local',
+ ]
+ 
++
++# Pattern to detect if target starts with a C keyword
++# This is used to avoid unnecessary warnings for builtin types
++_is_keyword: Optional[re.Pattern] = None
++
++
++def _is_c_keyword(target: str) -> bool:
++    """Check if the target starts with a C keyword (builtin type)."""
++    global _is_keyword
++    if _is_keyword is None:
++        # Sort keywords by length descending to match longer ones first
++        keyword_pattern = '|'.join(sorted(_keywords, key=len, reverse=True))
++        # Match start of string or dot, optional whitespace, then keyword with word boundary
++        _is_keyword = re.compile(r'(?:^|\.)\s*(' + keyword_pattern + r')\b')
++    return _is_keyword.match(target) is not None
++
+ # these are ordered by preceedence
+ _expression_bin_ops = [
+     ['||', 'or'],
+@@ -3809,6 +3825,9 @@
+     def _resolve_xref_inner(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
+                             typ: str, target: str, node: pending_xref,
+                             contnode: Element) -> Tuple[Optional[Element], Optional[str]]:
++        # Skip parsing if target starts with a C keyword (builtin type)
++        if _is_c_keyword(target):
++            return None, None
+         parser = DefinitionParser(target, location=node, config=env.config)
+         try:
+             name = parser.parse_xref_object()

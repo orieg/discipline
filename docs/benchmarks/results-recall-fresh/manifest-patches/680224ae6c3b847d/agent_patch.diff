@@ -1,0 +1,72 @@
+diff --git a/django/contrib/admin/sites.py b/django/contrib/admin/sites.py
+--- a/django/contrib/admin/sites.py
++++ b/django/contrib/admin/sites.py
+@@ -18,6 +18,7 @@
+ from django.utils.module_loading import import_string
+ from django.utils.text import capfirst
+ from django.utils.translation import gettext as _, gettext_lazy
++from django.utils.decorators import method_decorator
+ from django.views.decorators.cache import never_cache
+ from django.views.decorators.common import no_append_slash
+ from django.views.decorators.csrf import csrf_protect
+@@ -357,7 +358,7 @@
+         """
+         return JavaScriptCatalog.as_view(packages=['django.contrib.admin'])(request)
+ 
+-    @never_cache
++    @method_decorator(never_cache)
+     def logout(self, request, extra_context=None):
+         """
+         Log out the user for the given HttpRequest.
+@@ -379,7 +380,7 @@
+         request.current_app = self.name
+         return LogoutView.as_view(**defaults)(request)
+ 
+-    @never_cache
++    @method_decorator(never_cache)
+     def login(self, request, extra_context=None):
+         """
+         Display the login form for the given HttpRequest.
+@@ -514,7 +515,7 @@
+ 
+         return app_list
+ 
+-    @never_cache
++    @method_decorator(never_cache)
+     def index(self, request, extra_context=None):
+         """
+         Display the main admin index page, which lists all of the installed
+diff --git a/django/views/decorators/cache.py b/django/views/decorators/cache.py
+--- a/django/views/decorators/cache.py
++++ b/django/views/decorators/cache.py
+@@ -1,5 +1,6 @@
+ from functools import wraps
+ 
++from django.http import HttpRequest
+ from django.middleware.cache import CacheMiddleware
+ from django.utils.cache import add_never_cache_headers, patch_cache_control
+ from django.utils.decorators import decorator_from_middleware_with_args
+@@ -28,6 +29,11 @@
+     def _cache_controller(viewfunc):
+         @wraps(viewfunc)
+         def _cache_controlled(request, *args, **kw):
++            if not isinstance(request, HttpRequest):
++                raise TypeError(
++                    "cache_control did receive an HttpRequest. If you are "
++                    "decorating a classmethod, be sure to use @method_decorator."
++                )
+             response = viewfunc(request, *args, **kw)
+             patch_cache_control(response, **kwargs)
+             return response
+@@ -41,6 +47,11 @@
+     """
+     @wraps(view_func)
+     def _wrapped_view_func(request, *args, **kwargs):
++        if not isinstance(request, HttpRequest):
++            raise TypeError(
++                "never_cache didn't receive an HttpRequest. If you are "
++                "decorating a classmethod, be sure to use @method_decorator."
++            )
+         response = view_func(request, *args, **kwargs)
+         add_never_cache_headers(response)
+         return response

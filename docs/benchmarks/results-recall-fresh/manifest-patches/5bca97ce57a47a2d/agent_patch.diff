@@ -1,0 +1,12 @@
+diff --git a/django/utils/numberformat.py b/django/utils/numberformat.py
+--- a/django/utils/numberformat.py
++++ b/django/utils/numberformat.py
+@@ -51,6 +51,8 @@
+             str_number = '{:f}'.format(number)
+     else:
+         str_number = str(number)
++        if 'e' in str_number or 'E' in str_number:
++            str_number = '{:f}'.format(Decimal(str_number))
+     if str_number[0] == '-':
+         sign = '-'
+         str_number = str_number[1:]

@@ -1,0 +1,46 @@
+diff --git a/sympy/integrals/integrals.py b/sympy/integrals/integrals.py
+--- a/sympy/integrals/integrals.py
++++ b/sympy/integrals/integrals.py
+@@ -141,6 +141,42 @@
+         if self.function.is_zero is False and got_none is False:
+             return False
+ 
++    def _eval_simplify(self, ratio=1.7, measure=None, rational=False, inverse=False):
++        from sympy.simplify.simplify import factor_sum
++        from sympy.core.function import expand
++        from sympy.core.mul import Mul
++
++        # split the function into adds
++        terms = Add.make_args(expand(self.function))
++        s_t = [] # Sum Terms
++        o_t = [] # Other Terms
++
++        for term in terms:
++            if term.has(Integral):
++                # if there is an embedded integral here
++                # it is of the form x * (Integral(whatever))
++                # hence we make a Mul out of it, and simplify all interior integral terms
++                subterms = Mul.make_args(expand(term))
++                out_terms = []
++                for subterm in subterms:
++                    # go through each term
++                    if isinstance(subterm, Integral):
++                        # if it's an integral, simplify it
++                        out_terms.append(subterm._eval_simplify())
++                    else:
++                        # otherwise, add it as is
++                        out_terms.append(subterm)
++
++                # turn it back into a Mul
++                s_t.append(Mul(*out_terms))
++            else:
++                o_t.append(term)
++
++        # next try to combine any interior integrals for further simplification
++        result = Add(*s_t, *o_t)
++
++        return factor_sum(result, limits=self.limits)
++
+     def transform(self, x, u):
+         r"""
+         Performs a change of variables from `x` to `u` using the relationship

@@ -1,0 +1,37 @@
+diff --git a/django/contrib/messages/storage/cookie.py b/django/contrib/messages/storage/cookie.py
+--- a/django/contrib/messages/storage/cookie.py
++++ b/django/contrib/messages/storage/cookie.py
+@@ -3,6 +3,7 @@
+ from django.conf import settings
+ from django.contrib.messages.storage.base import BaseStorage, Message
+ from django.core import signing
++from django.core.signing import b64_decode, b64_encode
+ from django.http import SimpleCookie
+ from django.utils.crypto import constant_time_compare, salted_hmac
+ from django.utils.safestring import SafeData, mark_safe
+@@ -154,7 +155,7 @@
+         if messages or encode_empty:
+             encoder = MessageEncoder()
+             value = encoder.encode(messages)
+-            return self.signer.sign(value)
++            return self.signer.sign(b64_encode(value.encode()).decode())
+ 
+     def _decode(self, data):
+         """
+@@ -174,9 +175,13 @@
+             decoded = self._legacy_decode(data)
+         if decoded:
+             try:
+-                return json.loads(decoded, cls=MessageDecoder)
+-            except json.JSONDecodeError:
+-                pass
++                return json.loads(b64_decode(decoded.encode()), cls=MessageDecoder)
++            except (json.JSONDecodeError, ValueError):
++                # Handle legacy format where data wasn't base64-encoded.
++                try:
++                    return json.loads(decoded, cls=MessageDecoder)
++                except json.JSONDecodeError:
++                    pass
+         # Mark the data as used (so it gets removed) since something was wrong
+         # with the data.
+         self.used = True

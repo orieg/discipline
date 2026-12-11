@@ -1,0 +1,79 @@
+diff --git a/sklearn/metrics/ranking.py b/sklearn/metrics/ranking.py
+--- a/sklearn/metrics/ranking.py
++++ b/sklearn/metrics/ranking.py
+@@ -217,7 +217,8 @@
+                                  sample_weight=sample_weight)
+ 
+ 
+-def roc_auc_score(y_true, y_score, average="macro", sample_weight=None):
++def roc_auc_score(y_true, y_score, average="macro", sample_weight=None,
++                  max_fpr=None):
+     """Compute Area Under the Receiver Operating Characteristic Curve (ROC AUC)
+     from prediction scores.
+ 
+@@ -257,6 +258,13 @@
+     sample_weight : array-like of shape = [n_samples], optional
+         Sample weights.
+ 
++    max_fpr : float, optional (default=None)
++        If not None, the standardized partial AUC [1]_ is computed.
++        It is computed as the area under the ROC curve up to a given
++        false positive rate (FPR) in the range [0, max_fpr].
++
++        .. versionadded:: 0.22
++
+     Returns
+     -------
+     auc : float
+@@ -269,6 +277,9 @@
+     .. [2] Fawcett T. An introduction to ROC analysis[J]. Pattern Recognition
+            Letters, 2006, 27(8):861-874.
+ 
++    .. [3] `V. J. Hodge, J. Austin, 2004. A survey of outlier detection
++            methodologies. <https://www.cs.cmu.edu/~vabhav/refs/hodge-austineoutlier.pdf>`_
++
+     See also
+     --------
+     average_precision_score : Area under the precision-recall curve
+@@ -285,6 +296,11 @@
+     0.75
+ 
+     """
++    if max_fpr is not None:
++        if max_fpr <= 0 or max_fpr > 1:
++            raise ValueError("max_fpr should be > 0 and <= 1, got: %r"
++                             % max_fpr)
++
+     def _binary_roc_auc_score(y_true, y_score, sample_weight=None):
+         if len(np.unique(y_true)) != 2:
+             raise ValueError("Only one class present in y_true. ROC AUC score "
+@@ -292,7 +308,28 @@
+ 
+         fpr, tpr, tresholds = roc_curve(y_true, y_score,
+                                         sample_weight=sample_weight)
+-        return auc(fpr, tpr)
++
++        if max_fpr is None:
++            return auc(fpr, tpr)
++
++        # Compute the partial AUC and correct for the McClish 1989 method
++        # Keep points where fpr <= max_fpr, then add max_fpr at the end
++        fpr_new = fpr[fpr <= max_fpr]
++        fpr_new = np.append(fpr_new, max_fpr)
++        tpr_new = tpr[fpr <= max_fpr]
++        # Interpolate tpr at the desired max_fpr
++        idx_out = np.argmax(fpr > max_fpr)
++        idx_in = idx_out - 1
++        fpr_interp = [fpr[idx_in], fpr[idx_out]]
++        tpr_interp = [tpr[idx_in], tpr[idx_out]]
++        tpr_new = np.append(tpr_new, np.interp(max_fpr, fpr_interp, tpr_interp))
++
++        partial_auc = auc(fpr_new, tpr_new)
++
++        # McClish correction (formula 5 from the pROC paper)
++        min_area = 0.5 * max_fpr ** 2
++        max_area = max_fpr
++        return 0.5 * (1 + (partial_auc - min_area) / (max_area - min_area))
+ 
+     y_type = type_of_target(y_true)
+     if y_type == "binary":

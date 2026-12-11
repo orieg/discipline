@@ -1,0 +1,45 @@
+diff --git a/sklearn/utils/multiclass.py b/sklearn/utils/multiclass.py
+--- a/sklearn/utils/multiclass.py
++++ b/sklearn/utils/multiclass.py
+@@ -164,6 +164,18 @@
+                 # see NEP 34
+                 y = xp.asarray(y, dtype=object)
+ 
++    # Handle object arrays that contain numeric types (e.g., from nullable
++    # pandas dtypes like Int64, Float64, boolean)
++    if not issparse(y) and y.dtype == object and hasattr(y, "flat") and y.size > 0:
++        first_elem = y.flat[0]
++        if isinstance(first_elem, bool):
++            # bool is a subclass of int in Python, need to handle separately
++            y = xp.asarray(y, dtype=bool)
++        elif isinstance(first_elem, (int, np.integer)):
++            y = xp.asarray(y, dtype=int)
++        elif isinstance(first_elem, (float, np.floating)):
++            y = xp.asarray(y, dtype=float)
++
+     if not (hasattr(y, "shape") and y.ndim == 2 and y.shape[1] > 1):
+         return False
+ 
+@@ -341,8 +353,20 @@
+         # 2-D empty array: [[]]
+         return "unknown"
+     if not issparse(y) and y.dtype == object and not isinstance(y.flat[0], str):
+-        # [obj_1] and not ["label_1"]
+-        return "unknown"
++        # Check if the object array contains numeric types (int, float, bool)
++        # This handles nullable pandas dtypes (Int64, Float64, boolean) which
++        # are converted to object dtype when converted to numpy arrays
++        first_elem = y.flat[0]
++        if isinstance(first_elem, bool):
++            # bool is a subclass of int in Python, need to handle separately
++            y = xp.asarray(y, dtype=bool)
++        elif isinstance(first_elem, (int, np.integer)):
++            y = xp.asarray(y, dtype=int)
++        elif isinstance(first_elem, (float, np.floating)):
++            y = xp.asarray(y, dtype=float)
++        else:
++            # [obj_1] and not ["label_1"]
++            return "unknown"
+ 
+     # Check if multioutput
+     if y.ndim == 2 and y.shape[1] > 1:

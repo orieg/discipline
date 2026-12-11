@@ -1,0 +1,35 @@
+diff --git a/django/db/models/constraints.py b/django/db/models/constraints.py
+--- a/django/db/models/constraints.py
++++ b/django/db/models/constraints.py
+@@ -103,6 +103,14 @@
+             raise ValueError('UniqueConstraint.include must be a list or tuple.')
+         if not isinstance(opclasses, (list, tuple)):
+             raise ValueError('UniqueConstraint.opclasses must be a list or tuple.')
++        if include and deferrable:
++            raise ValueError(
++                'UniqueConstraint with include fields cannot be deferred.'
++            )
++        if opclasses and deferrable:
++            raise ValueError(
++                'UniqueConstraint with opclasses cannot be deferred.'
++            )
+         if opclasses and len(fields) != len(opclasses):
+             raise ValueError(
+                 'UniqueConstraint.fields and UniqueConstraint.opclasses must '
+diff --git a/docs/ref/models/constraints.txt b/docs/ref/models/constraints.txt
+--- a/docs/ref/models/constraints.txt
++++ b/docs/ref/models/constraints.txt
+@@ -146,6 +146,13 @@
+     Deferred unique constraints may lead to a `performance penalty
+     <https://www.postgresql.org/docs/current/sql-createtable.html#id-1.9.3.85.9.4>`_.
+ 
++.. warning::
++
++    ``deferrable`` cannot be used together with :attr:`~UniqueConstraint.include`
++    or :attr:`~UniqueConstraint.opclasses` because these options require the
++    unique constraint to be created using ``CREATE UNIQUE INDEX`` which does
++    not support deferrable constraints.
++
+ ``include``
+ -----------
+ 

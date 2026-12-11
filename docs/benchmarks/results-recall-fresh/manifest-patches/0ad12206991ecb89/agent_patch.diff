@@ -1,0 +1,40 @@
+diff --git a/django/utils/log.py b/django/utils/log.py
+--- a/django/utils/log.py
++++ b/django/utils/log.py
+@@ -28,7 +28,7 @@
+     'formatters': {
+         'django.server': {
+             '()': 'django.utils.log.ServerFormatter',
+-            'format': '[{server_time}] {message}',
++            'format': '[{asctime}] {message}',
+             'style': '{',
+         }
+     },
+@@ -164,6 +164,11 @@
+         self.style = color_style()
+         super().__init__(*args, **kwargs)
+ 
++    def formatTime(self, record, datefmt=None):
++        if hasattr(record, 'server_time'):
++            return record.server_time
++        return super().formatTime(record, datefmt)
++
+     def format(self, record):
+         msg = record.msg
+         status_code = getattr(record, 'status_code', None)
+@@ -186,15 +191,9 @@
+                 # Any 5XX, or any other status code
+                 msg = self.style.HTTP_SERVER_ERROR(msg)
+ 
+-        if self.uses_server_time() and not hasattr(record, 'server_time'):
+-            record.server_time = self.formatTime(record, self.datefmt)
+-
+         record.msg = msg
+         return super().format(record)
+ 
+-    def uses_server_time(self):
+-        return self._fmt.find('{server_time}') >= 0
+-
+ 
+ def log_response(message, *args, response=None, request=None, logger=request_logger, level=None, exc_info=None):
+     """

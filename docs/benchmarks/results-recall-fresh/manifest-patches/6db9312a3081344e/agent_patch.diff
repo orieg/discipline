@@ -1,0 +1,127 @@
+diff --git a/pylint/checkers/base_checker.py b/pylint/checkers/base_checker.py
+--- a/pylint/checkers/base_checker.py
++++ b/pylint/checkers/base_checker.py
+@@ -16,7 +16,13 @@
+ from pylint.config.arguments_provider import _ArgumentsProvider
+ from pylint.constants import _MSG_ORDER, MAIN_CHECKER_NAME, WarningScope
+ from pylint.exceptions import InvalidMessageError
+-from pylint.interfaces import Confidence, IRawChecker, ITokenChecker, implements
++from pylint.interfaces import (
++    Confidence,
++    IChecker,
++    IRawChecker,
++    ITokenChecker,
++    implements,
++)
+ from pylint.message.message_definition import MessageDefinition
+ from pylint.typing import Options
+ from pylint.utils import get_rst_section, get_rst_title
+@@ -26,7 +32,7 @@
+ 
+ 
+ @functools.total_ordering
+-class BaseChecker(_ArgumentsProvider):
++class BaseChecker(IChecker, _ArgumentsProvider):
+ 
+     # checker name (you may reuse an existing one)
+     name: str = ""
+@@ -41,6 +47,13 @@
+ 
+     def __init__(self, linter: PyLinter) -> None:
+         """Checker instances should have the linter as argument."""
++        # TODO: 3.0: Remove deprecated __implements__ check # pylint: disable=fixme
++        if getattr(self.__class__, "__implements__", None):
++            warnings.warn(
++                "__implements__ on BaseChecker has been deprecated. "
++                "Inherit from the appropriate interface class instead.",
++                DeprecationWarning,
++            )
+         if self.name is not None:
+             self.name = self.name.lower()
+         self.linter = linter
+@@ -220,7 +233,7 @@
+         return None
+ 
+ 
+-class BaseTokenChecker(BaseChecker):
++class BaseTokenChecker(ITokenChecker, BaseChecker):
+     """Base class for checkers that want to have access to the token stream."""
+ 
+     @abc.abstractmethod
+@@ -229,7 +242,7 @@
+         raise NotImplementedError()
+ 
+ 
+-class BaseRawFileChecker(BaseChecker):
++class BaseRawFileChecker(IRawChecker, BaseChecker):
+     """Base class for checkers which need to parse the raw file."""
+ 
+     @abc.abstractmethod
+diff --git a/pylint/interfaces.py b/pylint/interfaces.py
+--- a/pylint/interfaces.py
++++ b/pylint/interfaces.py
+@@ -6,6 +6,7 @@
+ 
+ from __future__ import annotations
+ 
++import abc
+ import warnings
+ from collections import namedtuple
+ from tokenize import TokenInfo
+@@ -48,9 +49,17 @@
+ CONFIDENCE_LEVEL_NAMES = [i.name for i in CONFIDENCE_LEVELS]
+ 
+ 
+-class Interface:
++class Interface(abc.ABC):
+     """Base class for interfaces."""
+ 
++    def __init__(self) -> None:
++        warnings.warn(
++            "Interface and its subclasses have been deprecated and will be removed "
++            "in pylint 3.0. To use an interface, inherit from the appropriate base "
++            "class instead (e.g., BaseChecker, BaseReporter).",
++            DeprecationWarning,
++        )
++
+     @classmethod
+     def is_implemented_by(cls, instance):
+         with warnings.catch_warnings():
+diff --git a/pylint/reporters/base_reporter.py b/pylint/reporters/base_reporter.py
+--- a/pylint/reporters/base_reporter.py
++++ b/pylint/reporters/base_reporter.py
+@@ -6,9 +6,11 @@
+ 
+ import os
+ import sys
++import warnings
+ from typing import TYPE_CHECKING, TextIO
+ from warnings import warn
+ 
++from pylint.interfaces import IReporter
+ from pylint.message import Message
+ from pylint.reporters.ureports.nodes import Text
+ from pylint.utils import LinterStats
+@@ -18,7 +20,7 @@
+     from pylint.reporters.ureports.nodes import Section
+ 
+ 
+-class BaseReporter:
++class BaseReporter(IReporter):
+     """Base class for reporters.
+ 
+     symbols: show short symbolic names for messages.
+@@ -30,6 +32,13 @@
+     """Name of the reporter."""
+ 
+     def __init__(self, output: TextIO | None = None) -> None:
++        # TODO: 3.0: Remove deprecated __implements__ check # pylint: disable=fixme
++        if getattr(self.__class__, "__implements__", None):
++            warnings.warn(
++                "__implements__ on BaseReporter has been deprecated. "
++                "Inherit from the appropriate interface class instead.",
++                UserWarning,
++            )
+         self.linter: PyLinter
+         self.section = 0
+         self.out: TextIO = output or sys.stdout

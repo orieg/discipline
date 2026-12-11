@@ -1,0 +1,82 @@
+diff --git a/sympy/geometry/util.py b/sympy/geometry/util.py
+--- a/sympy/geometry/util.py
++++ b/sympy/geometry/util.py
+@@ -19,7 +19,7 @@
+ from .exceptions import GeometryError
+ from .point import Point, Point2D, Point3D
+ from sympy.core.containers import OrderedSet
+-from sympy.core.function import Function
++from sympy.core.function import (Function, expand_mul, expand_multinomial)
+ from sympy.core.sorting import ordered
+ from sympy.core.symbol import Symbol
+ from sympy.functions.elementary.miscellaneous import sqrt
+@@ -27,6 +27,55 @@
+ from sympy.utilities.iterables import is_sequence
+ 
+ 
++def _solve_linear(f, x):
++    r"""
++    Solve a linear equation for a symbol.
++
++    Explanation
++    ===========
++
++    This is a fast, specialized solver for linear equations that avoids
++    the overhead of the full ``solve`` function. It is designed to handle
++    cases where the target expression appears linearly in the equation.
++
++    Parameters
++    ==========
++
++    f : expression
++        The equation to solve (assumed to be equal to zero).
++    x : expression
++        The expression to solve for.
++
++    Returns
++    =======
++
++    The solution for x.
++
++    Raises
++    ======
++
++    AssertionError
++        If the equation is not linear in the target expression.
++    """
++    assert f.has_free(x)
++    b = f.subs(x, 0)
++    return -b/_mexpand(f - b).subs(x, 1)
++
++
++def _mexpand(expr, recursive=False):
++    # expand multinomials and then expand products; this may not always
++    # be sufficient to give a fully expanded expression (see
++    # test_issue_8247_8354 in test_arit)
++    if expr is None:
++        return
++    was = None
++    while was != expr:
++        was, expr = expr, expand_mul(expand_multinomial(expr))
++        if not recursive:
++            break
++    return expr
++
++
+ def find(x, equation):
+     """
+     Checks whether a Symbol matching ``x`` is present in ``equation``
+@@ -615,7 +664,12 @@
+     eq = eq.subs(f)
+     derivs = {}
+     for i in range(n):
+-        yp = solve(eq.diff(x), dydx)[0].subs(derivs)
++        d_eq = eq.diff(x)
++        if d_eq.has_free(dydx):
++            yp = _solve_linear(d_eq, dydx)
++        else:
++            yp = solve(d_eq, dydx)[0]
++        yp = yp.subs(derivs)
+         if i == n - 1:
+             return yp.subs([(v, k) for k, v in f.items()])
+         derivs[dydx] = yp

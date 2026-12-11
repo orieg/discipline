@@ -1,0 +1,13 @@
+diff --git a/sklearn/neural_network/_multilayer_perceptron.py b/sklearn/neural_network/_multilayer_perceptron.py
+--- a/sklearn/neural_network/_multilayer_perceptron.py
++++ b/sklearn/neural_network/_multilayer_perceptron.py
+@@ -574,6 +574,9 @@
+                     self.epsilon,
+                 )
+ 
++        if not incremental:
++            self.n_iter_ = 0
++
+         # early_stopping in partial_fit doesn't make sense
+         early_stopping = self.early_stopping and not incremental
+         if early_stopping:

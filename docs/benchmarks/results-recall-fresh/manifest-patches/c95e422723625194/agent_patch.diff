@@ -1,0 +1,47 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -1,6 +1,7 @@
+ import copy
+ import datetime
+ import inspect
++import uuid
+ from decimal import Decimal
+ 
+ from django.core.exceptions import EmptyResultSet, FieldError
+@@ -721,6 +722,35 @@
+     def get_group_by_cols(self, alias=None):
+         return []
+ 
++    def _resolve_output_field(self):
++        # Check if output_field was explicitly set
++        if 'output_field' in self.__dict__:
++            return self.output_field
++        value = self.value
++        if isinstance(value, bool):
++            return fields.BooleanField()
++        if isinstance(value, int):
++            return fields.IntegerField()
++        if isinstance(value, float):
++            return fields.FloatField()
++        if isinstance(value, str):
++            return fields.CharField()
++        if isinstance(value, bytes):
++            return fields.BinaryField()
++        if isinstance(value, datetime.datetime):
++            return fields.DateTimeField()
++        if isinstance(value, datetime.date):
++            return fields.DateField()
++        if isinstance(value, datetime.time):
++            return fields.TimeField()
++        if isinstance(value, datetime.timedelta):
++            return fields.DurationField()
++        if isinstance(value, Decimal):
++            return fields.DecimalField()
++        if isinstance(value, uuid.UUID):
++            return fields.UUIDField()
++        return None
++
+ 
+ class RawSQL(Expression):
+     def __init__(self, sql, params, output_field=None):

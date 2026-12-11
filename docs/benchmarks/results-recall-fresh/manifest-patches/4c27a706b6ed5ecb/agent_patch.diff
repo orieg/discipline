@@ -1,0 +1,14 @@
+diff --git a/django/utils/http.py b/django/utils/http.py
+--- a/django/utils/http.py
++++ b/django/utils/http.py
+@@ -118,6 +118,10 @@
+             )
+         elif isinstance(value, (str, bytes)):
+             query_val = value
++        elif not doseq:
++            # When doseq=False, convert the value to string directly,
++            # without iterating, to match urllib.parse.urlencode behavior.
++            query_val = value
+         else:
+             try:
+                 itr = iter(value)

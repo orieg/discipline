@@ -1,0 +1,27 @@
+diff --git a/sympy/functions/elementary/hyperbolic.py b/sympy/functions/elementary/hyperbolic.py
+--- a/sympy/functions/elementary/hyperbolic.py
++++ b/sympy/functions/elementary/hyperbolic.py
+@@ -495,6 +495,23 @@
+                 ])
+             ])
+ 
++    def _eval_is_zero(self):
++        # cosh(z) = 0 iff z = I*pi*(n + 1/2) for some integer n
++        arg = self.args[0]
++        # Check if arg is purely imaginary (Re(arg) = 0)
++        if arg.is_imaginary:
++            # arg = I*y, cosh(I*y) = cos(y), cos(y) = 0 when y = pi*(n + 1/2)
++            # Check if arg/I/pi - 1/2 is an integer
++            y = arg/S.ImaginaryUnit
++            if (y/pi - S.Half).is_integer:
++                return True
++        else:
++            # Check if arg is complex with Re(arg) = 0
++            re, im = arg.as_real_imag()
++            if re.is_zero:
++                if (im/pi - S.Half).is_integer:
++                    return True
++
+     def _eval_is_finite(self):
+         arg = self.args[0]
+         return arg.is_finite

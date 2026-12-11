@@ -1,0 +1,48 @@
+diff --git a/django/urls/resolvers.py b/django/urls/resolvers.py
+--- a/django/urls/resolvers.py
++++ b/django/urls/resolvers.py
+@@ -15,7 +15,7 @@
+ from django.conf import settings
+ from django.core.checks import Error, Warning
+ from django.core.checks.urls import check_resolver
+-from django.core.exceptions import ImproperlyConfigured
++from django.core.exceptions import ImproperlyConfigured, ViewDoesNotExist
+ from django.utils.datastructures import MultiValueDict
+ from django.utils.functional import cached_property
+ from django.utils.http import RFC3986_SUBDELIMS, escape_leading_slashes
+@@ -405,7 +405,23 @@
+         # All handlers take (request, exception) arguments except handler500
+         # which takes (request).
+         for status_code, num_parameters in [(400, 2), (403, 2), (404, 2), (500, 1)]:
+-            handler, param_dict = self.resolve_error_handler(status_code)
++            callback = getattr(self.urlconf_module, 'handler%s' % status_code, None)
++            if not callback:
++                # No handler specified in file; use default handlers.
++                from django.conf import urls
++                callback = getattr(urls, 'handler%s' % status_code)
++            if callback is None:
++                continue
++            try:
++                handler = get_callable(callback)
++            except (ImportError, ViewDoesNotExist) as e:
++                messages.append(Error(
++                    "The custom handler%s view '%s' could not be imported."
++                    % (status_code, callback),
++                    str(e),
++                    id='urls.E008',
++                ))
++                continue
+             signature = inspect.signature(handler)
+             args = [None] * num_parameters
+             try:
+diff --git a/tests/check_framework/urls/bad_error_handlers_invalid_path.py b/tests/check_framework/urls/bad_error_handlers_invalid_path.py
+new file mode 100644
+--- /dev/null
++++ b/tests/check_framework/urls/bad_error_handlers_invalid_path.py
+@@ -0,0 +1,6 @@
++urlpatterns = []
++
++handler400 = 'django.views.bad_handler'
++handler403 = 'django.invalid_module.bad_handler'
++handler404 = 'invalid_module.bad_handler'
++handler500 = 'django'

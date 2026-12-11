@@ -1,0 +1,66 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -754,6 +754,62 @@
+         return '{0}({1})'.format(self._module_format('numpy.block'),
+                                  self._print(expr.args[0].tolist()))
+ 
++    def _print_ZeroMatrix(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.zeros'),
++                           self._print(expr.shape))
++
++    def _print_OneMatrix(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.ones'),
++                           self._print(expr.shape))
++
++    def _print_Lambda(self, expr):
++        signature = expr.signature
++        if len(signature) == 1:
++            sig_str = self._print(signature[0])
++        else:
++            sig_str = ', '.join(self._print(s) for s in signature)
++        return 'lambda %s: %s' % (sig_str, self._print(expr.expr))
++
++    def _print_FunctionMatrix(self, expr):
++        return "%s(%s, %s)" % (self._module_format('numpy.fromfunction'),
++                               self._print(expr.lamda),
++                               self._print(expr.shape))
++
++    def _print_HadamardProduct(self, expr):
++        return self._expand_fold_binary_op('numpy.multiply', expr.args)
++
++    def _print_KroneckerProduct(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.kron'),
++                           ', '.join(self._print(i) for i in expr.args))
++
++    def _print_Adjoint(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.conjugate'),
++                           "%s(%s)" % (self._module_format('numpy.transpose'),
++                                       self._print(expr.arg)))
++
++    def _print_Transpose(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.transpose'),
++                           self._print(expr.arg))
++
++    def _print_DiagonalOf(self, expr):
++        return "%s(%s, (-1, 1))" % (
++            self._module_format('numpy.reshape'),
++            self._print_Diagonal(expr.arg))
++
++    def _print_Diagonal(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.diag'),
++                           self._print(expr))
++
++    def _print_DiagMatrix(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.diagflat'),
++                           self._print(expr.vector))
++
++    def _print_DiagonalMatrix(self, expr):
++        return "%s(%s, %s)" % (
++            self._module_format('numpy.multiply'),
++            self._print(expr.arg),
++            self._print_Identity(expr))
++
+     def _print_CodegenArrayTensorProduct(self, expr):
+         array_list = [j for i, arg in enumerate(expr.args) for j in
+                 (self._print(arg), "[%i, %i]" % (2*i, 2*i+1))]

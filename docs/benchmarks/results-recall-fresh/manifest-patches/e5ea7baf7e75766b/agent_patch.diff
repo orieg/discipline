@@ -1,0 +1,15 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -1071,6 +1071,11 @@
+         sql = template % template_params
+         return sql, sql_params
+ 
++    def get_group_by_cols(self):
++        # Subqueries don't need to be grouped by since they're scalar
++        # subqueries that return a single value per row.
++        return []
++
+     def _prepare(self, output_field):
+         # This method will only be called if this instance is the "rhs" in an
+         # expression: the wrapping () must be removed (as the expression that

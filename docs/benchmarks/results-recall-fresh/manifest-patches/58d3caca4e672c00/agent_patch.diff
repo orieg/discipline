@@ -1,0 +1,21 @@
+diff --git a/sklearn/feature_extraction/text.py b/sklearn/feature_extraction/text.py
+--- a/sklearn/feature_extraction/text.py
++++ b/sklearn/feature_extraction/text.py
+@@ -307,6 +307,17 @@
+     def build_analyzer(self):
+         """Return a callable that handles preprocessing and tokenization"""
+         if callable(self.analyzer):
++            if self.input in ("file", "filename"):
++                analyzer = self.analyzer
++
++                def callable_analyzer(doc):
++                    try:
++                        return analyzer(self.decode(doc))
++                    except (FileNotFoundError, AttributeError) as e:
++                        raise ValueError(str(e)) from e
++
++                return callable_analyzer
++
+             return self.analyzer
+ 
+         preprocess = self.build_preprocessor()

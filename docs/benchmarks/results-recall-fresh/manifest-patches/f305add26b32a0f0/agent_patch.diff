@@ -1,0 +1,167 @@
+diff --git a/django/utils/timesince.py b/django/utils/timesince.py
+--- a/django/utils/timesince.py
++++ b/django/utils/timesince.py
+@@ -24,23 +24,71 @@
+ )
+ 
+ 
+-def timesince(d, now=None, reversed=False, time_strings=None):
++def timesince_chunks(d, now=None):
++    """
++    Return a list of time chunks for the given time difference.
++
++    This function is extracted from timesince() to allow custom implementations.
++    Returns a list of (count, name) tuples, where count is the number of units
++    and name is the unit name (e.g., 'year', 'month', etc.).
++    """
++    # Convert datetime.date to datetime.datetime for comparison.
++    if not isinstance(d, datetime.datetime):
++        d = datetime.datetime(d.year, d.month, d.day)
++    if now and not isinstance(now, datetime.datetime):
++        now = datetime.datetime(now.year, now.month, now.day)
++
++    now = now or datetime.datetime.now(utc if is_aware(d) else None)
++
++    # Deal with leapyears by subtracting the number of leapdays
++    delta = now - d
++    leapdays = calendar.leapdays(d.year, now.year)
++    if leapdays != 0:
++        if calendar.isleap(d.year):
++            leapdays -= 1
++        elif calendar.isleap(now.year):
++            leapdays += 1
++    delta -= datetime.timedelta(leapdays)
++
++    # ignore microseconds
++    since = int(delta.total_seconds())
++    if since <= 0:
++        return [(0, 'minute')]
++
++    # Build the list of (count, name) for each chunk
++    chunks = []
++    remaining = since
++    for seconds, name in TIMESINCE_CHUNKS:
++        count = remaining // seconds
++        if count != 0 or chunks:
++            chunks.append((count, name))
++            remaining %= seconds
++
++    return chunks
++
++
++def timesince(d, now=None, reversed=False, time_strings=None, depth=2):
+     """
+     Take two datetime objects and return the time between d and now as a nicely
+     formatted string, e.g. "10 minutes". If d occurs after now, return
+     "0 minutes".
+ 
+     Units used are years, months, weeks, days, hours, and minutes.
+-    Seconds and microseconds are ignored.  Up to two adjacent units will be
++    Seconds and microseconds are ignored.  Up to ``depth`` adjacent units will be
+     displayed.  For example, "2 weeks, 3 days" and "1 year, 3 months" are
+     possible outputs, but "2 weeks, 3 hours" and "1 year, 5 days" are not.
+ 
++    ``depth`` defaults to 2. A depth of 1 displays only the first unit,
++    a depth of 3 displays up to 3 adjacent units, etc.
++
+     `time_strings` is an optional dict of strings to replace the default
+     TIME_STRINGS dict.
+ 
+     Adapted from
+     https://web.archive.org/web/20060617175230/http://blog.natbat.co.uk/archive/2003/Jun/14/time_since
+     """
++    if depth < 1:
++        raise ValueError('depth must be greater than 0.')
+     if time_strings is None:
+         time_strings = TIME_STRINGS
+ 
+@@ -54,9 +102,15 @@
+ 
+     if reversed:
+         d, now = now, d
+-    delta = now - d
+ 
+-    # Deal with leapyears by subtracing the number of leapdays
++    # ignore microseconds
++    since = (now - d).days * 24 * 60 * 60 + (now - d).seconds
++    if since <= 0:
++        # d is in the future compared to now, stop processing.
++        return avoid_wrapping(time_strings['minute'] % 0)
++
++    # Deal with leapyears by subtracting the number of leapdays
++    delta = now - d
+     leapdays = calendar.leapdays(d.year, now.year)
+     if leapdays != 0:
+         if calendar.isleap(d.year):
+@@ -64,28 +118,55 @@
+         elif calendar.isleap(now.year):
+             leapdays += 1
+     delta -= datetime.timedelta(leapdays)
++    since = int(delta.total_seconds())
+ 
+-    # ignore microseconds
+-    since = delta.days * 24 * 60 * 60 + delta.seconds
+     if since <= 0:
+-        # d is in the future compared to now, stop processing.
+         return avoid_wrapping(time_strings['minute'] % 0)
+-    for i, (seconds, name) in enumerate(TIMESINCE_CHUNKS):
+-        count = since // seconds
+-        if count != 0:
++
++    # Build the list of (count, name) for each chunk
++    chunks = []
++    remaining = since
++    for seconds, name in TIMESINCE_CHUNKS:
++        count = remaining // seconds
++        if count != 0 or chunks:
++            chunks.append((count, name))
++            remaining %= seconds
++
++    # If chunks is empty, it means since was 0 or negative
++    if not chunks:
++        return avoid_wrapping(time_strings['minute'] % 0)
++
++    # Filter to show only up to depth adjacent units
++    result = []
++    for count, name in chunks:
++        if count == 0:
++            # This is a zero chunk - it breaks the adjacency chain
++            # unless we haven't started showing yet
++            if result:
++                break
++            continue
++        # Check if this chunk is adjacent to the last one
++        if result:
++            # Check adjacency by comparing unit indices
++            last_idx = next(j for j, (_, n) in enumerate(chunks) if n == result[-1][1])
++            current_idx = next(j for j, (_, n) in enumerate(chunks) if n == name)
++            if current_idx != last_idx + 1:
++                # Not adjacent, stop
++                break
++        result.append((count, name))
++        if len(result) >= depth:
+             break
+-    result = avoid_wrapping(time_strings[name] % count)
+-    if i + 1 < len(TIMESINCE_CHUNKS):
+-        # Now get the second item
+-        seconds2, name2 = TIMESINCE_CHUNKS[i + 1]
+-        count2 = (since - (seconds * count)) // seconds2
+-        if count2 != 0:
+-            result += gettext(', ') + avoid_wrapping(time_strings[name2] % count2)
+-    return result
++
++    # Format the result
++    output = []
++    for count, name in result:
++        output.append(avoid_wrapping(time_strings[name] % count))
++
++    return gettext(', ').join(output) if output else avoid_wrapping(time_strings['minute'] % 0)
+ 
+ 
+-def timeuntil(d, now=None, time_strings=None):
++def timeuntil(d, now=None, time_strings=None, depth=2):
+     """
+     Like timesince, but return a string measuring the time until the given time.
+     """
+-    return timesince(d, now, reversed=True, time_strings=time_strings)
++    return timesince(d, now, reversed=True, time_strings=time_strings, depth=depth)

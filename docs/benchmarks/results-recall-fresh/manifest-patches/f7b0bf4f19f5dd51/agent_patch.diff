@@ -1,0 +1,43 @@
+diff --git a/django/contrib/syndication/views.py b/django/contrib/syndication/views.py
+--- a/django/contrib/syndication/views.py
++++ b/django/contrib/syndication/views.py
+@@ -86,6 +86,39 @@
+                 code = attr.__code__
+             except AttributeError:
+                 code = attr.__call__.__code__
++            # If co_argcount is not 2, the method might be decorated with
++            # @functools.wraps. In that case, follow the __wrapped__ chain
++            # to find the original function's co_argcount.
++            if code.co_argcount != 2:
++                # Determine which attribute to check for __wrapped__
++                if hasattr(attr, "__wrapped__"):
++                    callable_func = attr
++                elif hasattr(attr, "__call__") and hasattr(attr.__call__, "__wrapped__"):
++                    callable_func = attr.__call__
++                else:
++                    callable_func = None
++
++                if callable_func is not None:
++                    original_func = callable_func
++                    while hasattr(original_func, "__wrapped__"):
++                        original_func = original_func.__wrapped__
++                    try:
++                        code = original_func.__code__
++                    except AttributeError:
++                        code = original_func.__call__.__code__
++                elif code.co_flags & 0x4:  # CO_VARARGS, i.e. *args
++                    # Determine the name of the decorator for the error message
++                    try:
++                        decorator_name = attr.__name__
++                    except AttributeError:
++                        try:
++                            decorator_name = attr.__call__.__name__
++                        except AttributeError:
++                            decorator_name = type(attr).__name__
++                    raise ImproperlyConfigured(
++                        f"Feed method '{attname}' decorated by '{decorator_name}' "
++                        "needs to use @functools.wraps."
++                    )
+             if code.co_argcount == 2:  # one argument is 'self'
+                 return attr(obj)
+             else:

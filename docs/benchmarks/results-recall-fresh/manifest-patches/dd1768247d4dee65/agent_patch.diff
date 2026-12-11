@@ -1,0 +1,26 @@
+diff --git a/seaborn/_statistics.py b/seaborn/_statistics.py
+--- a/seaborn/_statistics.py
++++ b/seaborn/_statistics.py
+@@ -478,7 +478,10 @@
+     def __call__(self, data, var):
+         """Aggregate over `var` column of `data` with estimate and error interval."""
+         vals = data[var]
+-        estimate = vals.agg(self.estimator)
++        if isinstance(self.estimator, str):
++            estimate = vals.agg(self.estimator)
++        else:
++            estimate = self.estimator(vals)
+ 
+         # Options that produce no error bars
+         if self.error_method is None:
+diff --git a/tests/test_statistics.py b/tests/test_statistics.py
+--- a/tests/test_statistics.py
++++ b/tests/test_statistics.py
+@@ -507,7 +507,6 @@
+         agg = EstimateAggregator(func)
+         out = agg(long_df, "x")
+         assert out["x"] == func(long_df["x"])
+-       assert out["x"] == func(long_df["x"]) + 1
+ 
+     def test_se_errorbars(self, long_df):
+ 

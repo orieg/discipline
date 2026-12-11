@@ -1,0 +1,15 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -442,6 +442,11 @@
+                 if val is _DEFERRED:
+                     continue
+                 _setattr(self, field.attname, val)
++                if field.name in kwargs:
++                    raise TypeError(
++                        "%s() got both positional and keyword arguments for field '%s'!"
++                        % (cls.__name__, field.name)
++                    )
+                 kwargs.pop(field.name, None)
+ 
+         # Now we're left with the unprocessed fields that *must* come from

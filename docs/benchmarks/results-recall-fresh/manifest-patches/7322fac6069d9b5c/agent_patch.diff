@@ -1,0 +1,40 @@
+diff --git a/xarray/core/accessor_str.py b/xarray/core/accessor_str.py
+--- a/xarray/core/accessor_str.py
++++ b/xarray/core/accessor_str.py
+@@ -104,7 +104,7 @@
+         else:
+             return self.get(key)
+ 
+-    def get(self, i):
++    def get(self, i, default=None):
+         """
+         Extract element from indexable in each element in the array.
+ 
+@@ -120,8 +120,16 @@
+         -------
+         items : array of objects
+         """
+-        obj = slice(-1, None) if i == -1 else slice(i, i + 1)
+-        return self._apply(lambda x: x[obj])
++        if default is None:
++            default = self._obj.dtype.type("")
++
++        def f(x):
++            if len(x) > i >= -len(x):
++                obj = slice(-1, None) if i == -1 else slice(i, i + 1)
++                return x[obj]
++            return default
++
++        return self._apply(f)
+ 
+     def slice(self, start=None, stop=None, step=None):
+         """
+@@ -688,7 +696,7 @@
+         -------
+         wrapped : same type as values
+         """
+-        tw = textwrap.TextWrapper(width=width)
++        tw = textwrap.TextWrapper(width=width, **kwargs)
+         f = lambda x: "\n".join(tw.wrap(x))
+         return self._apply(f)
+ 

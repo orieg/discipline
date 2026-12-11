@@ -1,0 +1,109 @@
+diff --git a/sklearn/metrics/_plot/common.py b/sklearn/metrics/_plot/common.py
+new file mode 100644
+--- /dev/null
++++ b/sklearn/metrics/_plot/common.py
+@@ -0,0 +1,90 @@
++"""Common functionality for curve display classes."""
++
++from sklearn.base import is_classifier
++from sklearn.utils._response import _get_response_values_binary
++from sklearn.utils.multiclass import type_of_target
++from sklearn.utils.validation import check_is_fitted
++
++
++def _check_curve_display_input(estimator, y):
++    """Validate input for curve display classes.
++    
++    This function validates that:
++    1. The estimator is a binary classifier
++    2. The target `y` is binary
++    
++    Parameters
++    ----------
++    estimator : estimator instance
++        Fitted classifier.
++        
++    y : array-like of shape (n_samples,)
++        Target values.
++        
++    Raises
++    ------
++    ValueError
++        If the estimator is not a binary classifier or if `y` is not binary.
++    """
++    check_is_fitted(estimator)
++    
++    if not is_classifier(estimator):
++        raise ValueError(
++            f"Expected 'estimator' to be a binary classifier. Got {estimator.__class__.__name__} instead."
++        )
++    elif len(estimator.classes_) != 2:
++        raise ValueError(
++            f"Expected 'estimator' to be a binary classifier. Got {len(estimator.classes_)} classes instead."
++        )
++    
++    target_type = type_of_target(y)
++    if target_type != "binary":
++        raise ValueError(
++            f"The target y is not binary. Got {target_type} type of target."
++        )
++
++
++def _get_response_values(
++    estimator,
++    X,
++    y,
++    response_method="auto",
++    pos_label=None,
++):
++    """Get response values for curve display.
++    
++    This is a wrapper around `_get_response_values_binary` that first
++    validates the input data.
++    
++    Parameters
++    ----------
++    estimator : estimator instance
++        Fitted binary classifier.
++        
++    X : {array-like, sparse matrix} of shape (n_samples, n_features)
++        Input values.
++        
++    y : array-like of shape (n_samples,)
++        Target values.
++        
++    response_method : {'predict_proba', 'decision_function', 'auto'}, \
++            default='auto'
++        Specifies whether to use :term:`predict_proba` or
++        :term:`decision_function` as the target response.
++        
++    pos_label : str or int, default=None
++        The class considered as the positive class.
++        
++    Returns
++    -------
++    y_pred : ndarray of shape (n_samples,)
++        Target scores.
++        
++    pos_label : str or int
++        The class considered as the positive class.
++    """
++    _check_curve_display_input(estimator, y)
++    
++    return _get_response_values_binary(
++        estimator, X, response_method, pos_label=pos_label
++    )
+diff --git a/sklearn/metrics/_plot/roc_curve.py b/sklearn/metrics/_plot/roc_curve.py
+--- a/sklearn/metrics/_plot/roc_curve.py
++++ b/sklearn/metrics/_plot/roc_curve.py
+@@ -1,9 +1,9 @@
+ from .. import auc
+ from .. import roc_curve
+ from .._base import _check_pos_label_consistency
++from .common import _get_response_values
+ 
+ from ...utils import check_matplotlib_support
+-from ...utils._response import _get_response_values_binary
+ 
+ 
+ class RocCurveDisplay:

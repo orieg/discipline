@@ -1,0 +1,191 @@
+diff --git a/xarray/__init__.py b/xarray/__init__.py
+--- a/xarray/__init__.py
++++ b/xarray/__init__.py
+@@ -16,7 +16,7 @@
+ from .core.alignment import align, broadcast
+ from .core.combine import combine_by_coords, combine_nested
+ from .core.common import ALL_DIMS, full_like, ones_like, zeros_like
+-from .core.computation import apply_ufunc, corr, cov, dot, polyval, unify_chunks, where
++from .core.computation import apply_ufunc, corr, cov, cross, dot, polyval, unify_chunks, where
+ from .core.concat import concat
+ from .core.dataarray import DataArray
+ from .core.dataset import Dataset
+@@ -57,6 +57,7 @@
+     "combine_nested",
+     "concat",
+     "decode_cf",
++    "cross",
+     "dot",
+     "cov",
+     "corr",
+diff --git a/xarray/core/computation.py b/xarray/core/computation.py
+--- a/xarray/core/computation.py
++++ b/xarray/core/computation.py
+@@ -1518,6 +1518,167 @@
+     return result.transpose(*all_dims, missing_dims="ignore")
+ 
+ 
++def cross(a, b, dim=None, **kwargs):
++    """Return the vector cross product of two (arrays of) vectors.
++
++    The cross product of `a` and `b` in :math:`R^3` is a vector perpendicular
++    to both `a` and `b`.  If `a` and `b` are arrays of vectors, the vectors
++    are defined by the last axis of `a` and `b` by default. The dimension
++    specified by `dim` must have size 2 or 3.
++
++    Parameters
++    ----------
++    a, b : DataArray or Variable
++        Inputs with at least one common dimension.
++    dim : str
++        The dimension over which to compute the cross product. This dimension
++        must have size 2 or 3 in both inputs. If the size is 2, the third
++        component is assumed to be zero.
++    **kwargs : dict
++        Additional keyword arguments passed to numpy.cross.
++
++    Returns
++    -------
++    DataArray
++        The cross product.
++
++    See Also
++    --------
++    numpy.cross
++
++    Examples
++    --------
++    >>> a = xr.DataArray([1, 2, 3], dims="x")
++    >>> b = xr.DataArray([4, 5, 6], dims="x")
++    >>> xr.cross(a, b, dim="x")
++    <xarray.DataArray (x: 3)>
++    array([-3,  6, -3])
++    Dimensions without coordinates: x
++
++    >>> a = xr.DataArray(np.arange(6).reshape(2, 3), dims=["y", "x"])
++    >>> b = xr.DataArray(np.arange(6, 12).reshape(2, 3), dims=["y", "x"])
++    >>> xr.cross(a, b, dim="x")
++    <xarray.DataArray (y: 2, x: 3)>
++    array([[  3,  -6,   3],
++           [  3,  -6,   3]])
++    Dimensions without coordinates: y, x
++
++    >>> a = xr.DataArray([1, 2], dims="x")
++    >>> b = xr.DataArray([3, 4], dims="x")
++    >>> xr.cross(a, b, dim="x")
++    <xarray.DataArray ()>
++    array(-2)
++    """
++    from .dataarray import DataArray
++    from .variable import Variable
++
++    if dim is None:
++        raise ValueError("dim is required for cross product")
++
++    # Validate inputs
++    if not isinstance(a, (Variable, DataArray)):
++        raise TypeError(
++            f"xr.cross only accepts xr.DataArray or xr.Variable, "
++            f"got {type(a).__name__} and {type(b).__name__}."
++        )
++
++    if dim not in a.dims:
++        raise ValueError(f"dimension {dim!r} not in {a}")
++    if dim not in b.dims:
++        raise ValueError(f"dimension {dim!r} not in {b}")
++
++    if a.sizes[dim] not in (2, 3):
++        raise ValueError(
++            f"dimension {dim!r} has size {a.sizes[dim]} in {a}, expected 2 or 3"
++        )
++    if b.sizes[dim] not in (2, 3):
++        raise ValueError(
++            f"dimension {dim!r} has size {b.sizes[dim]} in {b}, expected 2 or 3"
++        )
++
++    # Get coordinates from both arrays along the cross dimension
++    a_coord = a.coords[dim] if dim in a.coords else None
++    b_coord = b.coords[dim] if dim in b.coords else None
++
++    # Determine output coordinates (union of input coordinates)
++    # Prioritize b_coord order to match numpy.cross behavior
++    if a_coord is not None and b_coord is not None:
++        # Combine unique coordinates, preserving b's order with a's additions
++        b_set = set(b_coord.values)
++        combined = list(b_coord.values)
++        a_set = set(a_coord.values)
++        for c in a_coord.values:
++            if c not in a_set or c not in b_set:
++                # Only add if not already present (avoid duplicates)
++                pass
++        # Better approach: iterate through both and collect unique in order
++        seen = set()
++        combined = []
++        # First add all from b_coord
++        for c in b_coord.values:
++            if c not in seen:
++                combined.append(c)
++                seen.add(c)
++        # Then add any from a_coord that aren't in b_coord
++        for c in a_coord.values:
++            if c not in seen:
++                combined.append(c)
++                seen.add(c)
++        out_coord = DataArray(combined, dims=[dim])
++    elif a_coord is not None:
++        out_coord = a_coord.to_dataarray()
++    elif b_coord is not None:
++        out_coord = b_coord.to_dataarray()
++    else:
++        out_coord = None
++
++    # Determine output size
++    if out_coord is not None:
++        out_size = len(out_coord)
++    else:
++        out_size = max(a.sizes[dim], b.sizes[dim])
++
++    # Reindex both arrays to have all coordinates
++    if isinstance(a, DataArray):
++        if out_coord is not None:
++            a = a.reindex({dim: out_coord[dim]})
++    else:
++        # For Variable, we need to handle differently
++        if out_coord is not None:
++            a = a.assign_coords({dim: out_coord[dim]})
++
++    if isinstance(b, DataArray):
++        if out_coord is not None:
++            b = b.reindex({dim: out_coord[dim]})
++    else:
++        if out_coord is not None:
++            b = b.assign_coords({dim: out_coord[dim]})
++
++    # Fill missing values with 0
++    a = a.fillna(0)
++    b = b.fillna(0)
++
++    # Apply cross product
++    def _cross_func(a, b):
++        return np.cross(a, b, **kwargs)
++
++    result = apply_ufunc(
++        _cross_func,
++        a,
++        b,
++        input_core_dims=[[dim], [dim]],
++        output_core_dims=[[dim]],
++        dask="parallelized",
++        output_dtypes=[a.dtype],
++    )
++
++    # Set output coordinates
++    if out_coord is not None:
++        result = result.assign_coords({dim: out_coord[dim]})
++
++    return result
++
++
+ def where(cond, x, y):
+     """Return elements from `x` or `y` depending on `cond`.
+ 

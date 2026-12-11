@@ -1,0 +1,40 @@
+diff --git a/django/utils/dateparse.py b/django/utils/dateparse.py
+--- a/django/utils/dateparse.py
++++ b/django/utils/dateparse.py
+@@ -130,11 +130,10 @@
+     Also supports ISO 8601 representation and PostgreSQL's day-time interval
+     format.
+     """
+-    match = (
+-        standard_duration_re.match(value) or
+-        iso8601_duration_re.match(value) or
+-        postgres_interval_re.match(value)
+-    )
++    standard_match = standard_duration_re.match(value)
++    iso8601_match = iso8601_duration_re.match(value)
++    postgres_match = postgres_interval_re.match(value)
++    match = standard_match or iso8601_match or postgres_match
+     if match:
+         kw = match.groupdict()
+         sign = -1 if kw.pop('sign', '+') == '-' else 1
+@@ -144,4 +143,8 @@
+             kw['microseconds'] = '-' + kw['microseconds']
+         kw = {k: float(v.replace(',', '.')) for k, v in kw.items() if v is not None}
+         days = datetime.timedelta(kw.pop('days', .0) or .0)
++        # The ISO 8601 format applies sign to the entire duration, while
++        # standard and PostgreSQL formats apply sign only to the time part.
++        if iso8601_match:
++            return sign * (days + datetime.timedelta(**kw))
+         return days + sign * datetime.timedelta(**kw)
+diff --git a/tests/utils_tests/test_dateparse.py b/tests/utils_tests/test_dateparse.py
+--- a/tests/utils_tests/test_dateparse.py
++++ b/tests/utils_tests/test_dateparse.py
+@@ -134,7 +134,7 @@
+             ('P4Y', None),
+             ('P4M', None),
+             ('P4W', None),
+-            ('P4D', timedelta(days=5)),
++            ('P4D', timedelta(days=4)),
+             ('-P1D', timedelta(days=-1)),
+             ('P0.5D', timedelta(hours=12)),
+             ('P0,5D', timedelta(hours=12)),

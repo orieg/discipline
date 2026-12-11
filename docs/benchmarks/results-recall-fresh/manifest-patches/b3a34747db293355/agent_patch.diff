@@ -1,0 +1,25 @@
+diff --git a/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py b/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
+--- a/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
++++ b/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
+@@ -138,8 +138,20 @@
+             # Save the state of the RNG for the training and validation split.
+             # This is needed in order to have the same split when using
+             # warm starting.
++            # Note: when warm_start=True, _train_val_split_seed is already
++            # set from a previous fit and should be reused.
+             if not (self._is_fitted() and self.warm_start):
+-                self._train_val_split_seed = rng.randint(1024)
++                # Create a deterministic seed from random_state.
++                # For RandomState instances, the seed changes across fits
++                # because the instance is mutated.
++                # For integers, the seed is always the same (reproducible).
++                # For None, we use a fixed seed for reproducibility.
++                if self.random_state is None:
++                    seed = 0
++                else:
++                    seed = check_random_state(self.random_state).randint(1024)
++                self._random_seed = seed
++                self._train_val_split_seed = seed
+ 
+             X_train, X_val, y_train, y_val = train_test_split(
+                 X, y, test_size=self.validation_fraction, stratify=stratify,

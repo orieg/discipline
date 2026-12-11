@@ -1,0 +1,41 @@
+diff --git a/sklearn/compose/_column_transformer.py b/sklearn/compose/_column_transformer.py
+--- a/sklearn/compose/_column_transformer.py
++++ b/sklearn/compose/_column_transformer.py
+@@ -391,7 +391,9 @@
+                     ).set_output(transform=output_config["dense"])
+                 elif trans == "drop":
+                     continue
+-                elif _is_empty_column_selection(columns):
++
++                # Skip transformers with empty column selections
++                if _is_empty_column_selection(columns):
+                     continue
+ 
+             if column_as_strings:
+@@ -589,13 +591,19 @@
+                 trans = "drop"
+             elif old == "passthrough":
+                 # FunctionTransformer is present in list of transformers,
+-                # so get next transformer, but save original string
+-                func_transformer = next(fitted_transformers)
+-                trans = "passthrough"
+-
+-                # The fitted FunctionTransformer is saved in another attribute,
+-                # so it can be used during transform for set_output.
+-                self._name_to_fitted_passthrough[name] = func_transformer
++                # so get next transformer, but save original string.
++                # However, if the column selection is empty, the transformer
++                # was not fitted, so we don't consume from fitted_transformers
++                if _is_empty_column_selection(column):
++                    trans = old
++                else:
++                    func_transformer = next(fitted_transformers)
++                    trans = "passthrough"
++
++                    # The fitted FunctionTransformer is saved in another
++                    # attribute, so it can be used during transform for
++                    # set_output.
++                    self._name_to_fitted_passthrough[name] = func_transformer
+             elif _is_empty_column_selection(column):
+                 trans = old
+             else:

@@ -1,0 +1,56 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -63,12 +63,17 @@
+     return path.joinpath(".lock")
+ 
+ 
+-def on_rm_rf_error(func, path: str, exc, *, start_path: Path) -> bool:
++def on_rm_rf_error(func, path: str, exc: BaseException, *, start_path: Path) -> bool:
+     """Handle known read-only errors during rmtree.
+ 
+     The returned value is used only by our own tests.
+     """
+-    exctype, excvalue = exc[:2]
++    if isinstance(exc, BaseException):
++        exctype = type(exc)
++        excvalue = exc
++    else:
++        # exc is an exc_info tuple (Python < 3.12)
++        exctype, excvalue = exc[:2]
+ 
+     # Another process removed the file in the middle of the "rm_rf" (xdist for example).
+     # More context: https://github.com/pytest-dev/pytest/issues/5974#issuecomment-543799018
+@@ -148,8 +153,11 @@
+     """Remove the path contents recursively, even if some elements
+     are read-only."""
+     path = ensure_extended_length_path(path)
+-    onerror = partial(on_rm_rf_error, start_path=path)
+-    shutil.rmtree(str(path), onerror=onerror)
++    on_rm_rf_error_partial = partial(on_rm_rf_error, start_path=path)
++    if sys.version_info >= (3, 12):
++        shutil.rmtree(str(path), onexc=on_rm_rf_error_partial)
++    else:
++        shutil.rmtree(str(path), onerror=on_rm_rf_error_partial)
+ 
+ 
+ def find_prefixed(root: Path, prefix: str) -> Iterator[Path]:
+diff --git a/src/_pytest/unittest.py b/src/_pytest/unittest.py
+--- a/src/_pytest/unittest.py
++++ b/src/_pytest/unittest.py
+@@ -298,6 +298,15 @@
+     def stopTest(self, testcase: "unittest.TestCase") -> None:
+         pass
+ 
++    def addDuration(self, test: "unittest.TestCase", dur: float) -> None:
++        """Called by unittest to add duration information.
++        
++        This method is required for Python 3.12+ compatibility, as the
++        unittest framework may call this method to report test duration.
++        See: https://github.com/python/cpython/issues/102828
++        """
++        pass
++
+     def runtest(self) -> None:
+         from _pytest.debugging import maybe_wrap_pytest_function_for_tracing
+ 

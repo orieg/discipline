@@ -1,0 +1,33 @@
+diff --git a/django/utils/log.py b/django/utils/log.py
+--- a/django/utils/log.py
++++ b/django/utils/log.py
+@@ -192,6 +192,18 @@
+         record.msg = msg
+         return super().format(record)
+ 
++    def formatTime(self, record, datefmt=None):
++        if datefmt:
++            return super().formatTime(record, datefmt)
++        # Use the same format as BaseHTTPRequestHandler.log_date_time_string
++        # to ensure consistency between different logging sources.
++        ct = self.converter(record.created)
++        year, month, day, hour, minute, second, weekday, yearday, _ = ct[:9]
++        monthname = [None, 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
++                      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
++        return '%02d/%3s/%04d %02d:%02d:%02d' % (
++            day, monthname[month], year, hour, minute, second)
++
+     def uses_server_time(self):
+         return self._fmt.find('{server_time}') >= 0
+ 
+diff --git a/tests/logging_tests/tests.py b/tests/logging_tests/tests.py
+--- a/tests/logging_tests/tests.py
++++ b/tests/logging_tests/tests.py
+@@ -602,7 +602,6 @@
+         with patch_django_server_logger() as logger_output:
+             logger.info(log_msg, extra={'server_time': server_time})
+             self.assertEqual('[%s] %s\n' % (server_time, log_msg), logger_output.getvalue())
+-           self.assertEqual('[%s] %s' % (server_time, log_msg), logger_output.getvalue())
+ 
+         with patch_django_server_logger() as logger_output:
+             logger.info(log_msg)

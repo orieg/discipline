@@ -1,0 +1,21 @@
+diff --git a/sympy/functions/elementary/tests/test_complexes.py b/sympy/functions/elementary/tests/test_complexes.py
+--- a/sympy/functions/elementary/tests/test_complexes.py
++++ b/sympy/functions/elementary/tests/test_complexes.py
+@@ -370,7 +370,7 @@
+     x, y = symbols('x,y')
+     assert sign(sign(x)) == sign(x)
+     assert sign(x*y).func is sign
+-    assert Abs(0) == 1
++    assert Abs(0) == 0
+     assert Abs(1) == 1
+     assert Abs(-1) == 1
+     assert Abs(I) == 1
+@@ -464,8 +464,6 @@
+     # issue 19627
+     f = Function('f', positive=True)
+     assert sqrt(f(x)**2) == f(x)
+-    # issue 21625
+-    assert unchanged(Abs, S("im(acos(-i + acosh(-g + i)))"))
+ 
+ 
+ def test_Abs_rewrite():

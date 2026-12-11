@@ -1,0 +1,45 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -812,6 +812,41 @@
+     def _print_CodegenArrayElementwiseAdd(self, expr):
+         return self._expand_fold_binary_op('numpy.add', expr.args)
+ 
++    def _print_ZeroMatrix(self, expr):
++        return "numpy.zeros(%s)" % self._print(expr.shape)
++
++    def _print_OneMatrix(self, expr):
++        return "numpy.ones(%s)" % self._print(expr.shape)
++
++    def _print_FunctionMatrix(self, expr):
++        lam = expr.lamda
++        variables = ', '.join(self._print(i) for i in lam.variables)
++        body = self._print(lam.expr)
++        return "numpy.fromfunction(lambda %s: %s, %s)" % (variables, body, self._print(expr.shape))
++
++    def _print_HadamardProduct(self, expr):
++        return "numpy.multiply(%s)" % ", ".join(self._print(i) for i in expr.args)
++
++    def _print_KroneckerProduct(self, expr):
++        return "numpy.kron(%s)" % ", ".join(self._print(i) for i in expr.args)
++
++    def _print_Adjoint(self, expr):
++        return "numpy.conjugate(numpy.transpose(%s))" % self._print(expr.arg)
++
++    def _print_DiagonalOf(self, expr):
++        return "numpy.reshape(numpy.diag(%s), (-1, 1))" % self._print(expr.arg)
++
++    def _print_DiagMatrix(self, expr):
++        return "numpy.diagflat(%s)" % self._print(expr.args[0])
++
++    def _print_DiagonalMatrix(self, expr):
++        return "numpy.multiply(%s, %s(%s, %s))" % (
++            self._print(expr.arg),
++            self._module_format('numpy.eye'),
++            self._print(expr.arg.shape[0]),
++            self._print(expr.arg.shape[1])
++        )
++
+     _print_lowergamma = CodePrinter._print_not_supported
+     _print_uppergamma = CodePrinter._print_not_supported
+     _print_fresnelc = CodePrinter._print_not_supported

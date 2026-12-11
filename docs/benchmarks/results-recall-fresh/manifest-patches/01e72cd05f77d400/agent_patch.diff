@@ -1,0 +1,78 @@
+diff --git a/django/core/management/__init__.py b/django/core/management/__init__.py
+--- a/django/core/management/__init__.py
++++ b/django/core/management/__init__.py
+@@ -116,19 +116,34 @@
+         min(s_opt.option_strings).lstrip('-').replace('-', '_'): s_opt.dest
+         for s_opt in parser._actions if s_opt.option_strings
+     }
++    # Collect all valid options from subparsers.
++    for action in parser._actions:
++        if isinstance(action.choices, dict):
++            # action is a subparsers action
++            for subparser in action.choices.values():
++                opt_mapping.update({
++                    min(s_opt.option_strings).lstrip('-').replace('-', '_'): s_opt.dest
++                    for s_opt in subparser._actions if s_opt.option_strings
++                })
+     arg_options = {opt_mapping.get(key, key): value for key, value in options.items()}
+     parse_args = [str(a) for a in args]
+     # Any required arguments which are passed in via **options must be passed
+     # to parse_args().
+     parse_args += [
+         '{}={}'.format(min(opt.option_strings), arg_options[opt.dest])
+-        for opt in parser._actions if opt.required and opt.dest in options
++        for opt in parser._actions if opt.option_strings and opt.required and opt.dest in options
+     ]
+     defaults = parser.parse_args(args=parse_args)
+     defaults = dict(defaults._get_kwargs(), **arg_options)
+     # Raise an error if any unknown options were passed.
+     stealth_options = set(command.base_stealth_options + command.stealth_options)
+-    dest_parameters = {action.dest for action in parser._actions}
++    # Only include dest values for actions that can be passed as kwargs.
++    # Subparsers actions (which have choices as a dict) cannot be passed
++    # as kwargs in Python < 3.7 (they must be positional).
++    dest_parameters = {
++        action.dest for action in parser._actions
++        if not isinstance(action.choices, dict)
++    }
+     valid_options = (dest_parameters | stealth_options).union(opt_mapping)
+     unknown_options = set(options) - valid_options
+     if unknown_options:
+diff --git a/tests/user_commands/management/commands/subparser_dest.py b/tests/user_commands/management/commands/subparser_dest.py
+new file mode 100644
+--- /dev/null
++++ b/tests/user_commands/management/commands/subparser_dest.py
+@@ -0,0 +1,14 @@
++from django.core.management.base import BaseCommand
++
++
++class Command(BaseCommand):
++
++    def add_arguments(self, parser):
++        subparsers = parser.add_subparsers(title="subcommands",
++                                           dest="subcommand")
++        foo = subparsers.add_parser("foo")
++        foo.add_argument("--bar")
++        foo.add_argument("--baz")
++
++    def handle(self, *args, **options):
++        self.stdout.write(','.join(options))
+diff --git a/tests/user_commands/management/commands/subparser_required.py b/tests/user_commands/management/commands/subparser_required.py
+new file mode 100644
+--- /dev/null
++++ b/tests/user_commands/management/commands/subparser_required.py
+@@ -0,0 +1,14 @@
++from django.core.management.base import BaseCommand
++
++
++class Command(BaseCommand):
++
++    def add_arguments(self, parser):
++        subparsers = parser.add_subparsers(title="subcommands",
++                                           dest="subcommand")
++        foo_1 = subparsers.add_parser("foo_1")
++        foo_1.add_argument("foo_2")
++        foo_1.add_argument("--bar")
++
++    def handle(self, *args, **options):
++        self.stdout.write(','.join(options))

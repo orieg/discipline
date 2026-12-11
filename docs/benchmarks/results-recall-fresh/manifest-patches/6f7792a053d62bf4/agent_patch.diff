@@ -1,0 +1,34 @@
+diff --git a/sympy/sets/fancysets.py b/sympy/sets/fancysets.py
+--- a/sympy/sets/fancysets.py
++++ b/sympy/sets/fancysets.py
+@@ -517,8 +517,9 @@
+         from sympy.functions.elementary.integers import ceiling
+         if len(args) == 1:
+             if isinstance(args[0], range if PY3 else xrange):
+-                args = args[0].__reduce__()[1]  # use pickle method
+-
++                raise TypeError(
++                    "Range cannot convert a Python range object directly; "
++                    "use sympify(range_obj) or S(range_obj) instead")
+         # expand range
+         slc = slice(*args)
+ 
+@@ -783,9 +784,16 @@
+ 
+ 
+ if PY3:
+-    converter[range] = Range
++    # Use a converter function that extracts the arguments from the range
++    # object. This allows sympify(range(10)) to work while preventing
++    # Range(range(10)) from working directly.
++    def _sympy_range(r):
++        return Range(*r.__reduce__()[1])
++    converter[range] = _sympy_range
+ else:
+-    converter[xrange] = Range
++    def _sympy_xrange(r):
++        return Range(*r.__reduce__()[1])
++    converter[xrange] = _sympy_xrange
+ 
+ def normalize_theta_set(theta):
+     """

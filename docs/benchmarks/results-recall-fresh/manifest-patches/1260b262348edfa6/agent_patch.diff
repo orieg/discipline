@@ -1,0 +1,50 @@
+diff --git a/sklearn/metrics/pairwise.py b/sklearn/metrics/pairwise.py
+--- a/sklearn/metrics/pairwise.py
++++ b/sklearn/metrics/pairwise.py
+@@ -224,6 +224,18 @@
+     """
+     X, Y = check_pairwise_arrays(X, Y)
+ 
++    # If X and Y are both float32, we need to use float64 for the
++    # intermediate computation to avoid catastrophic cancellation.
++    # This is especially important when X and Y are similar.
++    X_is_float32 = X.dtype == np.float32
++
++    # For numerical precision, cast float32 to float64 for the
++    # intermediate computations
++    if X_is_float32:
++        X = X.astype(np.float64)
++        if Y is not X:
++            Y = Y.astype(np.float64)
++
+     if X_norm_squared is not None:
+         XX = check_array(X_norm_squared)
+         if XX.shape == (1, X.shape[0]):
+@@ -245,6 +257,12 @@
+     else:
+         YY = row_norms(Y, squared=True)[np.newaxis, :]
+ 
++    # Cast XX and YY to float64 if needed (in case X_norm_squared or
++    # Y_norm_squared were provided as float32)
++    if X_is_float32:
++        XX = XX.astype(np.float64)
++        YY = YY.astype(np.float64)
++
+     distances = safe_sparse_dot(X, Y.T, dense_output=True)
+     distances *= -2
+     distances += XX
+@@ -256,7 +274,13 @@
+         # This may not be the case due to floating point rounding errors.
+         distances.flat[::distances.shape[0] + 1] = 0.0
+ 
+-    return distances if squared else np.sqrt(distances, out=distances)
++    distances = distances if squared else np.sqrt(distances, out=distances)
++    
++    # Cast back to float32 if inputs were float32
++    if X_is_float32:
++        distances = distances.astype(np.float32)
++    
++    return distances
+ 
+ 
+ def _argmin_min_reduce(dist, start):

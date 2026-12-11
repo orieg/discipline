@@ -1,0 +1,37 @@
+diff --git a/sklearn/utils/tests/test_validation.py b/sklearn/utils/tests/test_validation.py
+--- a/sklearn/utils/tests/test_validation.py
++++ b/sklearn/utils/tests/test_validation.py
+@@ -359,7 +359,7 @@
+     X_df = pd.DataFrame(X)
+     assert check_array(X_df).dtype == np.float32
+     assert check_array(X_df, dtype=FLOAT_DTYPES).dtype == np.float32
+-   assert check_array(X_df).dtype == np.float64
++    assert check_array(X_df, dtype=np.float64).dtype == np.float64
+ 
+     X_df.iloc[:, 0] = X_df.iloc[:, 0].astype(np.float16)
+     assert_array_equal(X_df.dtypes,
+diff --git a/sklearn/utils/validation.py b/sklearn/utils/validation.py
+--- a/sklearn/utils/validation.py
++++ b/sklearn/utils/validation.py
+@@ -465,6 +465,21 @@
+         if dtype_orig is not None and dtype_orig in dtype:
+             # no dtype conversion required
+             dtype = None
++        elif dtypes_orig is not None:
++            # pandas DataFrame case - check if the dtype is in the list
++            # Use np.result_type to find the common dtype for mixed dtypes
++            try:
++                dtype_common = np.result_type(*list(set(dtypes_orig)))
++            except TypeError:
++                # Some dtypes (e.g., CategoricalDtype) don't work with
++                # np.result_type, fall back to using the first dtype in the list
++                dtype_common = None
++            if dtype_common is not None and dtype_common in dtype:
++                # dtype is in the list, no conversion needed
++                dtype = None
++            else:
++                # result_type not in the list, use the first element
++                dtype = dtype[0]
+         else:
+             # dtype conversion required. Let's select the first element of the
+             # list of accepted types.

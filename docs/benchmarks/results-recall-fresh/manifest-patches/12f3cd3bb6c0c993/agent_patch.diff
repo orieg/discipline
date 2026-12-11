@@ -1,0 +1,72 @@
+diff --git a/sphinx/util/inspect.py b/sphinx/util/inspect.py
+--- a/sphinx/util/inspect.py
++++ b/sphinx/util/inspect.py
+@@ -350,35 +350,54 @@
+         raise AttributeError(name) from exc
+ 
+ 
+-def object_description(object: Any) -> str:
++def object_description(object: Any, *, _seen: frozenset[int] = frozenset()) -> str:
+     """A repr() implementation that returns text safe to use in reST context."""
++    seen = _seen | {id(object)}
+     if isinstance(object, dict):
+         try:
+             sorted_keys = sorted(object)
+-        except Exception:
+-            pass  # Cannot sort dict keys, fall back to generic repr
++        except TypeError:
++            # Cannot sort dict keys, fall back to using descriptions as a sort key
++            sorted_keys = sorted(object, key=lambda k: object_description(k, _seen=seen))
+         else:
+-            items = ("%s: %s" %
+-                     (object_description(key), object_description(object[key]))
+-                     for key in sorted_keys)
+-            return "{%s}" % ", ".join(items)
++            pass
++        items = ("%s: %s" %
++                 (object_description(key, _seen=seen), object_description(object[key], _seen=seen))
++                 for key in sorted_keys)
++        return "{%s}" % ", ".join(items)
+     elif isinstance(object, set):
++        if id(object) in _seen:
++            return "{" + "..." + "}"
+         try:
+             sorted_values = sorted(object)
+         except TypeError:
+-            pass  # Cannot sort set values, fall back to generic repr
+-        else:
+-            return "{%s}" % ", ".join(object_description(x) for x in sorted_values)
++            # Cannot sort set values, fall back to using descriptions as a sort key
++            sorted_values = sorted(object, key=lambda x: object_description(x, _seen=seen))
++        return "{%s}" % ", ".join(object_description(x, _seen=seen) for x in sorted_values)
+     elif isinstance(object, frozenset):
++        if id(object) in _seen:
++            return "frozenset({" + "..." + "})"
+         try:
+             sorted_values = sorted(object)
+         except TypeError:
+-            pass  # Cannot sort frozenset values, fall back to generic repr
+-        else:
+-            return "frozenset({%s})" % ", ".join(object_description(x)
+-                                                 for x in sorted_values)
++            # Cannot sort frozenset values, fall back to using descriptions as a sort key
++            sorted_values = sorted(object, key=lambda x: object_description(x, _seen=seen))
++        return "frozenset({%s})" % ", ".join(object_description(x, _seen=seen)
++                                             for x in sorted_values)
+     elif isinstance(object, enum.Enum):
+         return f"{object.__class__.__name__}.{object.name}"
++    elif isinstance(object, list):
++        if id(object) in _seen:
++            return "[...]"
++        items = ", ".join(object_description(x, _seen=seen) for x in object)
++        return "[%s]" % items
++    elif isinstance(object, tuple):
++        if id(object) in _seen:
++            return "(...)"
++        items = ", ".join(object_description(x, _seen=seen) for x in object)
++        if len(object) == 1:
++            return "(%s,)" % items
++        return "(%s)" % items
+ 
+     try:
+         s = repr(object)

@@ -1,0 +1,31 @@
+diff --git a/django/forms/models.py b/django/forms/models.py
+--- a/django/forms/models.py
++++ b/django/forms/models.py
+@@ -3,6 +3,8 @@
+ and database field objects.
+ """
+ 
++import warnings
++
+ from itertools import chain
+ 
+ from django.core.exceptions import (
+@@ -15,6 +17,7 @@
+ from django.forms.widgets import (
+     HiddenInput, MultipleHiddenInput, RadioSelect, SelectMultiple,
+ )
++from django.utils.deprecation import RemovedInDjango40Warning
+ from django.utils.text import capfirst, get_text_list
+ from django.utils.translation import gettext, gettext_lazy as _
+ 
+diff --git a/tests/forms_tests/tests/test_error_messages.py b/tests/forms_tests/tests/test_error_messages.py
+--- a/tests/forms_tests/tests/test_error_messages.py
++++ b/tests/forms_tests/tests/test_error_messages.py
+@@ -297,7 +297,6 @@
+         f = ModelChoiceField(queryset=ChoiceModel.objects.all(), error_messages=e)
+         self.assertFormErrors(['REQUIRED'], f.clean, '')
+         self.assertFormErrors(['INVALID CHOICE'], f.clean, '4')
+-       self.assertFormErrors(['NOT REQUIRED'], f.clean, '')
+ 
+         # ModelMultipleChoiceField
+         e = {

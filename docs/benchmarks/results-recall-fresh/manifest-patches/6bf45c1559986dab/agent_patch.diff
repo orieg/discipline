@@ -1,0 +1,34 @@
+diff --git a/lib/matplotlib/tri/__init__.py b/lib/matplotlib/tri/__init__.py
+--- a/lib/matplotlib/tri/__init__.py
++++ b/lib/matplotlib/tri/__init__.py
+@@ -5,12 +5,13 @@
+ from .triangulation import Triangulation
+ from .tricontour import TriContourSet, tricontour, tricontourf
+ from .trifinder import TriFinder, TrapezoidMapTriFinder
+-from .triinterpolate import (TriInterpolator, LinearTriInterpolator,
+-                             CubicTriInterpolator)
++from ._triinterpolate import (TriInterpolator, LinearTriInterpolator,
++                              CubicTriInterpolator)
+ from .tripcolor import tripcolor
+ from .triplot import triplot
+ from .trirefine import TriRefiner, UniformTriRefiner
+ from .tritools import TriAnalyzer
++from . import _triinterpolate
+ 
+ 
+ __all__ = ["Triangulation",
+diff --git a/lib/matplotlib/tri/triinterpolate.py b/lib/matplotlib/tri/_triinterpolate.py
+rename from lib/matplotlib/tri/triinterpolate.py
+rename to lib/matplotlib/tri/_triinterpolate.py
+diff --git a/lib/matplotlib/tri/trirefine.py b/lib/matplotlib/tri/trirefine.py
+--- a/lib/matplotlib/tri/trirefine.py
++++ b/lib/matplotlib/tri/trirefine.py
+@@ -6,7 +6,7 @@
+ 
+ from matplotlib import _api
+ from matplotlib.tri.triangulation import Triangulation
+-import matplotlib.tri.triinterpolate
++import matplotlib.tri._triinterpolate
+ 
+ 
+ class TriRefiner:

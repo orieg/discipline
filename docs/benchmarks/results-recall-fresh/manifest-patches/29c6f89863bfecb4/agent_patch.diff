@@ -1,0 +1,41 @@
+diff --git a/sklearn/utils/_pprint.py b/sklearn/utils/_pprint.py
+--- a/sklearn/utils/_pprint.py
++++ b/sklearn/utils/_pprint.py
+@@ -67,6 +67,8 @@
+ import pprint
+ from collections import OrderedDict
+ 
++import numpy as np
++
+ from ..base import BaseEstimator
+ from .._config import get_config
+ from . import is_scalar_nan
+@@ -95,8 +97,14 @@
+     init_params = signature(init_func).parameters
+     init_params = {name: param.default for name, param in init_params.items()}
+     for k, v in params.items():
+-        if (v != init_params[k] and
+-                not (is_scalar_nan(init_params[k]) and is_scalar_nan(v))):
++        # Use np.array_equal to safely compare numpy arrays
++        try:
++            v_changed = not np.array_equal(v, init_params[k], equal_nan=True)
++        except (TypeError, ValueError):
++            # Fallback for non-array or incompatible types
++            v_changed = v != init_params[k]
++
++        if v_changed:
+             filtered_params[k] = v
+     return filtered_params
+ 
+diff --git a/sklearn/utils/tests/test_pprint.py b/sklearn/utils/tests/test_pprint.py
+--- a/sklearn/utils/tests/test_pprint.py
++++ b/sklearn/utils/tests/test_pprint.py
+@@ -192,7 +192,7 @@
+     # Make sure the changed_only param is correctly used
+     set_config(print_changed_only=True)
+     lr = LogisticRegression(C=99)
+-    expected = """LogisticRegression(C=100)"""
++    expected = """LogisticRegression(C=99)"""
+     assert lr.__repr__() == expected
+ 
+     # Check with a repr that doesn't fit on a single line

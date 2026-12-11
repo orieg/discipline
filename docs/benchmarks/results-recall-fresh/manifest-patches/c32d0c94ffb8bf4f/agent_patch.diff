@@ -1,0 +1,43 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -2179,7 +2179,38 @@
+                     continue
+                 # names_to_path() validates the lookup. A descriptive
+                 # FieldError will be raise if it's not.
+-                self.names_to_path(item.split(LOOKUP_SEP), self.model._meta)
++                try:
++                    self.names_to_path(
++                        item.split(LOOKUP_SEP),
++                        self.model._meta,
++                        fail_on_missing=True,
++                    )
++                except FieldError as e:
++                    # If there's no valid field prefix, re-raise the error.
++                    # If there is a valid prefix (e.g., 'date' in 'date__month'),
++                    # the remaining parts might be transforms - let the actual
++                    # ordering code handle validation.
++                    if "Cannot resolve keyword" not in str(e):
++                        raise
++                    # Try to find a valid field prefix by checking each
++                    # possible split point. If the first field is valid,
++                    # the remaining parts are treated as transforms.
++                    names = item.split(LOOKUP_SEP)
++                    for i in range(1, len(names)):
++                        try:
++                            self.names_to_path(
++                                names[:i],
++                                self.model._meta,
++                                fail_on_missing=True,
++                            )
++                            # Found a valid prefix - remaining names are
++                            # treated as transforms, don't raise error
++                            break
++                        except FieldError:
++                            # Try the next split point
++                            if i == len(names) - 1:
++                                # No valid prefix found, re-raise the original error
++                                raise
+             elif not hasattr(item, "resolve_expression"):
+                 errors.append(item)
+             if getattr(item, "contains_aggregate", False):

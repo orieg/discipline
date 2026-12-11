@@ -1,0 +1,60 @@
+diff --git a/sklearn/preprocessing/_function_transformer.py b/sklearn/preprocessing/_function_transformer.py
+--- a/sklearn/preprocessing/_function_transformer.py
++++ b/sklearn/preprocessing/_function_transformer.py
+@@ -1,5 +1,7 @@
+ import warnings
+ 
++import numpy as np
++
+ from ..base import BaseEstimator, TransformerMixin
+ from ..utils import check_array
+ from ..utils.testing import assert_allclose_dense_sparse
+@@ -40,13 +42,21 @@
+         kwargs forwarded. If inverse_func is None, then inverse_func
+         will be the identity function.
+ 
+-    validate : bool, optional default=True
++    validate : bool or None, optional default=None
+         Indicate that the input X array should be checked before calling
+-        func. If validate is false, there will be no input validation.
+-        If it is true, then X will be converted to a 2-dimensional NumPy
++        func. If validate is False, there will be no input validation and
++        the input will be passed to func as is.
++
++        If validate is True, X will be converted to a 2-dimensional NumPy
+         array or sparse matrix. If this conversion is not possible or X
+         contains NaN or infinity, an exception is raised.
+ 
++        .. deprecated:: 0.20
++            `validate` was changed to `None` (default) in 0.20.
++            The previous default was `True`.
++            In version 0.22, `validate=None` will be changed to pass
++            through DataFrames without conversion.
++
+     accept_sparse : boolean, optional
+         Indicate that func accepts a sparse matrix as input. If validate is
+         False, this has no effect. Otherwise, if accept_sparse is false,
+@@ -72,7 +82,7 @@
+         Dictionary of additional keyword arguments to pass to inverse_func.
+ 
+     """
+-    def __init__(self, func=None, inverse_func=None, validate=True,
++    def __init__(self, func=None, inverse_func=None, validate=None,
+                  accept_sparse=False, pass_y='deprecated', check_inverse=True,
+                  kw_args=None, inv_kw_args=None):
+         self.func = func
+@@ -167,6 +177,14 @@
+     def _transform(self, X, y=None, func=None, kw_args=None):
+         if self.validate:
+             X = check_array(X, self.accept_sparse)
++        elif self.validate is None:
++            # FIXME: to be removed in version 0.22
++            warnings.warn("validate is deprecated in version 0.20 and will be "
++                          "removed in 0.22. The default value will be changed "
++                          "from True to 'array-or-frame', which will pass "
++                          "through DataFrames without converting them to "
++                          "arrays. Set validate=True to keep the current "
++                          "behavior.", FutureWarning)
+ 
+         if func is None:
+             func = _identity

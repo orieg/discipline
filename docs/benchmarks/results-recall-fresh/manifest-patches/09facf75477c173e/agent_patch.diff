@@ -1,0 +1,17 @@
+diff --git a/django/urls/resolvers.py b/django/urls/resolvers.py
+--- a/django/urls/resolvers.py
++++ b/django/urls/resolvers.py
+@@ -46,8 +46,11 @@
+         self.namespaces = [x for x in namespaces if x] if namespaces else []
+         self.namespace = ':'.join(self.namespaces)
+ 
+-        if not hasattr(func, '__name__'):
+-            # A class-based view
++        if hasattr(func, 'view_class'):
++            # Class-based view (as_view() wrapper)
++            self._func_path = func.view_class.__module__ + '.' + func.view_class.__name__
++        elif not hasattr(func, '__name__'):
++            # A class-based view (instance)
+             self._func_path = func.__class__.__module__ + '.' + func.__class__.__name__
+         else:
+             # A function-based view

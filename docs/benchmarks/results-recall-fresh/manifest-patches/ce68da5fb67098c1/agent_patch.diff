@@ -1,0 +1,36 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -1,3 +1,4 @@
++import sys
+ import time
+ from importlib import import_module
+ 
+@@ -62,6 +63,13 @@
+             '--run-syncdb', action='store_true',
+             help='Creates tables for apps without migrations.',
+         )
++        parser.add_argument(
++            '--check', action='store_true', dest='check_unapplied',
++            help=(
++                'Exits with a non-zero status if unapplied migrations exist. '
++                'Useful for CI/CD pipelines to fail builds if migrations have not been applied.'
++            ),
++        )
+ 
+     @no_translations
+     def handle(self, *args, **options):
+@@ -154,8 +162,13 @@
+                     message, is_error = self.describe_operation(operation, backwards)
+                     style = self.style.WARNING if is_error else None
+                     self.stdout.write('    ' + message, style)
++            if options['check_unapplied'] and plan:
++                sys.exit(1)
+             return
+ 
++        if options['check_unapplied'] and plan:
++            sys.exit(1)
++
+         # At this point, ignore run_syncdb if there aren't any apps to sync.
+         run_syncdb = options['run_syncdb'] and executor.loader.unmigrated_apps
+         # Print some useful info

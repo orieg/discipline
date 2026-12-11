@@ -1,0 +1,15 @@
+diff --git a/pylint/config/option_manager_mixin.py b/pylint/config/option_manager_mixin.py
+--- a/pylint/config/option_manager_mixin.py
++++ b/pylint/config/option_manager_mixin.py
+@@ -258,9 +258,9 @@
+         if config_file is None:
+             config_file = self.config_file
+         if config_file is not None:
+-            config_file = os.path.expanduser(config_file)
++            config_file = os.path.expandvars(os.path.expanduser(config_file))
+             if not os.path.exists(config_file):
+-                raise OSError(f"The config file {config_file} doesn't exist!")
++                raise ValueError(f"The config file {config_file} doesn't exist!")
+ 
+         use_config_file = config_file and os.path.exists(config_file)
+         if use_config_file:  # pylint: disable=too-many-nested-blocks

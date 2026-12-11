@@ -1,0 +1,20 @@
+diff --git a/pylint/checkers/base_checker.py b/pylint/checkers/base_checker.py
+--- a/pylint/checkers/base_checker.py
++++ b/pylint/checkers/base_checker.py
+@@ -63,6 +63,16 @@
+         """Permit to sort a list of Checker by name."""
+         return f"{self.name}{self.msgs}" > (f"{other.name}{other.msgs}")
+ 
++    def __eq__(self, other):
++        """Check equality of two checkers by name and messages."""
++        if not isinstance(other, BaseChecker):
++            return NotImplemented
++        return f"{self.name}{self.msgs}" == f"{other.name}{other.msgs}"
++
++    def __hash__(self):
++        """Make BaseChecker hashable."""
++        return hash(f"{self.name}{self.msgs}")
++
+     def __repr__(self):
+         status = "Checker" if self.enabled else "Disabled checker"
+         msgs = "', '".join(self.msgs.keys())

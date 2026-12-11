@@ -1,0 +1,12 @@
+diff --git a/django/db/models/fields/reverse_related.py b/django/db/models/fields/reverse_related.py
+--- a/django/db/models/fields/reverse_related.py
++++ b/django/db/models/fields/reverse_related.py
+@@ -191,6 +191,8 @@
+ 
+     def __init__(self, field, to, field_name, related_name=None, related_query_name=None,
+                  limit_choices_to=None, parent_link=False, on_delete=None):
++        if not callable(on_delete):
++            raise TypeError('on_delete must be callable.')
+         super().__init__(
+             field, to,
+             related_name=related_name,

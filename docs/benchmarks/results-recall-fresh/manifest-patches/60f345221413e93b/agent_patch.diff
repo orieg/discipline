@@ -1,0 +1,28 @@
+diff --git a/sympy/sets/fancysets.py b/sympy/sets/fancysets.py
+--- a/sympy/sets/fancysets.py
++++ b/sympy/sets/fancysets.py
+@@ -910,14 +910,19 @@
+ 
+     def as_relational(self, x):
+         """Rewrite a Range in terms of equalities and logic operators. """
+-        from sympy.functions.elementary.integers import floor
++        from sympy import Abs, Mod
++        if self.has(Symbol):
++            self.size  # raises if size cannot be determined
+         if self.size == 1:
+             return Eq(x, self[0])
++        # use the inf value for the modulus when start is infinite
++        if self.start.is_finite:
++            remainder = Mod(self.start, Abs(self.step))
+         else:
+-            return And(
+-                Eq(x, floor(x)),
+-                x >= self.inf if self.inf in self else x > self.inf,
+-                x <= self.sup if self.sup in self else x < self.sup)
++            remainder = Mod(self.inf, Abs(self.step))
++        return And(Eq(Mod(x, Abs(self.step)), remainder),
++                   x >= self.inf if self.inf in self else x > self.inf,
++                   x <= self.sup if self.sup in self else x < self.sup)
+ 
+ converter[range] = lambda r: Range(r.start, r.stop, r.step)
+ 

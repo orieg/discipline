@@ -1,0 +1,102 @@
+diff --git a/django/core/management/commands/dumpdata.py b/django/core/management/commands/dumpdata.py
+--- a/django/core/management/commands/dumpdata.py
++++ b/django/core/management/commands/dumpdata.py
+@@ -1,5 +1,18 @@
++import gzip
+ import warnings
+ 
++try:
++    import bz2
++    HAS_BZ2 = True
++except ImportError:
++    HAS_BZ2 = False
++
++try:
++    import lzma
++    HAS_LZMA = True
++except ImportError:
++    HAS_LZMA = False
++
+ from django.apps import apps
+ from django.core import serializers
+ from django.core.management.base import BaseCommand, CommandError
+@@ -11,6 +24,17 @@
+     pass
+ 
+ 
++COMPRESSORS = {
++    None: (open, 'w'),
++    'gz': (gzip.open, 'wt'),
++}
++if HAS_BZ2:
++    COMPRESSORS['bz2'] = (bz2.open, 'wt')
++if HAS_LZMA:
++    COMPRESSORS['lzma'] = (lzma.open, 'wt')
++    COMPRESSORS['xz'] = (lzma.open, 'wt')
++
++
+ class Command(BaseCommand):
+     help = (
+         "Output the contents of the database as a fixture of the given format "
+@@ -76,6 +100,9 @@
+         use_base_manager = options['use_base_manager']
+         pks = options['primary_keys']
+ 
++        # Parse output file to determine compression format
++        _, _, compression_format = self.parse_name(output)
++
+         if pks:
+             primary_keys = [pk.strip() for pk in pks.split(',')]
+         else:
+@@ -184,7 +211,20 @@
+             if output and self.stdout.isatty() and options['verbosity'] > 0:
+                 progress_output = self.stdout
+                 object_count = sum(get_objects(count_only=True))
+-            stream = open(output, 'w') if output else None
++
++            # Determine if compression is supported for this output file
++            compressor = COMPRESSORS.get(compression_format)
++            if output is None:
++                stream = None
++            elif compressor is None:
++                # Compression format not supported (e.g., .zip)
++                import warnings as warnings_module
++                # Write to file without compression
++                stream = open(output, 'w')
++            else:
++                open_method, mode = compressor
++                stream = open_method(output, mode)
++
+             try:
+                 serializers.serialize(
+                     format, get_objects(), indent=indent,
+@@ -200,3 +240,29 @@
+             if show_traceback:
+                 raise
+             raise CommandError("Unable to serialize database: %s" % e)
++
++    def parse_name(self, name):
++        """
++        Parse the output file name to extract the compression format.
++
++        Returns a tuple of (name, serialization_format, compression_format).
++        """
++        if not name:
++            return name, None, None
++
++        parts = name.rsplit('.', 2)
++
++        # Check for compression format
++        compression_format = None
++        if len(parts) > 1 and parts[-1] in COMPRESSORS:
++            compression_format = parts[-1]
++            parts = parts[:-1]
++
++        # Check for serialization format
++        serialization_format = None
++        if len(parts) > 1 and parts[-1] in serializers.get_public_serializer_formats():
++            serialization_format = parts[-1]
++            parts = parts[:-1]
++
++        name = '.'.join(parts)
++        return name, serialization_format, compression_format

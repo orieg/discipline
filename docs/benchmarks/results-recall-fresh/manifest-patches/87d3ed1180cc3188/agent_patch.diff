@@ -1,0 +1,30 @@
+diff --git a/src/_pytest/logging.py b/src/_pytest/logging.py
+--- a/src/_pytest/logging.py
++++ b/src/_pytest/logging.py
+@@ -728,6 +728,15 @@
+     Custom FileHandler with pytest tweaks.
+     """
+ 
++    def _open(self):
++        """
++        Create the base directory if needed.
++        """
++        dirname = os.path.dirname(os.path.abspath(self.baseFilename))
++        if dirname and not os.path.isdir(dirname):
++            os.makedirs(dirname, exist_ok=True)
++        return super()._open()
++
+     def handleError(self, record: logging.LogRecord) -> None:
+         # Handled by LogCaptureHandler.
+         pass
+diff --git a/testing/logging/test_reporting.py b/testing/logging/test_reporting.py
+--- a/testing/logging/test_reporting.py
++++ b/testing/logging/test_reporting.py
+@@ -1159,6 +1159,5 @@
+     path = testdir.makepyfile(""" def test_logger(): pass """)
+     expected = os.path.join(os.path.dirname(str(path)), "foo", "bar")
+     result = testdir.runpytest("--log-file=foo/bar/logf.log")
+-    assert result.ret == ExitCode.TESTS_FAILED
++    assert result.ret == ExitCode.OK
+     assert "logf.log" in os.listdir(expected)
+-    assert result.ret == ExitCode.OK

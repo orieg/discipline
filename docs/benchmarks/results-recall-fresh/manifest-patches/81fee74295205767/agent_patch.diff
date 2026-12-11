@@ -1,0 +1,238 @@
+diff --git a/src/_pytest/mark/expression.py b/src/_pytest/mark/expression.py
+new file mode 100644
+--- /dev/null
++++ b/src/_pytest/mark/expression.py
+@@ -0,0 +1,233 @@
++"""
++Parse and evaluate keyword/marker expressions.
++
++This module provides a simple recursive descent parser for boolean expressions
++used with pytest's `-k` and `-m` options.
++"""
++import re
++from typing import Callable, List, Optional, Tuple
++
++
++class ParseError(Exception):
++    """Raised when a parse error occurs."""
++
++    def __init__(self, message: str, column: int) -> None:
++        self.message = message
++        self.column = column
++        super().__init__(message)
++
++
++# Regular expression for identifiers.
++# Identifiers can start with any character that's not whitespace or a
++# special token character, and can contain any character that's not
++# whitespace or a special token character.
++#
++# Invalid characters that cannot appear in identifiers:
++#   / \ ^ * = & % $ # @ ! ~ { } " ' | ; ← (arrow) ()
++# Valid characters include:
++#   Letters, digits, underscores, dots, colons, brackets, plus, minus
++IDENT_PATTERN = re.compile(
++    r"(?P<ident>[^\s()/^*=&%$#@!~{}\"';\\←][^\s()/^*=&%$#@!~{}\"';\\←]*)"
++)
++
++# Pattern for whitespace
++WHITESPACE_PATTERN = re.compile(r"\s+")
++
++
++class Token:
++    """Represents a token in the expression."""
++
++    __slots__ = ("type", "value", "column")
++
++    def __init__(self, type: str, value: str, column: int) -> None:
++        self.type = type
++        self.value = value
++        self.column = column
++
++    def __repr__(self) -> str:
++        return f"Token({self.type!r}, {self.value!r})"
++
++
++# Token types
++TOK_EOF = "EOF"
++TOK_LPAREN = "LPAREN"
++TOK_RPAREN = "RPAREN"
++TOK_NOT = "NOT"
++TOK_AND = "AND"
++TOK_OR = "OR"
++TOK_TRUE = "TRUE"
++TOK_FALSE = "FALSE"
++TOK_IDENTIFIER = "IDENTIFIER"
++
++# Map token types to their display names for error messages
++TOKEN_DISPLAY_NAMES = {
++    TOK_EOF: "end of input",
++    TOK_LPAREN: "left parenthesis",
++    TOK_RPAREN: "right parenthesis",
++    TOK_NOT: "not",
++    TOK_AND: "and",
++    TOK_OR: "or",
++    TOK_TRUE: "true",
++    TOK_FALSE: "false",
++    TOK_IDENTIFIER: "identifier",
++}
++
++KEYWORDS = {"true": TOK_TRUE, "false": TOK_FALSE, "not": TOK_NOT, "and": TOK_AND, "or": TOK_OR}
++
++
++def _token_display_name(token_type: str) -> str:
++    """Get the display name for a token type."""
++    return TOKEN_DISPLAY_NAMES.get(token_type, token_type)
++
++
++def _tokenize(expr: str) -> List[Token]:
++    """Tokenize the expression string."""
++    tokens: List[Token] = []
++    i = 0
++    length = len(expr)
++
++    while i < length:
++        # Skip whitespace
++        match = WHITESPACE_PATTERN.match(expr, i)
++        if match:
++            i = match.end()
++            continue
++
++        # Check for keywords and identifiers
++        match = IDENT_PATTERN.match(expr, i)
++        if match:
++            ident = match.group("ident")
++            col = i + 1  # 1-based column
++            if ident in KEYWORDS:
++                tokens.append(Token(KEYWORDS[ident], ident, col))
++            else:
++                tokens.append(Token(TOK_IDENTIFIER, ident, col))
++            i = match.end()
++            continue
++
++        # Check for special characters
++        if expr[i] == "(":
++            tokens.append(Token(TOK_LPAREN, "(", i + 1))
++            i += 1
++        elif expr[i] == ")":
++            tokens.append(Token(TOK_RPAREN, ")", i + 1))
++            i += 1
++        else:
++            raise ParseError(
++                f"unexpected character {expr[i]!r}",
++                i + 1,
++            )
++
++    tokens.append(Token(TOK_EOF, "", i + 1))
++    return tokens
++
++
++class Parser:
++    """Recursive descent parser for boolean expressions."""
++
++    def __init__(self, tokens: List[Token]) -> None:
++        self.tokens = tokens
++        self.pos = 0
++
++    @property
++    def current(self) -> Token:
++        return self.tokens[self.pos]
++
++    def consume(self, expected_type: Optional[str] = None) -> Token:
++        token = self.current
++        if expected_type is not None and token.type != expected_type:
++            raise ParseError(
++                f"expected {_token_display_name(expected_type)} or identifier; got {_token_display_name(token.type)}",
++                token.column,
++            )
++        self.pos += 1
++        return token
++
++    def parse(self) -> bool:
++        result = self.parse_or_expr()
++        if self.current.type != TOK_EOF:
++            raise ParseError(
++                f"expected end of input; got {_token_display_name(self.current.type)}",
++                self.current.column,
++            )
++        return result
++
++    def parse_or_expr(self) -> bool:
++        left = self.parse_and_expr()
++        while self.current.type == TOK_OR:
++            self.consume()
++            right = self.parse_and_expr()
++            left = left or right
++        return left
++
++    def parse_and_expr(self) -> bool:
++        left = self.parse_not_expr()
++        while self.current.type == TOK_AND:
++            self.consume()
++            right = self.parse_not_expr()
++            left = left and right
++        return left
++
++    def parse_not_expr(self) -> bool:
++        if self.current.type == TOK_NOT:
++            self.consume()
++            operand = self.parse_not_expr()
++            return not operand
++        return self.parse_primary()
++
++    def parse_primary(self) -> bool:
++        token = self.current
++
++        if token.type == TOK_TRUE:
++            self.consume()
++            return True
++
++        if token.type == TOK_FALSE:
++            self.consume()
++            return False
++
++        if token.type == TOK_LPAREN:
++            self.consume()
++            result = self.parse_or_expr()
++            self.consume(TOK_RPAREN)
++            return result
++
++        if token.type == TOK_IDENTIFIER:
++            self.consume()
++            return True  # Identifiers are always truthy
++
++        raise ParseError(
++            f"expected not OR left parenthesis OR identifier; got {_token_display_name(token.type)}",
++            token.column,
++        )
++
++
++def evaluate(expr: str, matcher: Callable[[str], bool]) -> bool:
++    """Evaluate a boolean keyword/marker expression.
++
++    Args:
++        expr: The boolean expression to evaluate.
++        matcher: A function that takes an identifier string and returns True/False.
++
++    Returns:
++        The boolean result of the evaluation.
++
++    Raises:
++        ParseError: If the expression contains syntax errors.
++    """
++    expr = expr.strip()
++    if not expr:
++        return False
++
++    tokens = _tokenize(expr)
++
++    # Replace identifiers with their truth value from the matcher
++    processed_tokens: List[Token] = []
++    for token in tokens:
++        if token.type == TOK_IDENTIFIER:
++            processed_tokens.append(Token(TOK_TRUE if matcher(token.value) else TOK_FALSE, token.value, token.column))
++        else:
++            processed_tokens.append(token)
++
++    parser = Parser(processed_tokens)
++    return parser.parse()

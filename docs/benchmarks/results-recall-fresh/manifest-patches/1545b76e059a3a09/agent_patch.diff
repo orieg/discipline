@@ -1,0 +1,19 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -320,12 +320,12 @@
+                 # DummyGroups should not appear on groupby results
+                 group = _DummyGroup(obj, group.name, group.coords)
+ 
+-        if getattr(group, "name", None) is None:
+-            raise ValueError("`group` must have a name")
+-
+         group, obj, stacked_dim, inserted_dims = _ensure_1d(group, obj)
+         (group_dim,) = group.dims
+ 
++        if getattr(group, "name", None) is None:
++            group.name = "group"
++
+         expected_size = obj.sizes[group_dim]
+         if group.size != expected_size:
+             raise ValueError(

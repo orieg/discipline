@@ -1,0 +1,38 @@
+diff --git a/xarray/core/accessor_dt.py b/xarray/core/accessor_dt.py
+--- a/xarray/core/accessor_dt.py
++++ b/xarray/core/accessor_dt.py
+@@ -31,6 +31,11 @@
+     if name == "season":
+         months = values_as_cftimeindex.month
+         field_values = _season_from_months(months)
++    elif name == "date":
++        raise AttributeError(
++            f"'CFTimeIndex' object has no attribute `date`. "
++            f"Consider using the floor method instead, for instance: `.time.dt.floor('D')`."
++        )
+     else:
+         field_values = getattr(values_as_cftimeindex, name)
+     return field_values.reshape(values.shape)
+@@ -411,6 +416,10 @@
+ 
+     season = Properties._tslib_field_accessor("season", "Season of the year", object)
+ 
++    date = Properties._tslib_field_accessor(
++        "date", "Date corresponding to datetimes", object
++    )
++
+     time = Properties._tslib_field_accessor(
+         "time", "Timestamps corresponding to datetimes", object
+     )
+diff --git a/xarray/tests/test_accessor_dt.py b/xarray/tests/test_accessor_dt.py
+--- a/xarray/tests/test_accessor_dt.py
++++ b/xarray/tests/test_accessor_dt.py
+@@ -75,7 +75,7 @@
+         if LooseVersion(pd.__version__) >= "1.1.0" and field in ["week", "weekofyear"]:
+             data = self.times.isocalendar()["week"]
+         else:
+-            data = getattr(self.times, "year" if field == "date" else field)
++            data = getattr(self.times, field)
+ 
+         expected = xr.DataArray(data, name=field, coords=[self.times], dims=["time"])
+ 

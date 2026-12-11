@@ -1,0 +1,39 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -574,6 +574,35 @@
+     def _print_Pow(self, expr, rational=False):
+         return self._hprint_Pow(expr, rational=rational, sqrt='mpmath.sqrt')
+ 
++    def _print_Integral(self, expr):
++        # Check that the integral is a definite integral with bounds
++        if not all(len(lim) == 3 for lim in expr.limits):
++            raise NotImplementedError("Definite integration expected.")
++        if len(expr.limits) == 1:
++            # single integral
++            limits = expr.limits[0]
++            symbol, lower, upper = limits
++            return '{func}(lambda {symbol}: {body}, ({lower}, {upper}))'.format(
++                func=self._module_format('mpmath.quad'),
++                symbol=self._print(symbol),
++                body=self._print(expr.function),
++                lower=self._print(lower),
++                upper=self._print(upper))
++        else:
++            # multiple integral
++            limits = expr.limits
++            # Create lambda arguments in the order of the limits
++            symbols = [lim[0] for lim in limits]
++            args_str = ', '.join(self._print(sym) for sym in symbols)
++            bounds_str = ', '.join('({0}, {1})'.format(self._print(lim[1]),
++                                                       self._print(lim[2]))
++                                   for lim in limits)
++            return '{func}(lambda {args}: {body}, {bounds})'.format(
++                func=self._module_format('mpmath.quad'),
++                args=args_str,
++                body=self._print(expr.function),
++                bounds=bounds_str)
++
+ 
+ for k in MpmathPrinter._kf:
+     setattr(MpmathPrinter, '_print_%s' % k, _print_known_func)

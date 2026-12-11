@@ -1,0 +1,16 @@
+diff --git a/lib/matplotlib/gridspec.py b/lib/matplotlib/gridspec.py
+--- a/lib/matplotlib/gridspec.py
++++ b/lib/matplotlib/gridspec.py
+@@ -278,8 +278,12 @@
+ 
+         if isinstance(sharex, bool):
+             sharex = "all" if sharex else "none"
++        elif sharex in (0, 1) and isinstance(sharex, Integral):
++            sharex = "all" if sharex else "none"
+         if isinstance(sharey, bool):
+             sharey = "all" if sharey else "none"
++        elif sharey in (0, 1) and isinstance(sharey, Integral):
++            sharey = "all" if sharey else "none"
+         # This check was added because it is very easy to type
+         # `subplots(1, 2, 1)` when `subplot(1, 2, 1)` was intended.
+         # In most cases, no error will ever occur, but mysterious behavior

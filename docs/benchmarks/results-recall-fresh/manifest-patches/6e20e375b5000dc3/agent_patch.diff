@@ -1,0 +1,67 @@
+diff --git a/django/db/backends/base/base.py b/django/db/backends/base/base.py
+--- a/django/db/backends/base/base.py
++++ b/django/db/backends/base/base.py
+@@ -28,6 +28,7 @@
+ RAN_DB_VERSION_CHECK = set()
+ 
+ logger = logging.getLogger("django.db.backends.base")
++db_logger = logging.getLogger("django.db.backends")
+ 
+ 
+ # RemovedInDjango50Warning
+@@ -332,21 +333,53 @@
+         """Commit a transaction and reset the dirty flag."""
+         self.validate_thread_sharing()
+         self.validate_no_atomic_block()
+-        self._commit()
++        start = time.monotonic()
++        with self.wrap_database_errors:
++            self._commit()
++        duration = time.monotonic() - start
+         # A successful commit means that the database connection works.
+         self.errors_occurred = False
+         self.run_commit_hooks_on_set_autocommit_on = True
++        if self.queries_logged:
++            self.queries_log.append({"sql": "COMMIT", "time": "%.3f" % duration})
++            db_logger.debug(
++                "(%.3f) COMMIT; args=None; alias=%s",
++                duration,
++                self.alias,
++                extra={
++                    "duration": duration,
++                    "sql": "COMMIT",
++                    "params": None,
++                    "alias": self.alias,
++                },
++            )
+ 
+     @async_unsafe
+     def rollback(self):
+         """Roll back a transaction and reset the dirty flag."""
+         self.validate_thread_sharing()
+         self.validate_no_atomic_block()
+-        self._rollback()
++        start = time.monotonic()
++        with self.wrap_database_errors:
++            self._rollback()
++        duration = time.monotonic() - start
+         # A successful rollback means that the database connection works.
+         self.errors_occurred = False
+         self.needs_rollback = False
+         self.run_on_commit = []
++        if self.queries_logged:
++            self.queries_log.append({"sql": "ROLLBACK", "time": "%.3f" % duration})
++            db_logger.debug(
++                "(%.3f) ROLLBACK; args=None; alias=%s",
++                duration,
++                self.alias,
++                extra={
++                    "duration": duration,
++                    "sql": "ROLLBACK",
++                    "params": None,
++                    "alias": self.alias,
++                },
++            )
+ 
+     @async_unsafe
+     def close(self):

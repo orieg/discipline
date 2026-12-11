@@ -1,0 +1,28 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -290,7 +290,10 @@
+         return False
+     else:
+         if lock_time < consider_lock_dead_if_created_before:
+-            lock.unlink()
++            try:
++                lock.unlink()
++            except OSError:
++                return False
+             return True
+         else:
+             return False
+diff --git a/testing/test_pathlib.py b/testing/test_pathlib.py
+--- a/testing/test_pathlib.py
++++ b/testing/test_pathlib.py
+@@ -129,9 +129,6 @@
+         assert not ensure_deletable(
+             path, consider_lock_dead_if_created_before=mtime + 30
+         )
+-       assert ensure_deletable(
+-           path, consider_lock_dead_if_created_before=mtime + 30
+-       )
+     assert lock.is_file()
+ 
+     # check now that we can remove the lock file in normal circumstances

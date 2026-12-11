@@ -1,0 +1,68 @@
+diff --git a/sympy/solvers/decompogen.py b/sympy/solvers/decompogen.py
+--- a/sympy/solvers/decompogen.py
++++ b/sympy/solvers/decompogen.py
+@@ -3,6 +3,44 @@
+ from sympy.core.singleton import S
+ from sympy.polys import Poly, decompose
+ from sympy.utilities.misc import func_name
++from sympy.functions.elementary.miscellaneous import Min, Max
++
++
++def _find_inner(f, symbol):
++    """
++    For Min/Max expressions, find a common inner function.
++    Returns the inner function if found, None otherwise.
++    """
++    args = f.args
++    # For each arg, find all subexpressions containing the symbol
++    all_subs = []
++    for arg in args:
++        subs = set()
++
++        def get_subs(expr):
++            if symbol in expr.free_symbols:
++                subs.add(expr)
++            for a in expr.args:
++                get_subs(a)
++
++        get_subs(arg)
++        all_subs.append(subs)
++
++    # Find the longest common subexpression that appears in at least 2 args
++    # We want to find a subexpression that appears in at least 2 different args
++    all_common = set()
++    for arg_subs in all_subs:
++        all_common.update(arg_subs)
++
++    # Sort by string length (longest first) to find the "deepest" common expression
++    for expr in sorted(all_common, key=lambda e: -len(str(e))):
++        if expr == symbol:
++            continue
++        count = sum(1 for arg_subs in all_subs if expr in arg_subs)
++        if count >= 2:
++            return expr
++
++    return None
+ 
+ 
+ def decompogen(f, symbol):
+@@ -51,6 +89,19 @@
+         result += [f.subs(arg, symbol)] + decompogen(arg, symbol)
+         return result
+ 
++    # ===== Min/Max Functions ===== #
++    if isinstance(f, (Min, Max)):
++        # If any arg is exactly the symbol, can't decompose further
++        if symbol in f.args:
++            return [f]
++        # Find a common inner function among args
++        inner = _find_inner(f, symbol)
++        if inner is not None:
++            f1 = f.subs(inner, symbol)
++            result += [f1] + decompogen(inner, symbol)
++            return result
++        return [f]
++
+     # ===== Convert to Polynomial ===== #
+     fp = Poly(f)
+     gens = list(filter(lambda x: symbol in x.free_symbols, fp.gens))

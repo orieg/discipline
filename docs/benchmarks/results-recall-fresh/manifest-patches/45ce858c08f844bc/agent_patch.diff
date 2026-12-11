@@ -1,0 +1,22 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -290,7 +290,17 @@
+         return False
+     else:
+         if lock_time < consider_lock_dead_if_created_before:
+-            lock.unlink()
++            try:
++                lock.unlink()
++            except OSError:
++                # Another process or thread removed the lock file in the meantime
++                # (this can happen during concurrent pytest runs with xdist)
++                # In this case, the lock is effectively gone and we can proceed.
++                # For other OSError cases (e.g., permission denied), we conservatively
++                # return False to indicate the lock is still effective.
++                if lock.is_file():
++                    # Lock still exists but we couldn't remove it, so not deletable
++                    return False
+             return True
+         else:
+             return False

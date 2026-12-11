@@ -1,0 +1,102 @@
+diff --git a/django/core/cache/backends/base.py b/django/core/cache/backends/base.py
+--- a/django/core/cache/backends/base.py
++++ b/django/core/cache/backends/base.py
+@@ -132,7 +132,8 @@
+ 
+     def delete(self, key, version=None):
+         """
+-        Delete a key from the cache, failing silently.
++        Delete a key from the cache, returning True if it was deleted,
++        False otherwise (failing silently).
+         """
+         raise NotImplementedError('subclasses of BaseCache must provide a delete() method')
+ 
+diff --git a/django/core/cache/backends/db.py b/django/core/cache/backends/db.py
+--- a/django/core/cache/backends/db.py
++++ b/django/core/cache/backends/db.py
+@@ -197,14 +197,17 @@
+                 return True
+ 
+     def delete(self, key, version=None):
+-        self.delete_many([key], version)
++        return bool(self._base_delete([key], version))
+ 
+-    def delete_many(self, keys, version=None):
++    def _base_delete(self, keys, version=None):
+         key_list = []
+         for key in keys:
+             self.validate_key(key)
+             key_list.append(self.make_key(key, version))
+-        self._base_delete_many(key_list)
++        return self._base_delete_many(key_list)
++
++    def delete_many(self, keys, version=None):
++        return self._base_delete(keys, version)
+ 
+     def _base_delete_many(self, keys):
+         if not keys:
+@@ -224,6 +227,7 @@
+                 ),
+                 keys,
+             )
++            return cursor.rowcount
+ 
+     def has_key(self, key, version=None):
+         key = self.make_key(key, version=version)
+diff --git a/django/core/cache/backends/dummy.py b/django/core/cache/backends/dummy.py
+--- a/django/core/cache/backends/dummy.py
++++ b/django/core/cache/backends/dummy.py
+@@ -28,6 +28,7 @@
+     def delete(self, key, version=None):
+         key = self.make_key(key, version=version)
+         self.validate_key(key)
++        return False
+ 
+     def has_key(self, key, version=None):
+         key = self.make_key(key, version=version)
+diff --git a/django/core/cache/backends/filebased.py b/django/core/cache/backends/filebased.py
+--- a/django/core/cache/backends/filebased.py
++++ b/django/core/cache/backends/filebased.py
+@@ -76,7 +76,14 @@
+             return False
+ 
+     def delete(self, key, version=None):
+-        self._delete(self._key_to_file(key, version))
++        fname = self._key_to_file(key, version)
++        if not os.path.exists(fname):
++            return False
++        with open(fname, 'rb') as f:
++            if self._is_expired(f):
++                return False
++        self._delete(fname)
++        return True
+ 
+     def _delete(self, fname):
+         if not fname.startswith(self._dir) or not os.path.exists(fname):
+diff --git a/django/core/cache/backends/locmem.py b/django/core/cache/backends/locmem.py
+--- a/django/core/cache/backends/locmem.py
++++ b/django/core/cache/backends/locmem.py
+@@ -114,7 +114,10 @@
+         key = self.make_key(key, version=version)
+         self.validate_key(key)
+         with self._lock:
+-            self._delete(key)
++            if key in self._cache:
++                self._delete(key)
++                return True
++            return False
+ 
+     def clear(self):
+         with self._lock:
+diff --git a/django/core/cache/backends/memcached.py b/django/core/cache/backends/memcached.py
+--- a/django/core/cache/backends/memcached.py
++++ b/django/core/cache/backends/memcached.py
+@@ -78,7 +78,7 @@
+ 
+     def delete(self, key, version=None):
+         key = self.make_key(key, version=version)
+-        self._cache.delete(key)
++        return bool(self._cache.delete(key))
+ 
+     def get_many(self, keys, version=None):
+         key_map = {self.make_key(key, version=version): key for key in keys}

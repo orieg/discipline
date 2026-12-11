@@ -1,0 +1,23 @@
+diff --git a/django/db/migrations/serializer.py b/django/db/migrations/serializer.py
+--- a/django/db/migrations/serializer.py
++++ b/django/db/migrations/serializer.py
+@@ -127,6 +127,11 @@
+         return super().serialize()
+ 
+ 
++class RangeSerializer(BaseSimpleSerializer):
++    def serialize(self):
++        return repr(self.value), set()
++
++
+ class FrozensetSerializer(BaseSequenceSerializer):
+     def _format(self):
+         return "frozenset([%s])"
+@@ -288,6 +293,7 @@
+         decimal.Decimal: DecimalSerializer,
+         (functools.partial, functools.partialmethod): FunctoolsPartialSerializer,
+         (types.FunctionType, types.BuiltinFunctionType, types.MethodType): FunctionTypeSerializer,
++        range: RangeSerializer,
+         collections.abc.Iterable: IterableSerializer,
+         (COMPILED_REGEX_TYPE, RegexObject): RegexSerializer,
+         uuid.UUID: UUIDSerializer,

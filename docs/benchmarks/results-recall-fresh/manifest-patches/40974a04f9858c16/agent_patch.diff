@@ -1,0 +1,22 @@
+diff --git a/xarray/core/groupby.py b/xarray/core/groupby.py
+--- a/xarray/core/groupby.py
++++ b/xarray/core/groupby.py
+@@ -321,7 +321,17 @@
+                 group = _DummyGroup(obj, group.name, group.coords)
+ 
+         if getattr(group, "name", None) is None:
+-            raise ValueError("`group` must have a name")
++            if isinstance(group, DataArray):
++                # Use the first dimension name as the group name when not specified
++                group_name = group.dims[0] if group.dims else "group"
++                group = DataArray(
++                    group.values,
++                    coords=group.coords,
++                    dims=group.dims,
++                    name=group_name,
++                )
++            else:
++                raise ValueError("`group` must have a name")
+ 
+         group, obj, stacked_dim, inserted_dims = _ensure_1d(group, obj)
+         (group_dim,) = group.dims

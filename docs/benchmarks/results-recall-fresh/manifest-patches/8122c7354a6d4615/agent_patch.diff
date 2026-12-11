@@ -1,0 +1,36 @@
+diff --git a/sympy/integrals/integrals.py b/sympy/integrals/integrals.py
+--- a/sympy/integrals/integrals.py
++++ b/sympy/integrals/integrals.py
+@@ -1100,6 +1100,32 @@
+                 break
+         return integrate(leading_term, *self.args[1:])
+ 
++    def _eval_simplify(self, ratio=1.7, measure=None, rational=False, inverse=False):
++        from sympy.core.exprtools import factor_terms
++
++        # If there's nothing to simplify
++        if self.function == 0:
++            return S.Zero
++
++        # Get integration variables
++        int_vars = set(self.variables)
++
++        # Factor terms in the integrand
++        retv = factor_terms(self.function)
++
++        # Check if commutative
++        if not self.is_commutative:
++            return self
++
++        # Separate independent and dependent parts
++        i, d = retv.as_independent(*int_vars)
++
++        # Build result
++        if isinstance(retv, Add):
++            return i * Integral(1, *self.limits) + Integral(d, *self.limits)
++        else:
++            return i * Integral(d, *self.limits)
++
+     def as_sum(self, n=None, method="midpoint", evaluate=True):
+         """
+         Approximates a definite integral by a sum.

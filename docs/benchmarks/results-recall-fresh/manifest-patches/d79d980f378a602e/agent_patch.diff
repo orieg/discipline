@@ -1,0 +1,86 @@
+diff --git a/django/utils/cache.py b/django/utils/cache.py
+--- a/django/utils/cache.py
++++ b/django/utils/cache.py
+@@ -60,11 +60,35 @@
+             return '%s=%s' % (t[0], t[1])
+ 
+     if response.get('Cache-Control'):
+-        cc = cc_delim_re.split(response['Cache-Control'])
+-        cc = dict(dictitem(el) for el in cc)
++        cc_list = cc_delim_re.split(response['Cache-Control'])
++        # no-cache can have multiple field names, so we need to collect them
++        cc_no_cache = []
++        cc = {}
++        for el in cc_list:
++            key, value = dictitem(el)
++            if key == 'no-cache':
++                if value is True:
++                    # Bare no-cache takes precedence
++                    cc_no_cache = [True]
++                else:
++                    cc_no_cache.append(value)
++            else:
++                cc[key] = value
++        if cc_no_cache:
++            if len(cc_no_cache) == 1 and cc_no_cache[0] is True:
++                cc['no-cache'] = True
++            elif len(cc_no_cache) == 1:
++                cc['no-cache'] = cc_no_cache[0]
++            else:
++                cc['no-cache'] = cc_no_cache
+     else:
+         cc = {}
+ 
++    # Handle no-cache specially - it can have multiple field names
++    # e.g., no-cache="Set-Cookie", no-cache="Link"
++    # Store field names as a list when there are multiple
++    no_cache_value = kwargs.pop('no_cache', None)
++
+     # If there's already a max-age header but we're being asked to set a new
+     # max-age, use the minimum of the two ages. In practice this happens when
+     # a decorator and a piece of middleware both operate on a given view.
+@@ -77,10 +101,42 @@
+     elif 'public' in cc and 'private' in kwargs:
+         del cc['public']
+ 
++    if no_cache_value is not None:
++        if no_cache_value is True:
++            # Bare no-cache takes precedence over any field names
++            cc['no-cache'] = True
++        elif 'no-cache' in cc:
++            if cc['no-cache'] is True:
++                # Already have bare no-cache, replace with field name
++                cc['no-cache'] = no_cache_value
++            elif isinstance(cc['no-cache'], list):
++                # Append field name to existing list
++                cc['no-cache'].append(no_cache_value)
++            else:
++                # Convert existing value to list and append
++                cc['no-cache'] = [cc['no-cache'], no_cache_value]
++        else:
++            cc['no-cache'] = no_cache_value
++
+     for (k, v) in kwargs.items():
+         cc[k.replace('_', '-')] = v
+-    cc = ', '.join(dictvalue(el) for el in cc.items())
+-    response['Cache-Control'] = cc
++
++    # Build the Cache-Control header string
++    # no-cache can appear multiple times with different field names
++    parts = []
++    for k, v in cc.items():
++        if k == 'no-cache':
++            if v is True:
++                parts.append('no-cache')
++            elif isinstance(v, list):
++                for field_name in v:
++                    parts.append('no-cache=%s' % field_name)
++            else:
++                parts.append('no-cache=%s' % v)
++        else:
++            parts.append(dictvalue((k, v)))
++
++    response['Cache-Control'] = ', '.join(parts)
+ 
+ 
+ def get_max_age(response):

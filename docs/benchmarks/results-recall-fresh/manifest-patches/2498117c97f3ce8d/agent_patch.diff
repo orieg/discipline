@@ -1,0 +1,24 @@
+diff --git a/sphinx/ext/mathjax.py b/sphinx/ext/mathjax.py
+--- a/sphinx/ext/mathjax.py
++++ b/sphinx/ext/mathjax.py
+@@ -81,7 +81,7 @@
+     domain = cast(MathDomain, app.env.get_domain('math'))
+     if app.registry.html_assets_policy == 'always' or domain.has_equations(pagename):
+         # Enable mathjax only if equations exists
+-        options = {'async': 'async'}
++        options = {'defer': 'defer'}
+         if app.config.mathjax_options:
+             options.update(app.config.mathjax_options)
+         app.add_js_file(app.config.mathjax_path, **options)  # type: ignore
+diff --git a/tests/test_ext_math.py b/tests/test_ext_math.py
+--- a/tests/test_ext_math.py
++++ b/tests/test_ext_math.py
+@@ -66,7 +66,7 @@
+ 
+ @pytest.mark.sphinx('html', testroot='ext-math',
+                     confoverrides={'extensions': ['sphinx.ext.mathjax'],
+-                                   'mathjax_options': {'integrity': 'sha384-0123456789'}})
++                                   'mathjax_options': {'integrity': 'sha384-0000000000'}})
+ def test_mathjax_options(app, status, warning):
+     app.builder.build_all()
+ 

@@ -1,0 +1,12 @@
+diff --git a/sklearn/impute/_base.py b/sklearn/impute/_base.py
+--- a/sklearn/impute/_base.py
++++ b/sklearn/impute/_base.py
+@@ -269,7 +269,7 @@
+ 
+         if self.add_indicator:
+             self.indicator_ = MissingIndicator(
+-                missing_values=self.missing_values)
++                missing_values=self.missing_values, features='all')
+             self.indicator_.fit(X)
+         else:
+             self.indicator_ = None

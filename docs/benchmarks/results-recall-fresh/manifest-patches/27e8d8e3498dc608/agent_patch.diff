@@ -1,0 +1,95 @@
+diff --git a/sklearn/gaussian_process/_gpr.py b/sklearn/gaussian_process/_gpr.py
+--- a/sklearn/gaussian_process/_gpr.py
++++ b/sklearn/gaussian_process/_gpr.py
+@@ -115,6 +115,16 @@
+         Pass an int for reproducible results across multiple function calls.
+         See :term:`Glossary <random_state>`.
+ 
++    n_targets : int, default=None
++        Number of targets to sample from the GP prior. This is only used
++        when predicting before fitting (i.e., `sample_y` or `predict` is called
++        before `fit`). If `None` (default), a single target is assumed.
++        When `n_targets` is explicitly set and `fit` is called with `y` having
++        a different number of targets, a `ValueError` is raised. After fitting,
++        the number of targets is inferred from the training data.
++
++        .. versionadded:: 1.3
++
+     Attributes
+     ----------
+     X_train_ : array-like of shape (n_samples, n_features) or list of object
+@@ -194,6 +204,7 @@
+         normalize_y=False,
+         copy_X_train=True,
+         random_state=None,
++        n_targets=None,
+     ):
+         self.kernel = kernel
+         self.alpha = alpha
+@@ -202,6 +213,7 @@
+         self.normalize_y = normalize_y
+         self.copy_X_train = copy_X_train
+         self.random_state = random_state
++        self.n_targets = n_targets
+ 
+     def fit(self, X, y):
+         """Fit Gaussian process regression model.
+@@ -243,6 +255,16 @@
+             dtype=dtype,
+         )
+ 
++        # Check n_targets consistency
++        if self.n_targets is not None:
++            n_targets_actual = y.shape[1] if y.ndim > 1 else 1
++            if self.n_targets != n_targets_actual:
++                raise ValueError(
++                    f"The number of targets seen in `y` ({n_targets_actual}) "
++                    f"is inconsistent with the `n_targets` parameter "
++                    f"({self.n_targets})."
++                )
++
+         # Normalize target value
+         if self.normalize_y:
+             self._y_train_mean = np.mean(y, axis=0)
+@@ -393,15 +415,33 @@
+                 )
+             else:
+                 kernel = self.kernel
+-            y_mean = np.zeros(X.shape[0])
+-            if return_cov:
+-                y_cov = kernel(X)
+-                return y_mean, y_cov
+-            elif return_std:
+-                y_var = kernel.diag(X)
+-                return y_mean, np.sqrt(y_var)
++
++            # Determine n_targets for prior prediction
++            # Use explicit n_targets if set, otherwise default to 1
++            n_targets_prior = self.n_targets if self.n_targets is not None else 1
++
++            if n_targets_prior is not None and n_targets_prior > 1:
++                # Multi-output case
++                y_mean = np.zeros((X.shape[0], n_targets_prior))
++                if return_cov:
++                    y_cov = np.stack([kernel(X) for _ in range(n_targets_prior)], axis=-1)
++                    return y_mean, y_cov
++                elif return_std:
++                    y_var = np.stack([kernel.diag(X) for _ in range(n_targets_prior)], axis=-1)
++                    return y_mean, np.sqrt(y_var)
++                else:
++                    return y_mean
+             else:
+-                return y_mean
++                # Single-output case
++                y_mean = np.zeros(X.shape[0])
++                if return_cov:
++                    y_cov = kernel(X)
++                    return y_mean, y_cov
++                elif return_std:
++                    y_var = kernel.diag(X)
++                    return y_mean, np.sqrt(y_var)
++                else:
++                    return y_mean
+         else:  # Predict based on GP posterior
+             # Alg 2.1, page 19, line 4 -> f*_bar = K(X_test, X_train) . alpha
+             K_trans = self.kernel_(X, self.X_train_)

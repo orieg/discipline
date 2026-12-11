@@ -1,0 +1,36 @@
+diff --git a/django/template/defaultfilters.py b/django/template/defaultfilters.py
+--- a/django/template/defaultfilters.py
++++ b/django/template/defaultfilters.py
+@@ -881,15 +881,24 @@
+     try:
+         if float(value) != 1:
+             return plural_suffix
+-    except ValueError:  # Invalid string that's not a number.
++    except (ValueError, TypeError):
+         pass
+-    except TypeError:  # Value isn't a string or a number; maybe it's a list?
+-        try:
+-            if len(value) != 1:
+-                return plural_suffix
+-        except TypeError:  # len() of unsized object.
+-            pass
+-    return singular_suffix
++    else:
++        return singular_suffix
++
++    if isinstance(value, str):
++        if value == '1':
++            return singular_suffix
++        elif value == '':
++            return ''
++        else:
++            return plural_suffix
++    elif hasattr(value, '__len__'):
++        if len(value) != 1:
++            return plural_suffix
++        else:
++            return singular_suffix
++    return ''
+ 
+ 
+ @register.filter("phone2numeric", is_safe=True)

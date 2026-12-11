@@ -1,0 +1,26 @@
+diff --git a/django/core/management/templates.py b/django/core/management/templates.py
+--- a/django/core/management/templates.py
++++ b/django/core/management/templates.py
+@@ -69,6 +69,9 @@
+         self.a_or_an = 'an' if app_or_project == 'app' else 'a'
+         self.paths_to_remove = []
+         self.verbosity = options['verbosity']
++        # Get the current umask without changing it.
++        self.umask = os.umask(0)
++        os.umask(self.umask)
+ 
+         self.validate_name(name)
+ 
+@@ -181,7 +184,11 @@
+                 if self.verbosity >= 2:
+                     self.stdout.write('Creating %s' % new_path)
+                 try:
+-                    shutil.copymode(old_path, new_path)
++                    # Respect umask when setting file permissions.
++                    new_mode = (
++                        os.stat(old_path).st_mode & 0o777
++                    ) & ~self.umask
++                    os.chmod(new_path, new_mode)
+                     self.make_writeable(new_path)
+                 except OSError:
+                     self.stderr.write(

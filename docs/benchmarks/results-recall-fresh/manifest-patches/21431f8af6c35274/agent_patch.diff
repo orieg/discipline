@@ -1,0 +1,13 @@
+diff --git a/xarray/core/utils.py b/xarray/core/utils.py
+--- a/xarray/core/utils.py
++++ b/xarray/core/utils.py
+@@ -156,6 +156,9 @@
+         return duck_array_ops.array_equiv(first, second)
+     elif isinstance(first, list) or isinstance(second, list):
+         return list_equiv(first, second)
++    elif hasattr(first, "keys") and hasattr(second, "keys"):
++        # both are dict-like, compare recursively
++        return dict_equiv(first, second)
+     else:
+         return (
+             (first is second)

@@ -1,0 +1,12 @@
+diff --git a/tests/migrations/test_operations.py b/tests/migrations/test_operations.py
+--- a/tests/migrations/test_operations.py
++++ b/tests/migrations/test_operations.py
+@@ -1814,7 +1814,7 @@
+         m2m_table = f"{app_label}_pony_stables"
+         self.assertColumnExists(m2m_table, "pony_id")
+         self.assertColumnExists(m2m_table, "stable_id")
+-       self.assertColumnNotExists(m2m_table, "pony_id")
++        self.assertColumnNotExists(m2m_table, "pony_id")
+         # Point the M2M field to self.
+         with_field_state = project_state.clone()
+         operations = [

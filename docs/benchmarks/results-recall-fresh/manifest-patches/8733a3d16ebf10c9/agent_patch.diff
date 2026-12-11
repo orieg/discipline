@@ -1,0 +1,34 @@
+diff --git a/sympy/sets/handlers/intersection.py b/sympy/sets/handlers/intersection.py
+--- a/sympy/sets/handlers/intersection.py
++++ b/sympy/sets/handlers/intersection.py
+@@ -248,12 +248,25 @@
+             nsol = solns[0][0]  # since 'a' < 'b', nsol is first
+             t = nsol.free_symbols.pop()  # diophantine supplied symbol
+             nsol = nsol.subs(t, n)
++            # Get the second component of the solution (represents m or the value
++            # of g(m)). This represents the value in the "other" set.
++            nsol_other = solns[0][1]
++            nsol_other = nsol_other.subs(t, n)
++            # The value in the other set is g(nsol_other)
++            if isinstance(other, ImageSet):
++                value_in_other = g.subs(m, nsol_other)
++            else:  # other is S.Integers
++                value_in_other = nsol_other
++            # Check if the ImageSet is all of S.Integers (i.e., f is surjective
++            # onto S.Integers). This is true if and only if value_in_other - n
++            # is a constant (or zero), meaning for any integer value there exists
++            # a preimage.
++            if value_in_other - n == 0 or (value_in_other - n).is_number:
++                # The ImageSet represents all of S.Integers
++                return S.Integers
+             if nsol != n:
+-                # if nsol == n and we know were are working with
+-                # a base_set of Integers then this was an unevaluated
+-                # ImageSet representation of Integers, otherwise
+-                # it is a new ImageSet intersection with a subset
+-                # of integers
++                # When nsol != n, we have a proper subset and need to compute
++                # the new ImageSet by substituting
+                 nsol = f.subs(n, nsol)
+             return imageset(Lambda(n, nsol), S.Integers)
+ 

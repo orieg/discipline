@@ -1,0 +1,19 @@
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -1361,11 +1361,13 @@
+             msg = f"An exception occurred while rating: {ex}"
+         else:
+             self.stats.global_note = note
+-            msg = f"Your code has been rated at {note:.2f}/10"
++            # Ensure the displayed score is never negative
++            display_note = max(0, note)
++            msg = f"Your code has been rated at {display_note:.2f}/10"
+             if previous_stats:
+                 pnote = previous_stats.global_note
+                 if pnote is not None:
+-                    msg += f" (previous run: {pnote:.2f}/10, {note - pnote:+.2f})"
++                    msg += f" (previous run: {pnote:.2f}/10, {display_note - pnote:+.2f})"
+ 
+         if self.config.score:
+             sect = report_nodes.EvaluationSection(msg)

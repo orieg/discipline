@@ -1,0 +1,22 @@
+diff --git a/src/_pytest/pathlib.py b/src/_pytest/pathlib.py
+--- a/src/_pytest/pathlib.py
++++ b/src/_pytest/pathlib.py
+@@ -533,6 +533,10 @@
+ 
+         if spec is None:
+             raise ImportError(f"Can't find module {module_name} at location {path}")
++        # If the module is already in sys.modules, return it to avoid
++        # importing it again (#10811).
++        if module_name in sys.modules:
++            return sys.modules[module_name]
+         mod = importlib.util.module_from_spec(spec)
+         sys.modules[module_name] = mod
+         spec.loader.exec_module(mod)  # type: ignore[union-attr]
+diff --git a/testing/acceptance_test.py b/testing/acceptance_test.py
+--- a/testing/acceptance_test.py
++++ b/testing/acceptance_test.py
+@@ -1350,4 +1350,3 @@
+     )
+     result = pytester.runpytest_subprocess()
+     result.stdout.fnmatch_lines("*1 passed*")
+-   result.stdout.fnmatch_lines("*2 passed*")

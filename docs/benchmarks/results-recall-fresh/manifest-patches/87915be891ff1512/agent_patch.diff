@@ -1,0 +1,58 @@
+diff --git a/lib/matplotlib/patches.py b/lib/matplotlib/patches.py
+--- a/lib/matplotlib/patches.py
++++ b/lib/matplotlib/patches.py
+@@ -1654,6 +1654,54 @@
+         return self.get_patch_transform().transform(
+             [(-1, -1), (1, -1), (1, 1), (-1, 1)])
+ 
++    def get_vertices(self):
++        """
++        Return the vertices of the ellipse.
++
++        The vertices are the endpoints of the ellipse's major axis.
++        """
++        center = self._center
++        # Unrotated vertices of the ellipse (on the x-axis)
++        # The vertices are at (±width/2, 0) in the local coordinate system
++        vertices = np.array([[self._width / 2, 0], [-self._width / 2, 0]])
++        if self._angle != 0:
++            # Rotate vertices by the angle using rotation matrix
++            angle_rad = np.deg2rad(self._angle)
++            cos_a = np.cos(angle_rad)
++            sin_a = np.sin(angle_rad)
++            # Apply rotation matrix: [[cos, -sin], [sin, cos]]
++            vertices = np.array([
++                [cos_a, -sin_a],
++                [sin_a, cos_a]
++            ]) @ vertices.T
++            vertices = vertices.T
++        # Translate to center
++        return vertices + center
++
++    def get_co_vertices(self):
++        """
++        Return the co-vertices of the ellipse.
++
++        The co-vertices are the endpoints of the ellipse's minor axis.
++        """
++        center = self._center
++        # Unrotated co-vertices of the ellipse (on the y-axis)
++        # The co-vertices are at (0, ±height/2) in the local coordinate system
++        co_vertices = np.array([[0, self._height / 2], [0, -self._height / 2]])
++        if self._angle != 0:
++            # Rotate co-vertices by the angle using rotation matrix
++            angle_rad = np.deg2rad(self._angle)
++            cos_a = np.cos(angle_rad)
++            sin_a = np.sin(angle_rad)
++            # Apply rotation matrix: [[cos, -sin], [sin, cos]]
++            co_vertices = np.array([
++                [cos_a, -sin_a],
++                [sin_a, cos_a]
++            ]) @ co_vertices.T
++            co_vertices = co_vertices.T
++        # Translate to center
++        return co_vertices + center
++
+ 
+ class Annulus(Patch):
+     """

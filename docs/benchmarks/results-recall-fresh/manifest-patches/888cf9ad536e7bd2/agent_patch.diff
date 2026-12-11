@@ -1,0 +1,89 @@
+diff --git a/sklearn/impute.py b/sklearn/impute.py
+--- a/sklearn/impute.py
++++ b/sklearn/impute.py
+@@ -33,6 +33,11 @@
+                          " both numerical. Got X.dtype={} and "
+                          " type(missing_values)={}."
+                          .format(X.dtype, type(missing_values)))
++    elif (X.dtype.kind not in ("f", "i", "u") and
++          isinstance(missing_values, numbers.Real)):
++        raise ValueError("MissingIndicator does not support data with dtype "
++                         "{0}. Please provide a numeric array."
++                         .format(X.dtype))
+ 
+ 
+ def _get_mask(X, value_to_mask):
+@@ -47,9 +52,7 @@
+             # np.isnan does not work on object dtypes.
+             return _object_dtype_isnan(X)
+     else:
+-        # X == value_to_mask with object dytpes does not always perform
+-        # element-wise for old versions of numpy
+-        return np.equal(X, value_to_mask)
++        return X == value_to_mask
+ 
+ 
+ def _most_frequent(array, extra_value, n_repeat):
+@@ -551,8 +554,29 @@
+             force_all_finite = True
+         else:
+             force_all_finite = "allow-nan"
+-        X = check_array(X, accept_sparse=('csc', 'csr'),
+-                        force_all_finite=force_all_finite)
++
++        if isinstance(self.missing_values, numbers.Real) and \
++                not is_scalar_nan(self.missing_values):
++            # numeric missing_values requires numeric array
++            dtype = FLOAT_DTYPES
++        else:
++            dtype = None
++
++        # For numeric missing_values, we need to handle non-numeric dtypes
++        # specially to provide a better error message
++        if isinstance(self.missing_values, numbers.Real) and \
++                not is_scalar_nan(self.missing_values):
++            X_ = np.asarray(X)
++            if X_.dtype.kind not in ("f", "i", "u"):
++                raise ValueError("MissingIndicator does not support data with "
++                                 "dtype {0}. Please provide a numeric array."
++                                 .format(X_.dtype))
++            X = check_array(X, accept_sparse=('csc', 'csr'), dtype=dtype,
++                            force_all_finite=force_all_finite)
++        else:
++            X = check_array(X, accept_sparse=('csc', 'csr'), dtype=dtype,
++                            force_all_finite=force_all_finite)
++
+         _check_inputs_dtype(X, self.missing_values)
+ 
+         self._n_features = X.shape[1]
+@@ -593,8 +617,28 @@
+             force_all_finite = True
+         else:
+             force_all_finite = "allow-nan"
+-        X = check_array(X, accept_sparse=('csc', 'csr'),
+-                        force_all_finite=force_all_finite)
++
++        if isinstance(self.missing_values, numbers.Real) and \
++                not is_scalar_nan(self.missing_values):
++            dtype = FLOAT_DTYPES
++        else:
++            dtype = None
++
++        # For numeric missing_values, we need to handle non-numeric dtypes
++        # specially to provide a better error message
++        if isinstance(self.missing_values, numbers.Real) and \
++                not is_scalar_nan(self.missing_values):
++            X_ = np.asarray(X)
++            if X_.dtype.kind not in ("f", "i", "u"):
++                raise ValueError("MissingIndicator does not support data with "
++                                 "dtype {0}. Please provide a numeric array."
++                                 .format(X_.dtype))
++            X = check_array(X, accept_sparse=('csc', 'csr'), dtype=dtype,
++                            force_all_finite=force_all_finite)
++        else:
++            X = check_array(X, accept_sparse=('csc', 'csr'), dtype=dtype,
++                            force_all_finite=force_all_finite)
++
+         _check_inputs_dtype(X, self.missing_values)
+ 
+         if X.shape[1] != self._n_features:

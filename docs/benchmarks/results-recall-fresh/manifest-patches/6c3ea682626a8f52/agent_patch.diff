@@ -1,0 +1,58 @@
+diff --git a/django/utils/cache.py b/django/utils/cache.py
+--- a/django/utils/cache.py
++++ b/django/utils/cache.py
+@@ -59,9 +59,24 @@
+         else:
+             return '%s=%s' % (t[0], t[1])
+ 
++    # Special handling for no-cache: it can have multiple field-names.
++    # no-cache with no field-name (True) takes precedence over any field-names.
++    # no-cache with field-names are collected in a list.
++    no_cache_fields = []
++    no_cache_is_true = False
++
+     if response.get('Cache-Control'):
+-        cc = cc_delim_re.split(response['Cache-Control'])
+-        cc = dict(dictitem(el) for el in cc)
++        cc_list = cc_delim_re.split(response['Cache-Control'])
++        cc = {}
++        for el in cc_list:
++            k, v = dictitem(el)
++            if k == 'no-cache':
++                if v is True:
++                    no_cache_is_true = True
++                else:
++                    no_cache_fields.append(v)
++            else:
++                cc[k.replace('_', '-')] = v
+     else:
+         cc = {}
+ 
+@@ -78,9 +93,24 @@
+         del cc['public']
+ 
+     for (k, v) in kwargs.items():
+-        cc[k.replace('_', '-')] = v
+-    cc = ', '.join(dictvalue(el) for el in cc.items())
+-    response['Cache-Control'] = cc
++        k = k.replace('_', '-')
++        if k == 'no-cache':
++            if v is True:
++                no_cache_is_true = True
++                no_cache_fields = []
++            else:
++                no_cache_fields.append(v)
++        else:
++            cc[k] = v
++
++    # Build the final Cache-Control header
++    parts = []
++    if no_cache_is_true:
++        parts.append('no-cache')
++    else:
++        parts.extend('no-cache=%s' % field for field in no_cache_fields)
++    parts.extend(dictvalue(el) for el in cc.items())
++    response['Cache-Control'] = ', '.join(parts)
+ 
+ 
+ def get_max_age(response):

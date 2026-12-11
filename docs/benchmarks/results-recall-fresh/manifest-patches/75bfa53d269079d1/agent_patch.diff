@@ -1,0 +1,32 @@
+diff --git a/sklearn/linear_model/omp.py b/sklearn/linear_model/omp.py
+--- a/sklearn/linear_model/omp.py
++++ b/sklearn/linear_model/omp.py
+@@ -71,6 +71,9 @@
+         X = X.copy('F')
+     else:  # even if we are allowed to overwrite, still copy it if bad order
+         X = np.asfortranarray(X)
++        # If X is read-only, we need to make a copy
++        if not X.flags.writeable:
++            X = X.copy('F')
+ 
+     min_float = np.finfo(X.dtype).eps
+     nrm2, swap = linalg.get_blas_funcs(('nrm2', 'swap'), (X,))
+@@ -189,10 +192,17 @@
+     n_active : int
+         Number of active features at convergence.
+     """
+-    Gram = Gram.copy('F') if copy_Gram else np.asfortranarray(Gram)
++    if copy_Gram:
++        Gram = Gram.copy('F')
++    else:
++        # Even if we are allowed to overwrite, ensure Gram is writable
++        Gram = np.require(Gram, requirements=['F', 'W'])
+ 
+     if copy_Xy:
+         Xy = Xy.copy()
++    else:
++        # Even if we are allowed to overwrite, ensure Xy is writable
++        Xy = np.require(Xy, requirements=['W'])
+ 
+     min_float = np.finfo(Gram.dtype).eps
+     nrm2, swap = linalg.get_blas_funcs(('nrm2', 'swap'), (Gram,))

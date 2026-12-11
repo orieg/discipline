@@ -1,0 +1,29 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -284,10 +284,21 @@
+         If all sources are None, then an error is raised higher up the stack in
+         the output_field property.
+         """
+-        sources_iter = (source for source in self.get_source_fields() if source is not None)
+-        for output_field in sources_iter:
+-            if any(not isinstance(output_field, source.__class__) for source in sources_iter):
+-                raise FieldError('Expression contains mixed types. You must set output_field.')
++        sources = [source for source in self.get_source_fields() if source is not None]
++        for output_field in sources:
++            if any(not isinstance(output_field, source.__class__) for source in sources):
++                # Collect unique types in order of appearance
++                seen_types = set()
++                source_types = []
++                for source in sources:
++                    source_type = source.get_internal_type()
++                    if source_type not in seen_types:
++                        seen_types.add(source_type)
++                        source_types.append(source_type)
++                raise FieldError(
++                    'Expression contains mixed types: %s. You must set output_field.'
++                    % ', '.join(source_types)
++                )
+             return output_field
+ 
+     @staticmethod

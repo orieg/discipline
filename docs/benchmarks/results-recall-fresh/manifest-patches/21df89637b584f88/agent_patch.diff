@@ -1,0 +1,18 @@
+diff --git a/sphinx/ext/autodoc/typehints.py b/sphinx/ext/autodoc/typehints.py
+--- a/sphinx/ext/autodoc/typehints.py
++++ b/sphinx/ext/autodoc/typehints.py
+@@ -47,8 +47,12 @@
+         return
+ 
+     signature = cast(addnodes.desc_signature, contentnode.parent[0])
+-    if signature['module']:
+-        fullname = '.'.join([signature['module'], signature['fullname']])
++    if not signature.get('fullname'):
++        return
++
++    module = signature.get('module')
++    if module:
++        fullname = '.'.join([module, signature['fullname']])
+     else:
+         fullname = signature['fullname']
+     annotations = app.env.temp_data.get('annotations', {})

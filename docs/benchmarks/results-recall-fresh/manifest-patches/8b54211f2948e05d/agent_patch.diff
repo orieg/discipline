@@ -1,0 +1,12 @@
+diff --git a/sklearn/linear_model/omp.py b/sklearn/linear_model/omp.py
+--- a/sklearn/linear_model/omp.py
++++ b/sklearn/linear_model/omp.py
+@@ -191,7 +191,7 @@
+     """
+     Gram = Gram.copy('F') if copy_Gram else np.asfortranarray(Gram)
+ 
+-    if copy_Xy:
++    if copy_Xy or not Xy.flags.writeable:
+         Xy = Xy.copy()
+ 
+     min_float = np.finfo(Gram.dtype).eps

@@ -1,0 +1,96 @@
+diff --git a/sympy/integrals/integrals.py b/sympy/integrals/integrals.py
+--- a/sympy/integrals/integrals.py
++++ b/sympy/integrals/integrals.py
+@@ -141,6 +141,26 @@
+         if self.function.is_zero is False and got_none is False:
+             return False
+ 
++    def _eval_simplify(self, **kwargs):
++        from sympy.core.exprtools import factor_terms
++
++        # get the integration variables
++        integration_vars = set([limit[0] for limit in self.limits])
++
++        # factor the integrand
++        f = factor_terms(self.function)
++
++        # separate into parts independent and dependent on integration vars
++        i, d = f.as_independent(*integration_vars)
++
++        # if there was a constant factor, pull it out
++        if i == 1 or d == f:
++            return self
++
++        result = i * Integral(d, *self.limits)
++
++        return result
++
+     def transform(self, x, u):
+         r"""
+         Performs a change of variables from `x` to `u` using the relationship
+diff --git a/sympy/simplify/simplify.py b/sympy/simplify/simplify.py
+--- a/sympy/simplify/simplify.py
++++ b/sympy/simplify/simplify.py
+@@ -640,20 +640,26 @@
+ 
+ 
+ def sum_simplify(s):
+-    """Main function for Sum simplification"""
++    """Main function for Sum and Integral simplification"""
+     from sympy.concrete.summations import Sum
++    from sympy.integrals import Integral
+     from sympy.core.function import expand
+ 
+     terms = Add.make_args(expand(s))
+     s_t = [] # Sum Terms
++    i_t = [] # Integral Terms
+     o_t = [] # Other Terms
+ 
+     for term in terms:
+         if isinstance(term, Mul):
+             other = 1
+             sum_terms = []
++            int_terms = []
+ 
+-            if not term.has(Sum):
++            has_sum = term.has(Sum)
++            has_integral = term.has(Integral)
++
++            if not has_sum and not has_integral:
+                 o_t.append(term)
+                 continue
+ 
+@@ -662,23 +668,31 @@
+                 if isinstance(mul_term, Sum):
+                     r = mul_term._eval_simplify()
+                     sum_terms.extend(Add.make_args(r))
++                elif isinstance(mul_term, Integral):
++                    r = mul_term._eval_simplify()
++                    int_terms.extend(Add.make_args(r))
+                 else:
+                     other = other * mul_term
+             if len(sum_terms):
+                 #some simplification may have happened
+                 #use if so
+                 s_t.append(Mul(*sum_terms) * other)
+-            else:
++            if len(int_terms):
++                i_t.append(Mul(*int_terms) * other)
++            if not sum_terms and not int_terms:
+                 o_t.append(other)
+         elif isinstance(term, Sum):
+             #as above, we need to turn this into an add list
+             r = term._eval_simplify()
+             s_t.extend(Add.make_args(r))
++        elif isinstance(term, Integral):
++            r = term._eval_simplify()
++            i_t.extend(Add.make_args(r))
+         else:
+             o_t.append(term)
+ 
+ 
+-    result = Add(sum_combine(s_t), *o_t)
++    result = Add(sum_combine(s_t), *i_t, *o_t)
+ 
+     return result
+ 

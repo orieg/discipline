@@ -1,0 +1,17 @@
+diff --git a/django/contrib/admin/checks.py b/django/contrib/admin/checks.py
+--- a/django/contrib/admin/checks.py
++++ b/django/contrib/admin/checks.py
+@@ -916,10 +916,11 @@
+                         id="admin.E108",
+                     )
+                 ]
+-        if isinstance(field, models.ManyToManyField):
++        if isinstance(field, (models.ManyToManyField, models.fields.related.ManyToOneRel)):
+             return [
+                 checks.Error(
+-                    "The value of '%s' must not be a ManyToManyField." % label,
++                    "The value of '%s' must not be a many-to-many field or a "
++                    "reverse foreign key." % label,
+                     obj=obj.__class__,
+                     id="admin.E109",
+                 )

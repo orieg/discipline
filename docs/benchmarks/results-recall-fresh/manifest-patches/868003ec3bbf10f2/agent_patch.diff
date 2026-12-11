@@ -1,0 +1,12 @@
+diff --git a/django/utils/log.py b/django/utils/log.py
+--- a/django/utils/log.py
++++ b/django/utils/log.py
+@@ -28,7 +28,7 @@
+     'formatters': {
+         'django.server': {
+             '()': 'django.utils.log.ServerFormatter',
+-            'format': '[{server_time}] {message}',
++            'format': '[{asctime}] {message}',
+             'style': '{',
+         }
+     },

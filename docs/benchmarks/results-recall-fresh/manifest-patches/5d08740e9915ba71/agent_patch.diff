@@ -1,0 +1,42 @@
+diff --git a/xarray/core/weighted.py b/xarray/core/weighted.py
+--- a/xarray/core/weighted.py
++++ b/xarray/core/weighted.py
+@@ -189,6 +189,22 @@
+ 
+         return weighted_sum / sum_of_weights
+ 
++    @staticmethod
++    def _check_dims_exist(dim, obj):
++        """Check that all dimensions exist in the object."""
++        if dim is None:
++            return
++
++        if isinstance(dim, str):
++            dim = (dim,)
++
++        missing_dims = set(dim) - set(obj.dims)
++        if missing_dims:
++            raise TypeError(
++                f"{type(obj).__name__}Weighted "
++                f"does not contain the dimensions: {missing_dims}"
++            )
++
+     def _implementation(self, func, dim, **kwargs):
+ 
+         raise NotImplementedError("Use `Dataset.weighted` or `DataArray.weighted`")
+@@ -235,6 +251,7 @@
+ 
+ class DataArrayWeighted(Weighted["DataArray"]):
+     def _implementation(self, func, dim, **kwargs) -> "DataArray":
++        self._check_dims_exist(dim, self.obj)
+ 
+         dataset = self.obj._to_temp_dataset()
+         dataset = dataset.map(func, dim=dim, **kwargs)
+@@ -243,6 +260,7 @@
+ 
+ class DatasetWeighted(Weighted["Dataset"]):
+     def _implementation(self, func, dim, **kwargs) -> "Dataset":
++        self._check_dims_exist(dim, self.obj)
+ 
+         return self.obj.map(func, dim=dim, **kwargs)
+ 

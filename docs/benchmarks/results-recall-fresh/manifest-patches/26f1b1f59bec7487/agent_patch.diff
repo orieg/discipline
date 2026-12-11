@@ -1,0 +1,92 @@
+diff --git a/sympy/integrals/integrals.py b/sympy/integrals/integrals.py
+--- a/sympy/integrals/integrals.py
++++ b/sympy/integrals/integrals.py
+@@ -141,6 +141,44 @@
+         if self.function.is_zero is False and got_none is False:
+             return False
+ 
++    def _eval_simplify(self, **kwargs):
++        from sympy.simplify.simplify import factor_int
++        from sympy.core.function import expand
++        from sympy.core.add import Add
++        from sympy.core.mul import Mul
++
++        # split the function into adds
++        terms = Add.make_args(expand(self.function))
++        i_t = [] # Integral Terms
++        o_t = [] # Other Terms
++
++        for term in terms:
++            if term.has(Integral):
++                # if there is an embedded integral here
++                # it is of the form x * (Integral(whatever))
++                # hence we make a Mul out of it, and simplify all interior integral terms
++                subterms = Mul.make_args(expand(term))
++                out_terms = []
++                for subterm in subterms:
++                    # go through each term
++                    if isinstance(subterm, Integral):
++                        # if it's an integral, simplify it
++                        out_terms.append(subterm._eval_simplify())
++                    else:
++                        # otherwise, add it as is
++                        out_terms.append(subterm)
++
++                # turn it back into a Mul
++                i_t.append(Mul(*out_terms))
++            else:
++                o_t.append(term)
++
++        result = Add(*o_t)
++        for term in i_t:
++            result = factor_int(term, limits=self.limits)
++
++        return factor_int(result, limits=self.limits)
++
+     def transform(self, x, u):
+         r"""
+         Performs a change of variables from `x` to `u` using the relationship
+diff --git a/sympy/simplify/simplify.py b/sympy/simplify/simplify.py
+--- a/sympy/simplify/simplify.py
++++ b/sympy/simplify/simplify.py
+@@ -743,6 +743,40 @@
+     else:
+         return i * Sum(d, *limits)
+ 
++
++def factor_int(self, limits=None, radical=False, clear=False, fraction=False, sign=True):
++    """Helper function for Integral simplification
++
++       if limits is specified, "self" is the inner part of an integral
++
++       Returns the integral with constant factors brought outside
++    """
++    from sympy.core.exprtools import factor_terms
++    from sympy.integrals.integrals import Integral
++
++    result = self.function if limits is None else self
++    limits = self.limits if limits is None else limits
++    #avoid any confusion w/ as_independent
++    if result == 0:
++        return S.Zero
++
++    #get the integration variables
++    int_vars = set([limit.args[0] for limit in limits])
++
++    #finally we try to factor out any common terms
++    #and remove the from the integral if independent
++    retv = factor_terms(result, radical=radical, clear=clear, fraction=fraction, sign=sign)
++    #avoid doing anything bad
++    if not result.is_commutative:
++        return Integral(result, *limits)
++
++    i, d = retv.as_independent(*int_vars)
++    if isinstance(retv, Add):
++        return i * Integral(1, *limits) + Integral(d, *limits)
++    else:
++        return i * Integral(d, *limits)
++
++
+ def sum_add(self, other, method=0):
+     """Helper function for Sum simplification"""
+     from sympy.concrete.summations import Sum

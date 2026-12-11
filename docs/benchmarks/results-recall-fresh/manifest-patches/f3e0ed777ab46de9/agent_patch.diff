@@ -1,0 +1,27 @@
+diff --git a/sympy/physics/vector/frame.py b/sympy/physics/vector/frame.py
+--- a/sympy/physics/vector/frame.py
++++ b/sympy/physics/vector/frame.py
+@@ -530,21 +530,11 @@
+ 
+     def _dcm(self, parent, parent_orient):
+         # Reset the _dcm_cache of this frame, and remove it from the
+-        # _dcm_caches of the frames it is linked to. Also remove it from the
+-        # _dcm_dict of its parent
+-        frames = self._dcm_cache.keys()
+-        dcm_dict_del = []
+-        dcm_cache_del = []
++        # _dcm_caches of the frames it is linked to.
++        frames = list(self._dcm_cache.keys())
+         for frame in frames:
+-            if frame in self._dcm_dict:
+-                dcm_dict_del += [frame]
+-            dcm_cache_del += [frame]
+-        for frame in dcm_dict_del:
+-            del frame._dcm_dict[self]
+-        for frame in dcm_cache_del:
+             del frame._dcm_cache[self]
+         # Add the dcm relationship to _dcm_dict
+-        self._dcm_dict = self._dlist[0] = {}
+         self._dcm_dict.update({parent: parent_orient.T})
+         parent._dcm_dict.update({self: parent_orient})
+         # Also update the dcm cache after resetting it

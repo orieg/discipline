@@ -1,0 +1,60 @@
+diff --git a/sphinx/ext/autodoc/preserve_defaults.py b/sphinx/ext/autodoc/preserve_defaults.py
+--- a/sphinx/ext/autodoc/preserve_defaults.py
++++ b/sphinx/ext/autodoc/preserve_defaults.py
+@@ -23,11 +23,12 @@
+ 
+ 
+ class DefaultValue:
+-    def __init__(self, name: str) -> None:
+-        self.name = name
++    def __init__(self, node: ast.AST, code: str) -> None:
++        self.node = node
++        self.code = code
+ 
+     def __repr__(self) -> str:
+-        return self.name
++        return ast_unparse(self.node, self.code)
+ 
+ 
+ def get_function_def(obj: Any) -> ast.FunctionDef:
+@@ -40,13 +41,14 @@
+         if source.startswith((' ', r'\t')):
+             # subject is placed inside class or block.  To read its docstring,
+             # this adds if-block before the declaration.
+-            module = ast_parse('if True:\n' + source)
+-            return module.body[0].body[0]  # type: ignore
++            source = 'if True:\n' + source
++            module = ast_parse(source)
++            return module.body[0].body[0], source  # type: ignore
+         else:
+             module = ast_parse(source)
+-            return module.body[0]  # type: ignore
++            return module.body[0], source  # type: ignore
+     except (OSError, TypeError):  # failed to load source code
+-        return None
++        return None, None
+ 
+ 
+ def update_defvalue(app: Sphinx, obj: Any, bound_method: bool) -> None:
+@@ -55,7 +57,7 @@
+         return
+ 
+     try:
+-        function = get_function_def(obj)
++        function, source = get_function_def(obj)
+         if function.args.defaults or function.args.kw_defaults:
+             sig = inspect.signature(obj)
+             defaults = list(function.args.defaults)
+@@ -64,10 +66,10 @@
+             for i, param in enumerate(parameters):
+                 if param.default is not param.empty:
+                     if param.kind in (param.POSITIONAL_ONLY, param.POSITIONAL_OR_KEYWORD):
+-                        value = DefaultValue(ast_unparse(defaults.pop(0)))  # type: ignore
++                        value = DefaultValue(defaults.pop(0), source)  # type: ignore
+                         parameters[i] = param.replace(default=value)
+                     else:
+-                        value = DefaultValue(ast_unparse(kw_defaults.pop(0)))  # type: ignore
++                        value = DefaultValue(kw_defaults.pop(0), source)  # type: ignore
+                         parameters[i] = param.replace(default=value)
+             sig = sig.replace(parameters=parameters)
+             obj.__signature__ = sig

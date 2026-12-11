@@ -1,0 +1,14 @@
+diff --git a/seaborn/_core/scales.py b/seaborn/_core/scales.py
+--- a/seaborn/_core/scales.py
++++ b/seaborn/_core/scales.py
+@@ -347,8 +347,8 @@
+             else:
+                 vmin, vmax = new.norm
+             vmin, vmax = axis.convert_units((vmin, vmax))
+-            a = forward(vmin)
+-            b = forward(vmax) - forward(vmin)
++            a = float(forward(vmin))
++            b = float(forward(vmax)) - a
+ 
+             def normalize(x):
+                 return (x - a) / b

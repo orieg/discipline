@@ -1,0 +1,27 @@
+diff --git a/django/views/decorators/cache.py b/django/views/decorators/cache.py
+--- a/django/views/decorators/cache.py
++++ b/django/views/decorators/cache.py
+@@ -28,6 +28,11 @@
+     def _cache_controller(viewfunc):
+         @wraps(viewfunc)
+         def _cache_controlled(request, *args, **kw):
++            if not hasattr(request, "method"):
++                raise TypeError(
++                    "cache_control didn't receive an HttpRequest. If you are "
++                    "decorating a classmethod, be sure to use @method_decorator."
++                )
+             response = viewfunc(request, *args, **kw)
+             patch_cache_control(response, **kwargs)
+             return response
+@@ -41,6 +46,11 @@
+     """
+     @wraps(view_func)
+     def _wrapped_view_func(request, *args, **kwargs):
++        if not hasattr(request, "method"):
++            raise TypeError(
++                "never_cache didn't receive an HttpRequest. If you are "
++                "decorating a classmethod, be sure to use @method_decorator."
++            )
+         response = view_func(request, *args, **kwargs)
+         add_never_cache_headers(response)
+         return response

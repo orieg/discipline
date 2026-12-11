@@ -1,0 +1,23 @@
+diff --git a/sklearn/metrics/cluster/unsupervised.py b/sklearn/metrics/cluster/unsupervised.py
+--- a/sklearn/metrics/cluster/unsupervised.py
++++ b/sklearn/metrics/cluster/unsupervised.py
+@@ -344,9 +344,16 @@
+ 
+     centroid_distances = pairwise_distances(centroids)
+ 
+-    if np.allclose(intra_dists, 0) or np.allclose(centroid_distances, 0):
+-        return 0.0
++    # Handle the case where all centroids are at the same location
++    if np.allclose(centroid_distances, 0):
++        if np.allclose(intra_dists, 0):
++            # All samples are identical, clusters are indistinguishable
++            return 1.0
++        else:
++            # Centroids are at same position but clusters have different spreads
++            return 0.0
+ 
+-    score = (intra_dists[:, None] + intra_dists) / centroid_distances
++    with np.errstate(divide="ignore", invalid="ignore"):
++        score = (intra_dists[:, None] + intra_dists) / centroid_distances
+     score[score == np.inf] = np.nan
+     return np.mean(np.nanmax(score, axis=1))

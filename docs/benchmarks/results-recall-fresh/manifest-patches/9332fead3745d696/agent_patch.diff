@@ -1,0 +1,113 @@
+diff --git a/sklearn/gaussian_process/_gpr.py b/sklearn/gaussian_process/_gpr.py
+--- a/sklearn/gaussian_process/_gpr.py
++++ b/sklearn/gaussian_process/_gpr.py
+@@ -115,6 +115,15 @@
+         Pass an int for reproducible results across multiple function calls.
+         See :term:`Glossary <random_state>`.
+ 
++    n_targets : int, default=None
++        Number of targets for multi-output predictions. If set, this will
++        enforce the output shape to be consistent before and after fitting.
++        If None (default), the number of targets is inferred from the target
++        values `y` during fitting. When `n_targets` is set, predictions and
++        samples before fitting will have the same shape as after fitting.
++
++        .. versionadded:: 1.4
++
+     Attributes
+     ----------
+     X_train_ : array-like of shape (n_samples, n_features) or list of object
+@@ -182,6 +191,7 @@
+         "normalize_y": ["boolean"],
+         "copy_X_train": ["boolean"],
+         "random_state": ["random_state"],
++        "n_targets": [None, Integral],
+     }
+ 
+     def __init__(
+@@ -194,6 +204,7 @@
+         normalize_y=False,
+         copy_X_train=True,
+         random_state=None,
++        n_targets=None,
+     ):
+         self.kernel = kernel
+         self.alpha = alpha
+@@ -202,6 +213,7 @@
+         self.normalize_y = normalize_y
+         self.copy_X_train = copy_X_train
+         self.random_state = random_state
++        self.n_targets = n_targets
+ 
+     def fit(self, X, y):
+         """Fit Gaussian process regression model.
+@@ -243,6 +255,14 @@
+             dtype=dtype,
+         )
+ 
++        # Determine the number of targets
++        n_targets_y = 1 if y.ndim == 1 else y.shape[1]
++        if self.n_targets is not None and self.n_targets != n_targets_y:
++            raise ValueError(
++                f"The number of targets seen in `y` ({n_targets_y}) is "
++                f"inconsistent with `n_targets` ({self.n_targets})."
++            )
++
+         # Normalize target value
+         if self.normalize_y:
+             self._y_train_mean = np.mean(y, axis=0)
+@@ -393,15 +413,35 @@
+                 )
+             else:
+                 kernel = self.kernel
+-            y_mean = np.zeros(X.shape[0])
+-            if return_cov:
+-                y_cov = kernel(X)
+-                return y_mean, y_cov
+-            elif return_std:
+-                y_var = kernel.diag(X)
+-                return y_mean, np.sqrt(y_var)
++
++            n_targets_prior = self.n_targets
++            # Use n_targets if set and > 1, otherwise default to 1D output
++            n_targets_prior = 1 if n_targets_prior is None else n_targets_prior
++            is_single_target = n_targets_prior == 1
++
++            if is_single_target:
++                y_mean = np.zeros(X.shape[0])
++                if return_cov:
++                    y_cov = kernel(X)
++                    return y_mean, y_cov
++                elif return_std:
++                    y_var = kernel.diag(X)
++                    return y_mean, np.sqrt(y_var)
++                else:
++                    return y_mean
+             else:
+-                return y_mean
++                y_mean = np.zeros((X.shape[0], n_targets_prior))
++                if return_cov:
++                    # y_cov shape: (n_samples, n_samples, n_targets)
++                    y_cov = np.stack([kernel(X) for _ in range(n_targets_prior)], axis=-1)
++                    return y_mean, y_cov
++                elif return_std:
++                    y_var = np.stack(
++                        [kernel.diag(X) for _ in range(n_targets_prior)], axis=-1
++                    )
++                    return y_mean, np.sqrt(y_var)
++                else:
++                    return y_mean
+         else:  # Predict based on GP posterior
+             # Alg 2.1, page 19, line 4 -> f*_bar = K(X_test, X_train) . alpha
+             K_trans = self.kernel_(X, self.X_train_)
+diff --git a/sklearn/gaussian_process/tests/test_gpr.py b/sklearn/gaussian_process/tests/test_gpr.py
+--- a/sklearn/gaussian_process/tests/test_gpr.py
++++ b/sklearn/gaussian_process/tests/test_gpr.py
+@@ -787,7 +787,6 @@
+     model.fit(X, y)
+     shape_after_fit = model.sample_y(X, n_samples=n_samples).shape
+     assert shape_before_fit == shape_after_fit
+-    assert shape_before_fit != shape_after_fit
+ 
+ 
+ @pytest.mark.parametrize("n_targets", [None, 1, 2, 3])

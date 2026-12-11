@@ -1,0 +1,17 @@
+diff --git a/django/utils/numberformat.py b/django/utils/numberformat.py
+--- a/django/utils/numberformat.py
++++ b/django/utils/numberformat.py
+@@ -49,6 +49,13 @@
+             return '{}e{}'.format(coefficient, exponent)
+         else:
+             str_number = '{:f}'.format(number)
++    elif isinstance(number, float):
++        number = Decimal(str(number))
++        if decimal_pos is not None:
++            cutoff = Decimal('0.' + '1'.rjust(decimal_pos, '0'))
++            if abs(number) < cutoff:
++                number = Decimal('0')
++        str_number = '{:f}'.format(number)
+     else:
+         str_number = str(number)
+     if str_number[0] == '-':

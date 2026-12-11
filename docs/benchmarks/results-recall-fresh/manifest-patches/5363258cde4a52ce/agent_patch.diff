@@ -1,0 +1,34 @@
+diff --git a/sympy/core/function.py b/sympy/core/function.py
+--- a/sympy/core/function.py
++++ b/sympy/core/function.py
+@@ -1850,23 +1850,21 @@
+     def __eq__(self, other):
+         if not isinstance(other, Subs):
+             return False
+-        return self._expr == other._expr
+-
+-    def __ne__(self, other):
+-        return not(self == other)
++        return self._hashable_content() == other._hashable_content()
+ 
+     def __hash__(self):
+         return super(Subs, self).__hash__()
+ 
+     def _hashable_content(self):
+-        return (self._expr.xreplace(self.canonical_variables),)
++        return (self._expr.xreplace(self.canonical_variables), self.point)
+ 
+     def _eval_subs(self, old, new):
+         if old in self.variables:
+-            if old in self.point:
+-                newpoint = tuple(new if i == old else i for i in self.point)
+-                return self.func(self.expr, self.variables, newpoint)
+-            return self
++            newpoint = tuple(p.subs(old, new) for p in self.point)
++            if newpoint == self.point:
++                return self
++            return self.func(self.expr, self.variables, newpoint)
++        return self
+ 
+     def _eval_derivative(self, s):
+         # Apply the chain rule of the derivative on the substitution variables:

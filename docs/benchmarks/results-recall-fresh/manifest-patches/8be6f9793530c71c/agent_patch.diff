@@ -1,0 +1,50 @@
+diff --git a/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py b/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
+--- a/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
++++ b/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
+@@ -111,6 +111,16 @@
+             rng = check_random_state(self.random_state)
+             self._rng = rng
+ 
++            # Set a random seed for the train/val split and small trainset
++            # subsampling. This seed needs to be preserved across warm starts
++            # to ensure reproducibility.
++            if isinstance(self.random_state, np.random.RandomState):
++                self._random_seed = self.random_state.randint(1024)
++            elif isinstance(self.random_state, (np.integer, int)):
++                self._random_seed = int(self.random_state)
++            else:
++                self._random_seed = 0
++
+         self._validate_parameters()
+         self.n_features_ = X.shape[1]  # used for validation in predict()
+ 
+@@ -131,6 +141,8 @@
+ 
+         # create validation data if needed
+         self._use_validation_data = self.validation_fraction is not None
++        X_train, y_train = X, y
++        X_val, y_val = None, None
+         if self.do_early_stopping_ and self._use_validation_data:
+             # stratify for classification
+             stratify = y if hasattr(self.loss_, 'predict_proba') else None
+@@ -144,9 +156,6 @@
+             X_train, X_val, y_train, y_val = train_test_split(
+                 X, y, test_size=self.validation_fraction, stratify=stratify,
+                 random_state=self._train_val_split_seed)
+-        else:
+-            X_train, y_train = X, y
+-            X_val, y_val = None, None
+ 
+         has_missing_values = np.isnan(X_train).any(axis=0).astype(np.uint8)
+ 
+@@ -400,7 +409,9 @@
+ 
+     def _clear_state(self):
+         """Clear the state of the gradient boosting model."""
+-        for var in ('train_score_', 'validation_score_', '_rng'):
++        for var in ('train_score_', 'validation_score_', '_rng',
++                    '_train_val_split_seed', '_small_trainset_seed',
++                    '_random_seed'):
+             if hasattr(self, var):
+                 delattr(self, var)
+ 

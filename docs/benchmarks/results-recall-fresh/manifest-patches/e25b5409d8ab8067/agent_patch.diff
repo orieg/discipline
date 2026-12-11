@@ -1,0 +1,12 @@
+diff --git a/sklearn/feature_extraction/text.py b/sklearn/feature_extraction/text.py
+--- a/sklearn/feature_extraction/text.py
++++ b/sklearn/feature_extraction/text.py
+@@ -307,7 +307,7 @@
+     def build_analyzer(self):
+         """Return a callable that handles preprocessing and tokenization"""
+         if callable(self.analyzer):
+-            return self.analyzer
++            return lambda doc: self.analyzer(self.decode(doc))
+ 
+         preprocess = self.build_preprocessor()
+ 

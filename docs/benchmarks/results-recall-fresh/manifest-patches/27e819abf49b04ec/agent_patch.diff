@@ -1,0 +1,54 @@
+diff --git a/sympy/solvers/decompogen.py b/sympy/solvers/decompogen.py
+--- a/sympy/solvers/decompogen.py
++++ b/sympy/solvers/decompogen.py
+@@ -3,6 +3,7 @@
+ from sympy.core.singleton import S
+ from sympy.polys import Poly, decompose
+ from sympy.utilities.misc import func_name
++from sympy.functions.elementary.miscellaneous import MinMaxBase
+ 
+ 
+ def decompogen(f, symbol):
+@@ -51,6 +52,42 @@
+         result += [f.subs(arg, symbol)] + decompogen(arg, symbol)
+         return result
+ 
++    # ===== Min/Max ===== #
++    if isinstance(f, MinMaxBase):
++        args = f.args
++        # If any arg is exactly the symbol, no decomposition is possible
++        if symbol in args:
++            return [f]
++        # Find subexpressions that appear in multiple args
++        def _get_subexprs(expr):
++            result = set()
++            result.add(expr)
++            if expr.args:
++                for arg in expr.args:
++                    result.update(_get_subexprs(arg))
++            return result
++
++        from collections import Counter
++        count = Counter()
++        for arg in args:
++            for s in _get_subexprs(arg):
++                if s != symbol:
++                    count[s] += 1
++
++        # Find candidates: appear in multiple args and contain symbol
++        candidates = [s for s, c in count.items()
++                      if c > 1 and symbol in s.free_symbols and s != symbol]
++
++        if candidates:
++            # Try candidates in order of size (prefer larger/more complex)
++            candidates.sort(key=lambda s: len(str(s)), reverse=True)
++            for g in candidates:
++                outer = f.subs(g, symbol)
++                if outer != f:
++                    result += [outer] + decompogen(g, symbol)
++                    return result
++        return [f]
++
+     # ===== Convert to Polynomial ===== #
+     fp = Poly(f)
+     gens = list(filter(lambda x: symbol in x.free_symbols, fp.gens))

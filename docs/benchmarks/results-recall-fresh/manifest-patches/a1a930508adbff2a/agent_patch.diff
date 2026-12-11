@@ -1,0 +1,180 @@
+diff --git a/django/core/management/commands/optimizemigration.py b/django/core/management/commands/optimizemigration.py
+new file mode 100644
+--- /dev/null
++++ b/django/core/management/commands/optimizemigration.py
+@@ -0,0 +1,146 @@
++import os
++
++from django.apps import apps
++from django.core.management.base import BaseCommand, CommandError
++from django.core.management.utils import run_formatters
++from django.db import DEFAULT_DB_ALIAS, connections
++from django.db.migrations.loader import AmbiguityError, MigrationLoader
++from django.db.migrations.optimizer import MigrationOptimizer
++from django.db.migrations.writer import MigrationWriter
++
++
++class Command(BaseCommand):
++    help = (
++        "Optimize a single migration file by running it through the optimizer."
++    )
++
++    def add_arguments(self, parser):
++        parser.add_argument(
++            "app_label",
++            help="App label of the application containing the migration.",
++        )
++        parser.add_argument(
++            "migration_name",
++            help="Name of the migration to optimize.",
++        )
++        parser.add_argument(
++            "--check",
++            action="store_true",
++            help=(
++                "Exit with a non-zero status if optimizations are possible. "
++                "Does not modify any files."
++            ),
++        )
++
++    def handle(self, **options):
++        self.check = options["check"]
++        self.verbosity = options["verbosity"]
++        app_label = options["app_label"]
++        migration_name = options["migration_name"]
++
++        # Validate app_label.
++        try:
++            apps.get_app_config(app_label)
++        except LookupError as err:
++            raise CommandError(str(err))
++
++        # Load the current graph state, check the app and migration they asked
++        # for exists.
++        loader = MigrationLoader(connections[DEFAULT_DB_ALIAS])
++        if app_label not in loader.migrated_apps:
++            raise CommandError(
++                "App '%s' does not have migrations." % app_label
++            )
++
++        migration = self.find_migration(loader, app_label, migration_name)
++
++        # Optimize the migration's operations
++        optimizer = MigrationOptimizer()
++        original_operations = migration.operations
++        optimized_operations = optimizer.optimize(original_operations, app_label)
++
++        # Check if any optimization was actually performed
++        if optimized_operations == original_operations:
++            if self.verbosity > 0:
++                self.stdout.write("No optimizations possible.")
++            return
++
++        if self.verbosity > 0:
++            self.stdout.write(
++                "Optimizing from %d operations to %d operations."
++                % (len(original_operations), len(optimized_operations))
++            )
++
++        if self.check:
++            raise SystemExit(1)
++
++        # Create a temporary migration object to check if manual porting is needed
++        attrs = {
++            "operations": optimized_operations,
++            "dependencies": migration.dependencies,
++            "replaces": migration.replaces,
++            "initial": getattr(migration, "initial", False),
++        }
++        for key, value in migration.__dict__.items():
++            attrs[key] = value
++        subclass = type("Migration", (migration.__class__,), attrs)
++        temp_migration = subclass(migration.name, app_label)
++        temp_writer = MigrationWriter(temp_migration, include_header=False)
++
++        # Check if manual porting is needed
++        if temp_writer.needs_manual_porting:
++            # For squashed migrations with manual porting, fail
++            if migration.replaces:
++                raise CommandError(
++                    "Migration will require manual porting but is already a "
++                    "squashed migration.\n"
++                    "Transition to a normal migration first: "
++                    "https://docs.djangoproject.com/en/dev/topics/migrations/"
++                    "#squashing-migrations"
++                )
++            # Create a new file with _optimized suffix
++            optimized_name = migration.name + "_optimized"
++            attrs_opt = {
++                "operations": optimized_operations,
++                "dependencies": migration.dependencies,
++                "replaces": migration.replaces,
++                "initial": getattr(migration, "initial", False),
++            }
++            for key, value in migration.__dict__.items():
++                attrs_opt[key] = value
++            subclass_opt = type("Migration", (migration.__class__,), attrs_opt)
++            new_migration = subclass_opt(optimized_name, app_label)
++            writer = MigrationWriter(new_migration, include_header=False)
++            if self.verbosity > 0:
++                self.stdout.write(
++                    "Manual porting required\n"
++                    "  Your migrations contained functions that must be manually "
++                    "copied over,\n"
++                    "  as we could not safely copy their implementation.\n"
++                    "  See the comment at the top of the optimized migration for details."
++                )
++        else:
++            new_migration = subclass(migration.name, app_label)
++            writer = MigrationWriter(new_migration, include_header=False)
++
++        # Write the migration file
++        with open(writer.path, "w", encoding="utf-8") as fh:
++            fh.write(writer.as_string())
++        run_formatters([writer.path])
++
++        if self.verbosity > 0:
++            self.stdout.write("Optimized migration %s" % writer.path)
++
++    def find_migration(self, loader, app_label, name):
++        try:
++            return loader.get_migration_by_prefix(app_label, name)
++        except AmbiguityError:
++            raise CommandError(
++                "More than one migration matches '%s' in app '%s'. Please be "
++                "more specific." % (name, app_label)
++            )
++        except KeyError:
++            raise CommandError(
++                "Cannot find a migration matching '%s' from app '%s'."
++                % (name, app_label)
++            )
+diff --git a/tests/migrations/test_migrations/0001_initial.py b/tests/migrations/test_migrations/0001_initial.py
+--- a/tests/migrations/test_migrations/0001_initial.py
++++ b/tests/migrations/test_migrations/0001_initial.py
+@@ -5,10 +5,12 @@
+ 
+     initial = True
+ 
++    dependencies = []
++
+     operations = [
+         migrations.CreateModel(
+-            "Author",
+-            [
++            name="Author",
++            fields=[
+                 ("id", models.AutoField(primary_key=True)),
+                 ("name", models.CharField(max_length=255)),
+                 ("slug", models.SlugField(null=True)),
+@@ -17,8 +19,8 @@
+             ],
+         ),
+         migrations.CreateModel(
+-            "Tribble",
+-            [
++            name="Tribble",
++            fields=[
+                 ("id", models.AutoField(primary_key=True)),
+                 ("fluffy", models.BooleanField(default=True)),
+             ],

@@ -1,0 +1,34 @@
+diff --git a/sklearn/ensemble/voting.py b/sklearn/ensemble/voting.py
+--- a/sklearn/ensemble/voting.py
++++ b/sklearn/ensemble/voting.py
+@@ -62,9 +62,8 @@
+         common fit operations.
+         """
+         if self.estimators is None or len(self.estimators) == 0:
+-            raise AttributeError('Invalid `estimators` attribute, `estimators`'
+-                                 ' should be a list of (string, estimator)'
+-                                 ' tuples')
++            raise ValueError("Invalid 'estimators' attribute, 'estimators' should be"
++                             " a list of (string, estimator) tuples.")
+ 
+         if (self.weights is not None and
+                 len(self.weights) != len(self.estimators)):
+@@ -80,7 +79,7 @@
+         )
+         if n_isnone == len(self.estimators):
+             raise ValueError(
+-                'All estimators are None or "drop". At least one is required!'
++                'All estimators are dropped. At least one is required'
+             )
+ 
+         self.estimators_ = Parallel(n_jobs=self.n_jobs)(
+@@ -294,7 +293,8 @@
+             predictions = self._predict(X)
+             maj = np.apply_along_axis(
+                 lambda x: np.argmax(
+-                    np.bincount(x, weights=self._weights_not_none)),
++                    np.bincount(x.astype(int),
++                                weights=self._weights_not_none)),
+                 axis=1, arr=predictions)
+ 
+         maj = self.le_.inverse_transform(maj)

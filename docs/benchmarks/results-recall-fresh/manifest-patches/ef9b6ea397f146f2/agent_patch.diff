@@ -1,0 +1,155 @@
+diff --git a/sympy/ntheory/generate.py b/sympy/ntheory/generate.py
+--- a/sympy/ntheory/generate.py
++++ b/sympy/ntheory/generate.py
+@@ -12,6 +12,10 @@
+ 
+ from .primetest import isprime
+ from sympy.core.compatibility import as_int, range
++from sympy.core.function import Function
++from sympy.core.numbers import Integer, ComplexInfinity, NaN
++from sympy.core.symbol import Symbol
++from sympy.core.singleton import S
+ 
+ 
+ def _azeros(n):
+@@ -375,10 +379,12 @@
+     return a - 1
+ 
+ 
+-def primepi(n):
++def _primepi_compute(n):
+     """ Return the value of the prime counting function pi(n) = the number
+         of prime numbers less than or equal to n.
+ 
++        This is an internal helper function for numeric computation.
++
+         Algorithm Description:
+ 
+         In sieve method, we remove all multiples of prime p
+@@ -427,20 +433,6 @@
+         arr2[i] = phi(n // i, j)
+ 
+         Finally the answer is arr2[1]
+-
+-        Examples
+-        ========
+-
+-        >>> from sympy import primepi
+-        >>> primepi(25)
+-        9
+-
+-        See Also
+-        ========
+-
+-        sympy.ntheory.primetest.isprime : Test if n is prime
+-        primerange : Generate all primes in a given range
+-        prime : Return the nth prime
+     """
+     n = int(n)
+     if n < 2:
+@@ -476,6 +468,105 @@
+     return arr2[1]
+ 
+ 
++class _primepi(Function):
++    """
++    Return the value of the prime counting function pi(n) = the number
++    of prime numbers less than or equal to n.
++
++    Examples
++    ========
++
++    >>> from sympy import primepi, Symbol, limit
++    >>> primepi(25)
++    9
++    >>> primepi(10**8)
++    5761455
++
++    For symbolic arguments, primepi returns an unevaluated expression:
++
++    >>> n = Symbol('n')
++    >>> primepi(n)
++    primepi(n)
++    >>> primepi(n).subs(n, 2)
++    1
++
++    Special values:
++
++    >>> from sympy import oo, zoo, nan, I
++    >>> primepi(oo)
++    oo
++    >>> primepi(-oo)
++    0
++    >>> limit(primepi(n), n, 100)
++    25
++
++    Complex arguments raise ValueError:
++
++    >>> primepi(I) # doctest: +SKIP
++    Traceback (most recent call last):
++    ...
++    ValueError: primepi(x) is not defined for complex x
++    """
++    @classmethod
++    def eval(cls, n):
++        from sympy.functions.elementary.integers import ceiling
++
++        # Handle special values first
++        if n is S.Infinity:
++            return S.Infinity
++        if n is S.NegativeInfinity:
++            return S.Zero
++
++        # Check for non-real arguments (complex, zoo, nan)
++        if n.is_real is False:
++            raise ValueError("primepi(x) is not defined for complex x")
++
++        # Handle zoo (complex infinity)
++        if isinstance(n, ComplexInfinity):
++            raise ValueError("primepi(x) is not defined for complex x")
++
++        # Handle nan
++        if isinstance(n, NaN):
++            raise ValueError("primepi(x) is not defined for complex x")
++
++        # Check if n has free symbols - return unevaluated
++        if n.has(Symbol):
++            return None
++
++        # For numeric arguments, compute the prime count
++        # Convert to integer by ceiling (handles floats and fractions)
++        n = ceiling(n)
++
++        if n.is_number:
++            try:
++                return Integer(_primepi_compute(n))
++            except (ValueError, TypeError, OverflowError):
++                pass
++
++        return None
++
++
++def primepi(n):
++    """ Return the value of the prime counting function pi(n) = the number
++        of prime numbers less than or equal to n.
++
++        Examples
++        ========
++
++        >>> from sympy import primepi
++        >>> primepi(25)
++        9
++
++        See Also
++        ========
++
++        sympy.ntheory.primetest.isprime : Test if n is prime
++        primerange : Generate all primes in a given range
++        prime : Return the nth prime
++    """
++    return _primepi(n)
++
++
+ def nextprime(n, ith=1):
+     """ Return the ith prime greater than n.
+ 

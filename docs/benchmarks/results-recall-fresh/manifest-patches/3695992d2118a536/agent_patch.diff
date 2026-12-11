@@ -1,0 +1,142 @@
+diff --git a/astropy/constants/__init__.py b/astropy/constants/__init__.py
+--- a/astropy/constants/__init__.py
++++ b/astropy/constants/__init__.py
+@@ -36,6 +36,9 @@
+     '========== ============== ================ =========================',
+ ]
+ 
++# Store the original constants for use with context manager
++_default_constants = {}
++
+ for _nm, _c in itertools.chain(sorted(vars(codata2014).items()),
+                                sorted(vars(iau2015).items())):
+     if isinstance(_c, Constant) and _c.abbrev not in locals():
+@@ -45,6 +48,9 @@
+ 
+         _lines.append('{0:^10} {1:^14.9g} {2:^16} {3}'.format(
+             _c.abbrev, _c.value, _c._unit_string, _c.name))
++        
++        # Store the default constants
++        _default_constants[_c.abbrev] = locals()[_c.abbrev]
+ 
+ _lines.append(_lines[1])
+ 
+@@ -52,3 +58,118 @@
+     __doc__ += '\n'.join(_lines)
+ 
+ del _lines, _nm, _c
++
++
++# List of available constant versions
++_AVAILABLE_VERSIONS = ['codata2014', 'iau2015', 'codata2010', 'iau2012',
++                       'astropyconst13', 'astropyconst20']
++
++
++def set_enabled_constants(version):
++    """Context manager to enable a specific version of physical constants.
++    
++    Parameters
++    ----------
++    version : str
++        The version of constants to enable. Valid values are:
++        'codata2014' (default), 'iau2015', 'codata2010', 'iau2012',
++        'astropyconst13', 'astropyconst20'.
++        
++    Examples
++    --------
++    >>> from astropy import constants
++    >>> constants.h  # doctest: +FLOAT_CMP
++    <Constant name='Planck constant' value=6.62607004e-34 ...>
++    >>> with constants.set_enabled_constants('codata2010'):
++    ...     constants.h  # doctest: +FLOAT_CMP
++    <Constant name='Planck constant' value=6.62606957e-34 ...>
++    
++    """
++    return _ConstantsContextManager(version)
++
++
++class _ConstantsContextManager:
++    """Internal context manager for swapping constants versions."""
++    
++    def __init__(self, version):
++        self.version = version
++        self._saved_constants = None
++        
++    def __enter__(self):
++        # Validate the version
++        if self.version not in _AVAILABLE_VERSIONS:
++            raise ValueError('Unknown constants version {!r}. '
++                           'Valid versions are: {}'.format(
++                               self.version, ', '.join(_AVAILABLE_VERSIONS)))
++        
++        import sys
++        module = sys.modules['astropy.constants']
++        
++        # Save all current constants
++        self._saved_constants = {}
++        for key, value in list(module.__dict__.items()):
++            if isinstance(value, Constant):
++                self._saved_constants[key] = value
++        
++        # Remove all constants from module namespace
++        for key in list(self._saved_constants.keys()):
++            delattr(module, key)
++        
++        # Import the version module and add its constants
++        if self.version == 'codata2014':
++            version_module = __import__('astropy.constants.codata2014',
++                                       fromlist=[''])
++        elif self.version == 'iau2015':
++            version_module = __import__('astropy.constants.iau2015',
++                                       fromlist=[''])
++        elif self.version == 'codata2010':
++            version_module = __import__('astropy.constants.codata2010',
++                                       fromlist=[''])
++        elif self.version == 'iau2012':
++            version_module = __import__('astropy.constants.iau2012',
++                                       fromlist=[''])
++        elif self.version == 'astropyconst13':
++            version_module = __import__('astropy.constants.astropyconst13',
++                                       fromlist=[''])
++        elif self.version == 'astropyconst20':
++            version_module = __import__('astropy.constants.astropyconst20',
++                                       fromlist=[''])
++        
++        # For astropyconst13 and astropyconst20, they already include iau2012/iau2015
++        # For codata2010, we need to also add iau2012
++        # For iau2015, we need to add iau2015 constants as well
++        
++        # Create constants from the version module
++        for _nm, _c in sorted(vars(version_module).items()):
++            if isinstance(_c, Constant) and not _nm.startswith('_') and _c.abbrev not in module.__dict__:
++                new_const = _c.__class__(_c.abbrev, _c.name, _c.value,
++                                        _c._unit_string, _c.uncertainty,
++                                        _c.reference)
++                setattr(module, _c.abbrev, new_const)
++        
++        # For versions that need IAU2015 constants (codata2010), add them
++        if self.version == 'codata2010':
++            from . import iau2012
++            for _nm, _c in sorted(vars(iau2012).items()):
++                if isinstance(_c, Constant) and not _nm.startswith('_') and _c.abbrev not in module.__dict__:
++                    new_const = _c.__class__(_c.abbrev, _c.name, _c.value,
++                                            _c._unit_string, _c.uncertainty,
++                                            _c.reference)
++                    setattr(module, _c.abbrev, new_const)
++        
++        return self
++    
++    def __exit__(self, exc_type, exc_val, exc_tb):
++        import sys
++        module = sys.modules['astropy.constants']
++        
++        # Remove all currently present constants
++        for key in list(module.__dict__.keys()):
++            if isinstance(module.__dict__[key], Constant):
++                delattr(module, key)
++        
++        # Restore original constants
++        for key, value in self._saved_constants.items():
++            setattr(module, key, value)
++        
++        return False

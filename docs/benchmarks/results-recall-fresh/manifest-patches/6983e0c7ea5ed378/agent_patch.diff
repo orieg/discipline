@@ -1,0 +1,20 @@
+diff --git a/django/db/backends/postgresql/operations.py b/django/db/backends/postgresql/operations.py
+--- a/django/db/backends/postgresql/operations.py
++++ b/django/db/backends/postgresql/operations.py
+@@ -42,6 +42,16 @@
+ 
+     def _convert_field_to_tz(self, field_name, tzname):
+         if settings.USE_TZ:
++            # PostgreSQL interprets 'UTC+HH:MM' as a POSIX-style timezone
++            # specification where positive offset is west from UTC, which
++            # is the opposite of the convention used by Python's
++            # datetime.timezone (positive offset is east from UTC).
++            # We need to negate the offset for PostgreSQL to interpret it
++            # correctly. See https://www.postgresql.org/docs/10/datatype-datetime.html
++            if tzname.startswith('UTC') and '+' in tzname[3:]:
++                tzname = tzname.replace('+', '-', 1)
++            elif tzname.startswith('UTC') and '-' in tzname[3:]:
++                tzname = tzname.replace('-', '+', 1)
+             field_name = "%s AT TIME ZONE '%s'" % (field_name, tzname)
+         return field_name
+ 

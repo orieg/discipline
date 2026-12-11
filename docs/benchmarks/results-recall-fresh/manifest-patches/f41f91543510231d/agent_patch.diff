@@ -1,0 +1,17 @@
+diff --git a/django/db/models/functions/datetime.py b/django/db/models/functions/datetime.py
+--- a/django/db/models/functions/datetime.py
++++ b/django/db/models/functions/datetime.py
+@@ -73,6 +73,13 @@
+             raise ValueError(
+                 "Cannot extract time component '%s' from DateField '%s'. " % (copy.lookup_name, field.name)
+             )
++        # Extracting certain components from DurationField is not supported.
++        if isinstance(field, DurationField) and copy.lookup_name in (
++            'year', 'iso_year', 'month', 'week', 'week_day', 'quarter',
++        ):
++            raise ValueError(
++                "Cannot extract component '%s' from DurationField '%s'." % (copy.lookup_name, field.name)
++            )
+         return copy
+ 
+ 

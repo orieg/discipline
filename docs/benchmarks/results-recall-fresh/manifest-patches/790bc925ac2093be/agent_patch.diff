@@ -1,0 +1,19 @@
+diff --git a/django/db/backends/sqlite3/schema.py b/django/db/backends/sqlite3/schema.py
+--- a/django/db/backends/sqlite3/schema.py
++++ b/django/db/backends/sqlite3/schema.py
+@@ -261,9 +261,14 @@
+ 
+         # Construct a model with a renamed table name.
+         body_copy = copy.deepcopy(body)
++        # Handle quoted table names by stripping quotes before prepending 'new__'
++        # to avoid double-quoting issues (e.g., new__"quoted_name" -> '"new__"quoted_name""')
++        db_table = model._meta.db_table
++        if db_table.startswith('"') and db_table.endswith('"'):
++            db_table = db_table[1:-1]
+         meta_contents = {
+             'app_label': model._meta.app_label,
+-            'db_table': 'new__%s' % model._meta.db_table,
++            'db_table': 'new__%s' % db_table,
+             'unique_together': unique_together,
+             'index_together': index_together,
+             'indexes': indexes,

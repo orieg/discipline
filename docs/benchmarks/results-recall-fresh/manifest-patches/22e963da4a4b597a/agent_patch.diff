@@ -1,0 +1,48 @@
+diff --git a/django/core/management/commands/migrate.py b/django/core/management/commands/migrate.py
+--- a/django/core/management/commands/migrate.py
++++ b/django/core/management/commands/migrate.py
+@@ -1,3 +1,4 @@
++import sys
+ import time
+ from importlib import import_module
+ 
+@@ -62,6 +63,10 @@
+             '--run-syncdb', action='store_true',
+             help='Creates tables for apps without migrations.',
+         )
++        parser.add_argument(
++            '--check', action='store_true', dest='check_unapplied',
++            help='Exit with a non-zero status when unapplied migrations exist.',
++        )
+ 
+     @no_translations
+     def handle(self, *args, **options):
+@@ -154,6 +159,28 @@
+                     message, is_error = self.describe_operation(operation, backwards)
+                     style = self.style.WARNING if is_error else None
+                     self.stdout.write('    ' + message, style)
++            if options['check_unapplied']:
++                sys.exit(1 if plan else 0)
++            return
++
++        if options['check_unapplied']:
++            if plan:
++                self.stderr.write(
++                    self.style.ERROR(
++                        "System check found some issues that cannot be fixed: \n\n"
++                    ) +
++                    self.style.ERROR(
++                        "There are unapplied migrations."
++                    ) +
++                    self.style.ERROR(
++                        "\n"
++                        "If you are trying to run migrations, you might want to try "
++                        "'python manage.py migrate'."
++                    ),
++                    self.stderr.__class__.__name__ == '_PrintStream',
++                )
++                sys.exit(1)
++            self.stdout.write("No unapplied migrations found.")
+             return
+ 
+         # At this point, ignore run_syncdb if there aren't any apps to sync.

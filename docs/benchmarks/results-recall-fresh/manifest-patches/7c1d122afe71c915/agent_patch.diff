@@ -1,0 +1,41 @@
+diff --git a/lib/matplotlib/collections.py b/lib/matplotlib/collections.py
+--- a/lib/matplotlib/collections.py
++++ b/lib/matplotlib/collections.py
+@@ -203,7 +203,21 @@
+                 offsets = offsets[None, :]
+             self._offsets = offsets
+ 
+-        self._transOffset = transOffset
++        if transOffset is not None:
++            # If no offsets are provided (i.e., offsets is None), the
++            # transOffset will have no effect. Warn the user about this.
++            if offsets is None:
++                _api.warn_deprecated(
++                    "3.6",
++                    name="transOffset",
++                    obj_type="parameter",
++                    message="Setting 'transOffset' without 'offsets' has no "
++                    "effect")
++                self._transOffset = None
++            else:
++                self._transOffset = transOffset
++        else:
++            self._transOffset = None
+ 
+         self._path_effects = None
+         self.update(kwargs)
+@@ -235,6 +249,14 @@
+         ----------
+         transOffset : `.Transform`
+         """
++        if len(self._offsets) == 0:
++            _api.warn_deprecated(
++                "3.6",
++                name="transOffset",
++                obj_type="parameter",
++                message="Setting 'transOffset' without 'offsets' has no "
++                "effect")
++            return
+         self._transOffset = transOffset
+ 
+     def get_datalim(self, transData):

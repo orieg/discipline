@@ -1,0 +1,134 @@
+diff --git a/django/utils/timesince.py b/django/utils/timesince.py
+--- a/django/utils/timesince.py
++++ b/django/utils/timesince.py
+@@ -24,22 +24,14 @@
+ )
+ 
+ 
+-def timesince(d, now=None, reversed=False, time_strings=None):
++def _timesince(d, now, reversed=False, time_strings=None, *, depth=2):
+     """
+-    Take two datetime objects and return the time between d and now as a nicely
+-    formatted string, e.g. "10 minutes". If d occurs after now, return
+-    "0 minutes".
+-
+-    Units used are years, months, weeks, days, hours, and minutes.
+-    Seconds and microseconds are ignored.  Up to two adjacent units will be
+-    displayed.  For example, "2 weeks, 3 days" and "1 year, 3 months" are
+-    possible outputs, but "2 weeks, 3 hours" and "1 year, 5 days" are not.
++    Calculate the time since a datetime and return a list of tuples
++    containing the count and name for each non-zero time chunk.
+ 
+-    `time_strings` is an optional dict of strings to replace the default
+-    TIME_STRINGS dict.
+-
+-    Adapted from
+-    https://web.archive.org/web/20060617175230/http://blog.natbat.co.uk/archive/2003/Jun/14/time_since
++    This function is a helper for timesince() that can be used to create
++    custom implementations. It returns a list of tuples [(count, name), ...]
++    representing the time chunks, respecting the adjacency rule and depth limit.
+     """
+     if time_strings is None:
+         time_strings = TIME_STRINGS
+@@ -50,13 +42,11 @@
+     if now and not isinstance(now, datetime.datetime):
+         now = datetime.datetime(now.year, now.month, now.day)
+ 
+-    now = now or datetime.datetime.now(utc if is_aware(d) else None)
+-
+     if reversed:
+         d, now = now, d
+     delta = now - d
+ 
+-    # Deal with leapyears by subtracing the number of leapdays
++    # Deal with leapyears by subtracting the number of leapdays
+     leapdays = calendar.leapdays(d.year, now.year)
+     if leapdays != 0:
+         if calendar.isleap(d.year):
+@@ -68,24 +58,74 @@
+     # ignore microseconds
+     since = delta.days * 24 * 60 * 60 + delta.seconds
+     if since <= 0:
+-        # d is in the future compared to now, stop processing.
+-        return avoid_wrapping(time_strings['minute'] % 0)
++        return []
++
++    result = []
++    prev_index = None
++
+     for i, (seconds, name) in enumerate(TIMESINCE_CHUNKS):
+         count = since // seconds
+         if count != 0:
+-            break
+-    result = avoid_wrapping(time_strings[name] % count)
+-    if i + 1 < len(TIMESINCE_CHUNKS):
+-        # Now get the second item
+-        seconds2, name2 = TIMESINCE_CHUNKS[i + 1]
+-        count2 = (since - (seconds * count)) // seconds2
+-        if count2 != 0:
+-            result += gettext(', ') + avoid_wrapping(time_strings[name2] % count2)
++            # Check adjacency - units must be consecutive
++            if prev_index is not None and i != prev_index + 1:
++                # Not adjacent, stop processing
++                break
++            result.append((count, name))
++            since %= seconds
++            prev_index = i
++            if len(result) >= depth:
++                break
++
+     return result
+ 
+ 
+-def timeuntil(d, now=None, time_strings=None):
++def timesince(d, now=None, reversed=False, time_strings=None, *, depth=2):
++    """
++    Take two datetime objects and return the time between d and now as a nicely
++    formatted string, e.g. "10 minutes". If d occurs after now, return
++    "0 minutes".
++
++    Units used are years, months, weeks, days, hours, and minutes.
++    Seconds and microseconds are ignored.  Up to `depth` adjacent units will be
++    displayed.  For example, "2 weeks, 3 days" and "1 year, 3 months" are
++    possible outputs, but "2 weeks, 3 hours" and "1 year, 5 days" are not.
++
++    `time_strings` is an optional dict of strings to replace the default
++    TIME_STRINGS dict.
++
++    `depth` determines the number of time units shown. The default is 2.
++
++    Adapted from
++    https://web.archive.org/web/20060617175230/http://blog.natbat.co.uk/archive/2003/Jun/14/time_since
++    """
++    if depth < 1:
++        raise ValueError('depth must be greater than 0.')
++
++    if time_strings is None:
++        time_strings = TIME_STRINGS
++
++    # Convert datetime.date to datetime.datetime for comparison.
++    if not isinstance(d, datetime.datetime):
++        d = datetime.datetime(d.year, d.month, d.day)
++    if now and not isinstance(now, datetime.datetime):
++        now = datetime.datetime(now.year, now.month, now.day)
++
++    now = now or datetime.datetime.now(utc if is_aware(d) else None)
++
++    result = _timesince(d, now, reversed, time_strings, depth=depth)
++
++    if not result:
++        # d is in the future compared to now, stop processing.
++        return avoid_wrapping(time_strings['minute'] % 0)
++
++    formatted = []
++    for count, name in result:
++        formatted.append(avoid_wrapping(time_strings[name] % count))
++    return gettext(', ').join(formatted)
++
++
++def timeuntil(d, now=None, time_strings=None, *, depth=2):
+     """
+     Like timesince, but return a string measuring the time until the given time.
+     """
+-    return timesince(d, now, reversed=True, time_strings=time_strings)
++    return timesince(d, now, reversed=True, time_strings=time_strings, depth=depth)

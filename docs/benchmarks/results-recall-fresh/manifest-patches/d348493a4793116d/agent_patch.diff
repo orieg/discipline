@@ -1,0 +1,111 @@
+diff --git a/django/utils/timesince.py b/django/utils/timesince.py
+--- a/django/utils/timesince.py
++++ b/django/utils/timesince.py
+@@ -24,16 +24,37 @@
+ )
+ 
+ 
+-def timesince(d, now=None, reversed=False, time_strings=None):
++def _get_timedelta_values(td):
++    """
++    Calculate the number of years, months, weeks, days, hours, and minutes
++    in a timedelta object. Returns a list of (count, name) tuples for
++    non-zero values.
++    """
++    # ignore microseconds
++    since = td.days * 24 * 60 * 60 + td.seconds
++    if since <= 0:
++        return []
++    values = []
++    for i, (seconds, name) in enumerate(TIMESINCE_CHUNKS):
++        count = since // seconds
++        if count != 0:
++            values.append((count, name))
++            since %= seconds
++    return values
++
++
++def timesince(d, now=None, reversed=False, time_strings=None, depth=2):
+     """
+     Take two datetime objects and return the time between d and now as a nicely
+     formatted string, e.g. "10 minutes". If d occurs after now, return
+     "0 minutes".
+ 
+     Units used are years, months, weeks, days, hours, and minutes.
+-    Seconds and microseconds are ignored.  Up to two adjacent units will be
+-    displayed.  For example, "2 weeks, 3 days" and "1 year, 3 months" are
+-    possible outputs, but "2 weeks, 3 hours" and "1 year, 5 days" are not.
++    Seconds and microseconds are ignored.
++
++    `depth` is an optional integer argument to control the maximum number of
++    units displayed. The default is 2. If units are not adjacent, only the
++    first unit is displayed.
+ 
+     `time_strings` is an optional dict of strings to replace the default
+     TIME_STRINGS dict.
+@@ -44,6 +65,9 @@
+     if time_strings is None:
+         time_strings = TIME_STRINGS
+ 
++    if depth < 1:
++        raise ValueError('depth must be greater than 0.')
++
+     # Convert datetime.date to datetime.datetime for comparison.
+     if not isinstance(d, datetime.datetime):
+         d = datetime.datetime(d.year, d.month, d.day)
+@@ -70,22 +94,43 @@
+     if since <= 0:
+         # d is in the future compared to now, stop processing.
+         return avoid_wrapping(time_strings['minute'] % 0)
+-    for i, (seconds, name) in enumerate(TIMESINCE_CHUNKS):
+-        count = since // seconds
+-        if count != 0:
++
++    # Calculate the time since values.
++    time_values = _get_timedelta_values(delta)
++
++    if not time_values:
++        return avoid_wrapping(time_strings['minute'] % 0)
++
++    # Build the result string with up to `depth` adjacent units.
++    result = ''
++    units_shown = 0
++    prev_unit_index = -1
++
++    for unit_index, (count, name) in enumerate(time_values):
++        # Check if this unit is adjacent to the previous one.
++        if prev_unit_index != unit_index - 1 and units_shown > 0:
++            # Skip non-adjacent units.
++            continue
++
++        result += avoid_wrapping(time_strings[name] % count)
++        units_shown += 1
++
++        if units_shown < depth and unit_index + 1 < len(time_values):
++            # Check if there's a gap before the next unit.
++            next_count, next_name = time_values[unit_index + 1]
++            if next_count != 0:
++                result += gettext(', ')
++
++        if units_shown >= depth:
+             break
+-    result = avoid_wrapping(time_strings[name] % count)
+-    if i + 1 < len(TIMESINCE_CHUNKS):
+-        # Now get the second item
+-        seconds2, name2 = TIMESINCE_CHUNKS[i + 1]
+-        count2 = (since - (seconds * count)) // seconds2
+-        if count2 != 0:
+-            result += gettext(', ') + avoid_wrapping(time_strings[name2] % count2)
++
++        prev_unit_index = unit_index
++
+     return result
+ 
+ 
+-def timeuntil(d, now=None, time_strings=None):
++def timeuntil(d, now=None, time_strings=None, depth=2):
+     """
+     Like timesince, but return a string measuring the time until the given time.
+     """
+-    return timesince(d, now, reversed=True, time_strings=time_strings)
++    return timesince(d, now, reversed=True, time_strings=time_strings, depth=depth)

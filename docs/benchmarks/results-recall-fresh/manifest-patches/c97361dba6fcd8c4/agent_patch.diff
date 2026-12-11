@@ -1,0 +1,28 @@
+diff --git a/django/db/models/constraints.py b/django/db/models/constraints.py
+--- a/django/db/models/constraints.py
++++ b/django/db/models/constraints.py
+@@ -3,7 +3,7 @@
+ 
+ from django.core.exceptions import FieldError, ValidationError
+ from django.db import connections
+-from django.db.models.expressions import Exists, ExpressionList, F
++from django.db.models.expressions import Exists, ExpressionList, F, OrderBy
+ from django.db.models.indexes import IndexExpression
+ from django.db.models.lookups import Exact
+ from django.db.models.query_utils import Q
+@@ -340,7 +340,14 @@
+                 ).items()
+             }
+             expressions = [
+-                Exact(expr, expr.replace_expressions(replacements))
++                Exact(
++                    expr.expression if isinstance(expr, OrderBy) else expr,
++                    (
++                        expr.expression.replace_expressions(replacements)
++                        if isinstance(expr, OrderBy)
++                        else expr.replace_expressions(replacements)
++                    ),
++                )
+                 for expr in self.expressions
+             ]
+             queryset = queryset.filter(*expressions)

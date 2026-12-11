@@ -1,0 +1,52 @@
+diff --git a/django/forms/widgets.py b/django/forms/widgets.py
+--- a/django/forms/widgets.py
++++ b/django/forms/widgets.py
+@@ -146,10 +146,46 @@
+ 
+     def __add__(self, other):
+         combined = Media()
+-        combined._css_lists = self._css_lists + other._css_lists
+-        combined._js_lists = self._js_lists + other._js_lists
++        # Combine the CSS and JS lists, filtering out empty ones
++        css_lists = [css for css in self._css_lists + other._css_lists if css]
++        js_lists = [js for js in self._js_lists + other._js_lists if js]
++
++        # If both sides have the same lists, merge them immediately to avoid
++        # duplication in the result. This is a performance optimization as well
++        # as a correctness fix (identical media should be deduplicated).
++        if len(css_lists) == 2 and self._css_lists == other._css_lists:
++            combined._css_lists = [self._merge_css(css_lists)]
++        elif len(css_lists) > 100:
++            combined._css_lists = [self._merge_css(css_lists)]
++        else:
++            combined._css_lists = css_lists
++
++        if len(js_lists) == 2 and self._js_lists == other._js_lists:
++            combined._js_lists = [self._merge_js(js_lists)]
++        elif len(js_lists) > 100:
++            combined._js_lists = [self._merge_js(js_lists)]
++        else:
++            combined._js_lists = js_lists
++
+         return combined
+ 
++    def _merge_css(self, css_lists):
++        """Merge a list of CSS dicts into a single dict."""
++        css = {}
++        for css_list in css_lists:
++            css = {
++                medium: self.merge(css.get(medium, []), css_list.get(medium, []))
++                for medium in css.keys() | css_list.keys()
++            }
++        return css
++
++    def _merge_js(self, js_lists):
++        """Merge a list of JS lists into a single list."""
++        js = []
++        for js_list in js_lists:
++            js = self.merge(js, js_list)
++        return js
++
+ 
+ def media_property(cls):
+     def _media(self):

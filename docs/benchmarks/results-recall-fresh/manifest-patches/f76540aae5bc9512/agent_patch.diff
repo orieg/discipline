@@ -1,0 +1,15 @@
+diff --git a/sklearn/utils/multiclass.py b/sklearn/utils/multiclass.py
+--- a/sklearn/utils/multiclass.py
++++ b/sklearn/utils/multiclass.py
+@@ -241,8 +241,9 @@
+                          'got %r' % y)
+ 
+     sparseseries = (y.__class__.__name__ == 'SparseSeries')
+-    if sparseseries:
+-        raise ValueError("y cannot be class 'SparseSeries'.")
++    sparsearray = (y.__class__.__name__ == 'SparseArray')
++    if sparseseries or sparsearray:
++        raise ValueError("y cannot be class 'SparseSeries' or 'SparseArray'.")
+ 
+     if is_multilabel(y):
+         return 'multilabel-indicator'

@@ -1,0 +1,46 @@
+diff --git a/pylint/extensions/check_docs.py b/pylint/extensions/check_docs.py
+--- a/pylint/extensions/check_docs.py
++++ b/pylint/extensions/check_docs.py
+@@ -22,4 +22,9 @@
+         "This plugin is deprecated, use pylint.extensions.docparams instead.",
+         DeprecationWarning,
+     )
++    # Check if the checker is already registered (e.g., by docparams)
++    # to avoid registering it twice and causing option conflicts
++    checker_name = docparams.DocstringParameterChecker.name
++    if checker_name in linter._checkers:
++        return
+     linter.register_checker(docparams.DocstringParameterChecker(linter))
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -755,6 +755,11 @@
+     def register_checker(self, checker: checkers.BaseChecker) -> None:
+         """This method auto registers the checker."""
+         assert checker.priority <= 0, "checker priority can't be >= 0"
++        # Skip registration if a checker with the same name is already registered
++        # This prevents duplicate option registration when both check_docs and
++        # docparams extensions are loaded
++        if checker.name in self._checkers:
++            return
+         self._checkers[checker.name].append(checker)
+         for r_id, r_title, r_cb in checker.reports:
+             self.register_report(r_id, r_title, r_cb, checker)
+diff --git a/pylint/lint/run.py b/pylint/lint/run.py
+--- a/pylint/lint/run.py
++++ b/pylint/lint/run.py
+@@ -456,13 +456,7 @@
+     def cb_enable_all_extensions(self, option_name: str, value: None) -> None:
+         """Callback to load and enable all available extensions"""
+         for filename in os.listdir(os.path.dirname(extensions.__file__)):
+-            # pylint: disable=fixme
+-            # TODO: Remove the check for deprecated check_docs after the extension has been removed
+-            if (
+-                filename.endswith(".py")
+-                and not filename.startswith("_")
+-                and not filename.startswith("check_docs")
+-            ):
++            if filename.endswith(".py") and not filename.startswith("_"):
+                 extension_name = f"pylint.extensions.{filename[:-3]}"
+                 if extension_name not in self._plugins:
+                     self._plugins.append(extension_name)

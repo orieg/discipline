@@ -1,0 +1,31 @@
+diff --git a/sympy/sets/handlers/intersection.py b/sympy/sets/handlers/intersection.py
+--- a/sympy/sets/handlers/intersection.py
++++ b/sympy/sets/handlers/intersection.py
+@@ -249,12 +249,22 @@
+             t = nsol.free_symbols.pop()  # diophantine supplied symbol
+             nsol = nsol.subs(t, n)
+             if nsol != n:
+-                # if nsol == n and we know were are working with
+-                # a base_set of Integers then this was an unevaluated
+-                # ImageSet representation of Integers, otherwise
+-                # it is a new ImageSet intersection with a subset
+-                # of integers
++                # nsol != n means that a is not a free parameter;
++                # this happens when there are constraints on a
++                # so we need to substitute nsol back into f
+                 nsol = f.subs(n, nsol)
++            elif other is S.Integers:
++                # nsol == n means a can be any integer (a = t)
++                # This happens when the intersection is with S.Integers
++                # If f is a bijection on Integers (slope = +/- 1),
++                # then the ImageSet equals S.Integers
++                # Otherwise, the ImageSet is a proper subset
++                b_expr = solns[0][1]
++                t2 = b_expr.free_symbols.pop()
++                coeff = b_expr.coeff(t2)
++                if abs(coeff) != 1:
++                    # f is not a bijection, so return the ImageSet itself
++                    return self
+             return imageset(Lambda(n, nsol), S.Integers)
+ 
+     if other == S.Reals:

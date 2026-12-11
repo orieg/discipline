@@ -1,0 +1,52 @@
+diff --git a/tests/debug_test.py b/tests/debug_test.py
+new file mode 100644
+--- /dev/null
++++ b/tests/debug_test.py
+@@ -0,0 +1,47 @@
++import os
++import sys
++import django
++
++os.environ['DJANGO_SETTINGS_MODULE'] = 'test_sqlite'
++sys.path.insert(0, os.path.dirname(__file__))
++
++from django.conf import settings
++# Add apps to installed apps
++settings.INSTALLED_APPS = [
++    'django.contrib.contenttypes',
++    'django.contrib.auth',
++    'annotations',
++]
++
++django.setup()
++
++from django.db import connection
++from django.db.models import Subquery
++from annotations.models import Author
++
++# Create an empty subquery
++empty_qs = Author.objects.values('id').none()
++print('Empty queryset:', empty_qs)
++print('Empty queryset query:', empty_qs.query)
++
++# Get compiler
++compiler = empty_qs.query.get_compiler('default')
++sql, params = compiler.as_sql()
++print('Empty subquery SQL:', sql)
++print('Empty subquery params:', params)
++
++# Now try to run the actual annotation
++from django.test.utils import CaptureQueriesContext
++
++# Create the annotation query
++qs = Author.objects.annotate(
++    empty=Subquery(Author.objects.values('id').none())
++)
++print('Full query SQL:')
++with CaptureQueriesContext(connection) as context:
++    result = list(qs)
++    for q in context.captured_queries:
++        print(q['sql'])
++
++if result:
++    print('First result empty value:', result[0].empty)

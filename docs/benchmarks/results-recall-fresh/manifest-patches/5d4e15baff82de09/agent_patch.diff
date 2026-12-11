@@ -1,0 +1,51 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -812,6 +812,47 @@
+     def _print_CodegenArrayElementwiseAdd(self, expr):
+         return self._expand_fold_binary_op('numpy.add', expr.args)
+ 
++    def _print_ZeroMatrix(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.zeros'), self._print(expr.shape))
++
++    def _print_OneMatrix(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.ones'), self._print(expr.shape))
++
++    def _print_FunctionMatrix(self, expr):
++        rows, cols, f = expr.args
++        return "%s(%s, %s)" % (self._module_format('numpy.fromfunction'),
++                               self._print(f), self._print((rows, cols)))
++
++    def _print_Lambda(self, expr):
++        return "lambda %s: %s" % (', '.join(self._print(v) for v in expr.variables),
++                                 self._print(expr.expr))
++
++    def _print_HadamardProduct(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.multiply'),
++                          ', '.join(self._print(i) for i in expr.args))
++
++    def _print_KroneckerProduct(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.kron'),
++                          ', '.join(self._print(i) for i in expr.args))
++
++    def _print_Adjoint(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.conjugate'),
++                          self._module_format('numpy.transpose(%s)' % self._print(expr.arg)))
++
++    def _print_DiagonalOf(self, expr):
++        return "%s(%s, %s)" % (self._module_format('numpy.reshape'),
++                              self._module_format('numpy.diag(%s)' % self._print(expr.arg)),
++                              '(-1, 1)')
++
++    def _print_DiagMatrix(self, expr):
++        return "%s(%s)" % (self._module_format('numpy.diagflat'),
++                          self._print(expr.args[0]))
++
++    def _print_DiagonalMatrix(self, expr):
++        return "%s(%s, %s)" % (self._module_format('numpy.multiply'),
++                              self._print(expr.arg),
++                              self._module_format('numpy.eye(%s, %s)' % expr.shape))
++
+     _print_lowergamma = CodePrinter._print_not_supported
+     _print_uppergamma = CodePrinter._print_not_supported
+     _print_fresnelc = CodePrinter._print_not_supported

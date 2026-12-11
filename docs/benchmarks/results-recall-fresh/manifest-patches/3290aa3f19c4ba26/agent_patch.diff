@@ -1,0 +1,82 @@
+diff --git a/astropy/coordinates/matrix_utilities.py b/astropy/coordinates/matrix_utilities.py
+--- a/astropy/coordinates/matrix_utilities.py
++++ b/astropy/coordinates/matrix_utilities.py
+@@ -136,7 +136,7 @@
+     return Angle(angle, u.radian), -axis / r
+ 
+ 
+-def is_O3(matrix):
++def is_O3(matrix, *, atol=None):
+     """Check whether a matrix is in the length-preserving group O(3).
+ 
+     Parameters
+@@ -144,6 +144,10 @@
+     matrix : (..., N, N) array-like
+         Must have attribute ``.shape`` and method ``.swapaxes()`` and not error
+         when using `~numpy.isclose`.
++    atol : float, optional
++        Absolute tolerance for checking if ``matrix @ matrix.T`` is close to
++        the identity. If not provided, defaults to the machine epsilon of the
++        matrix dtype multiplied by 10.
+ 
+     Returns
+     -------
+@@ -158,15 +162,26 @@
+     For more information, see https://en.wikipedia.org/wiki/Orthogonal_group
+     """
+     # matrix is in O(3) (rotations, proper and improper).
+-    I = np.identity(matrix.shape[-1])
++    m = np.asanyarray(matrix)
++    # Get the floating point type of the matrix for proper tolerance
++    # and identity matrix dtype
++    if np.issubdtype(m.dtype, np.floating):
++        m_type = m.dtype
++    elif np.issubdtype(m.dtype, np.signedinteger) or np.issubdtype(m.dtype, np.unsignedinteger):
++        m_type = np.float64
++    else:
++        m_type = np.float64
++    if atol is None:
++        atol = np.finfo(m_type).eps * 10
++    I = np.identity(m.shape[-1], dtype=m_type)
+     is_o3 = np.all(
+-        np.isclose(matrix @ matrix.swapaxes(-2, -1), I, atol=1e-15), axis=(-2, -1)
++        np.isclose(m @ m.swapaxes(-2, -1), I, atol=atol), axis=(-2, -1)
+     )
+ 
+     return is_o3
+ 
+ 
+-def is_rotation(matrix, allow_improper=False):
++def is_rotation(matrix, allow_improper=False, *, atol=None):
+     """Check whether a matrix is a rotation, proper or improper.
+ 
+     Parameters
+@@ -178,6 +193,10 @@
+         Whether to restrict check to the SO(3), the group of proper rotations,
+         or also allow improper rotations (with determinant -1).
+         The default (False) is only SO(3).
++    atol : float, optional
++        Absolute tolerance for checking if the matrix is orthogonal and if
++        the determinant is close to 1. If not provided, defaults to the value
++        used by `~astropy.coordinates.matrix_utilities.is_O3`.
+ 
+     Returns
+     -------
+@@ -199,12 +218,14 @@
+ 
+     """
+     # matrix is in O(3).
+-    is_o3 = is_O3(matrix)
++    is_o3 = is_O3(matrix, atol=atol)
+ 
+     # determinant checks  for rotation (proper and improper)
++    if atol is None:
++        atol = 1e-7
+     if allow_improper:  # determinant can be +/- 1
+-        is_det1 = np.isclose(np.abs(np.linalg.det(matrix)), 1.0)
++        is_det1 = np.isclose(np.abs(np.linalg.det(matrix)), 1.0, atol=atol)
+     else:  # restrict to SO(3)
+-        is_det1 = np.isclose(np.linalg.det(matrix), 1.0)
++        is_det1 = np.isclose(np.linalg.det(matrix), 1.0, atol=atol)
+ 
+     return is_o3 & is_det1

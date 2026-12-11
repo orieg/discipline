@@ -1,0 +1,13 @@
+diff --git a/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py b/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
+--- a/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
++++ b/sklearn/ensemble/_hist_gradient_boosting/gradient_boosting.py
+@@ -139,7 +139,8 @@
+             # This is needed in order to have the same split when using
+             # warm starting.
+             if not (self._is_fitted() and self.warm_start):
+-                self._train_val_split_seed = rng.randint(1024)
++                self._random_seed = rng.randint(1024)
++                self._train_val_split_seed = self._random_seed
+ 
+             X_train, X_val, y_train, y_val = train_test_split(
+                 X, y, test_size=self.validation_fraction, stratify=stratify,

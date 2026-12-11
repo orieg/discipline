@@ -1,0 +1,69 @@
+diff --git a/xarray/core/dataarray.py b/xarray/core/dataarray.py
+--- a/xarray/core/dataarray.py
++++ b/xarray/core/dataarray.py
+@@ -78,6 +78,40 @@
+         iris_Cube = None
+ 
+ 
++def _infer_shape_from_coords(coords, dims):
++    """Infer shape from coords when data is scalar or None.
++    
++    Returns a tuple of dimension sizes, or None if shape cannot be inferred.
++    """
++    if coords is None:
++        return None
++    
++    # Handle dict-like coords
++    if utils.is_dict_like(coords):
++        if dims is not None:
++            # If dims is provided, use only those dimensions
++            if isinstance(dims, str):
++                dims = (dims,)
++            return tuple(len(coords.get(d, [])) for d in dims)
++        else:
++            # Infer dims from coords keys
++            return tuple(len(np.asarray(v)) for v in coords.values())
++    
++    # Handle sequence of tuples: [(dim_name, values), ...]
++    # or sequence of values: [values1, values2, ...]
++    result = []
++    for coord in coords:
++        if isinstance(coord, tuple):
++            # Tuple format: (dim_name, values)
++            if len(coord) >= 2:
++                result.append(len(np.asarray(coord[1])))
++        else:
++            # Just values
++            result.append(len(np.asarray(coord)))
++    
++    return tuple(result) if result else None
++
++
+ def _infer_coords_and_dims(
+     shape, coords, dims
+ ) -> "Tuple[OrderedDict[Any, Variable], Tuple[Hashable, ...]]":
+@@ -234,7 +268,7 @@
+ 
+     def __init__(
+         self,
+-        data: Any,
++        data: Any = None,
+         coords: Union[Sequence[Tuple], Mapping[Hashable, Any], None] = None,
+         dims: Union[Hashable, Sequence[Hashable], None] = None,
+         name: Hashable = None,
+@@ -324,6 +358,15 @@
+                 encoding = getattr(data, "encoding", None)
+ 
+             data = as_compatible_data(data)
++            
++            # Handle scalar data (0-d arrays) by expanding to the shape
++            # inferred from coords/dims
++            if data.ndim == 0:
++                inferred_shape = _infer_shape_from_coords(coords, dims)
++                if inferred_shape is not None:
++                    # Expand scalar to fill array of inferred shape
++                    data = np.full(inferred_shape, data)
++            
+             coords, dims = _infer_coords_and_dims(data.shape, coords, dims)
+             variable = Variable(dims, data, attrs, encoding, fastpath=True)
+ 

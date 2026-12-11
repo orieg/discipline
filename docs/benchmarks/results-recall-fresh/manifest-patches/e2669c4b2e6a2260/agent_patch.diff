@@ -1,0 +1,13 @@
+diff --git a/sympy/core/mul.py b/sympy/core/mul.py
+--- a/sympy/core/mul.py
++++ b/sympy/core/mul.py
+@@ -961,7 +961,8 @@
+                 repl_dict = a._matches_commutative(self.func(*c2), repl_dict, old)
+             else:
+                 repl_dict = a.matches(self.func(*c2), repl_dict)
+-        if repl_dict:
++        # Always try to match non-commutative parts, even if commutative match failed
++        if nc1:
+             a = self.func(*nc1)
+             if isinstance(a, self.func):
+                 repl_dict = a._matches(self.func(*nc2), repl_dict)

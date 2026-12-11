@@ -1,0 +1,25 @@
+diff --git a/django/contrib/admin/checks.py b/django/contrib/admin/checks.py
+--- a/django/contrib/admin/checks.py
++++ b/django/contrib/admin/checks.py
+@@ -8,6 +8,7 @@
+ from django.core.exceptions import FieldDoesNotExist
+ from django.db import models
+ from django.db.models.constants import LOOKUP_SEP
++from django.db.models.fields.related_descriptors import ReverseManyToOneDescriptor
+ from django.db.models.expressions import Combinable
+ from django.forms.models import BaseModelForm, BaseModelFormSet, _get_foreign_key
+ from django.template import engines
+@@ -916,10 +917,11 @@
+                         id="admin.E108",
+                     )
+                 ]
+-        if isinstance(field, models.ManyToManyField):
++        if isinstance(field, (models.ManyToManyField, ReverseManyToOneDescriptor)):
+             return [
+                 checks.Error(
+-                    "The value of '%s' must not be a ManyToManyField." % label,
++                    "The value of '%s' must not be a many-to-many field or a "
++                    "reverse foreign key." % label,
+                     obj=obj.__class__,
+                     id="admin.E109",
+                 )

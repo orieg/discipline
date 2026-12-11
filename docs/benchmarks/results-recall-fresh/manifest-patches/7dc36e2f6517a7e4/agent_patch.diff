@@ -1,0 +1,23 @@
+diff --git a/src/_pytest/nodes.py b/src/_pytest/nodes.py
+--- a/src/_pytest/nodes.py
++++ b/src/_pytest/nodes.py
+@@ -361,11 +361,17 @@
+         else:
+             truncate_locals = True
+ 
++        # If cwd has changed since pytest started, use absolute paths
++        # so that editors can correctly navigate to the file.
+         try:
+-            os.getcwd()
+-            abspath = False
++            cwd = os.getcwd()
+         except OSError:
++            cwd = None
++
++        if cwd is not None and str(self.config.invocation_dir) != cwd:
+             abspath = True
++        else:
++            abspath = False
+ 
+         return excinfo.getrepr(
+             funcargs=True,

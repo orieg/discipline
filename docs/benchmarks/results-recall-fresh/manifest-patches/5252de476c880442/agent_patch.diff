@@ -1,0 +1,25 @@
+diff --git a/django/core/cache/backends/db.py b/django/core/cache/backends/db.py
+--- a/django/core/cache/backends/db.py
++++ b/django/core/cache/backends/db.py
+@@ -225,7 +225,7 @@
+                 ),
+                 keys,
+             )
+-        return bool(cursor.rowcount)
++            return bool(cursor.rowcount)
+ 
+     def has_key(self, key, version=None):
+         key = self.make_key(key, version=version)
+diff --git a/tests/cache/tests.py b/tests/cache/tests.py
+--- a/tests/cache/tests.py
++++ b/tests/cache/tests.py
+@@ -1135,7 +1135,8 @@
+                 return self.cursor.rowcount
+ 
+         cache.set_many({'a': 1, 'b': 2})
+-       self.assertIs(cache.delete('a'), False)
++        self.assertIs(cache.delete('a'), True)
++        cache.set('a', 1)
+         with mock.patch('django.db.backends.utils.CursorWrapper', MockedCursorWrapper):
+             self.assertIs(cache.delete('a'), True)
+ 

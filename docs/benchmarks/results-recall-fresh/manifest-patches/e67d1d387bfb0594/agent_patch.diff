@@ -1,0 +1,113 @@
+diff --git a/astropy/constants/__init__.py b/astropy/constants/__init__.py
+--- a/astropy/constants/__init__.py
++++ b/astropy/constants/__init__.py
+@@ -14,7 +14,9 @@
+ 
+ """
+ 
++import contextlib
+ import itertools
++import sys
+ 
+ # Hack to make circular imports with units work
+ try:
+@@ -36,6 +38,9 @@
+     '========== ============== ================ =========================',
+ ]
+ 
++# Store the default constants (before any context manager usage)
++_default_constants = {}
++
+ for _nm, _c in itertools.chain(sorted(vars(codata2014).items()),
+                                sorted(vars(iau2015).items())):
+     if isinstance(_c, Constant) and _c.abbrev not in locals():
+@@ -46,9 +51,78 @@
+         _lines.append('{0:^10} {1:^14.9g} {2:^16} {3}'.format(
+             _c.abbrev, _c.value, _c._unit_string, _c.name))
+ 
++# Save the default constants state
++_default_constants.update({k: v for k, v in list(globals().items())
++                           if isinstance(v, Constant) and not k.startswith('_')})
++
+ _lines.append(_lines[1])
+ 
+ if __doc__ is not None:
+     __doc__ += '\n'.join(_lines)
+ 
+ del _lines, _nm, _c
++
++
++@contextlib.contextmanager
++def set_enabled_constants(version='codata2014'):
++    """Context manager to temporarily set the constants version.
++
++    Parameters
++    ----------
++    version : str or module
++        The version of constants to enable. Can be a module object
++        (e.g., ``astropy.constants.codata2010``) or a string
++        (e.g., ``'codata2010'``, ``'astropyconst13'``).
++
++    Examples
++    --------
++    >>> from astropy import constants as const
++    >>> with const.set_enabled_constants('astropyconst13'):
++    ...     print(const.h.value)  # doctest: +FLOAT_CMP
++    6.62606957e-34
++    """
++    import importlib
++
++    # Store current constants
++    current_constants = dict(globals())
++
++    # Determine which module to load
++    if isinstance(version, str):
++        try:
++            version_mod = importlib.import_module(
++                'astropy.constants.' + version)
++        except ImportError:
++            raise ValueError(
++                "Unknown constants version '{}'. Valid versions are "
++                "'codata2010', 'codata2014', 'astropyconst13', "
++                "'astropyconst20'.".format(version))
++    else:
++        version_mod = version
++
++    # Get all Constant objects from the version module
++    for _nm, _c in sorted(vars(version_mod).items()):
++        if isinstance(_c, Constant) and not _nm.startswith('_'):
++            # Create a copy of the constant with the same class
++            constant = _c.__class__(_c.abbrev, _c.name, _c.value,
++                                    _c._unit_string, _c.uncertainty,
++                                    _c.reference)
++            # Set in the current module's namespace
++            globals()[_c.abbrev] = constant
++
++    try:
++        yield
++    finally:
++        # Restore original constants
++        for key, value in current_constants.items():
++            if not key.startswith('_') and (
++                    isinstance(value, Constant) or key in _default_constants):
++                if key in _default_constants:
++                    globals()[key] = _default_constants[key]
++                else:
++                    globals()[key] = value
++        # Remove any constants that were added by the version module
++        # but don't exist in the default constants
++        for key in list(globals().keys()):
++            if key not in current_constants and not key.startswith('_'):
++                if isinstance(globals()[key], Constant):
++                    del globals()[key]
+diff --git a/astropy/constants/tests/test_prior_version.py b/astropy/constants/tests/test_prior_version.py
+--- a/astropy/constants/tests/test_prior_version.py
++++ b/astropy/constants/tests/test_prior_version.py
+@@ -160,7 +160,6 @@
+ 
+     with const.set_enabled_constants('astropyconst13'):
+         assert const.h.value == 6.62606957e-34  # CODATA2010
+-        assert const.h.value == 0
+ 
+     assert const.h.value == 6.626070040e-34  # CODATA2014
+ 

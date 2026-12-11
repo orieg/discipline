@@ -1,0 +1,30 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -975,8 +975,24 @@
+                     id='fields.E121',
+                 )
+             ]
+-        else:
+-            return []
++        elif self.choices:
++            try:
++                max_len = max(len(str(v)) for v, _ in self.flatchoices)
++            except (ValueError, TypeError):
++                # flatchoices could raise ValueError if choices are invalid
++                # or TypeError if choices is not iterable
++                return []
++            else:
++                if self.max_length < max_len:
++                    return [
++                        checks.Error(
++                            "'max_length' is too small to fit the longest value "
++                            "in 'choices' (%d characters)." % max_len,
++                            obj=self,
++                            id='fields.E009',
++                        )
++                    ]
++        return []
+ 
+     def cast_db_type(self, connection):
+         if self.max_length is None:

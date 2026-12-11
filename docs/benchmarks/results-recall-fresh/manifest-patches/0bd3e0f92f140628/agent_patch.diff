@@ -1,0 +1,20 @@
+diff --git a/sklearn/utils/metaestimators.py b/sklearn/utils/metaestimators.py
+--- a/sklearn/utils/metaestimators.py
++++ b/sklearn/utils/metaestimators.py
+@@ -9,7 +9,7 @@
+ import numpy as np
+ 
+ from ..utils import safe_indexing
+-from ..base import BaseEstimator
++from ..base import BaseEstimator, clone
+ 
+ __all__ = ['if_delegate_has_method']
+ 
+@@ -53,6 +53,7 @@
+     def _replace_estimator(self, attr, name, new_val):
+         # assumes `name` is a valid estimator name
+         new_estimators = list(getattr(self, attr))
++        new_val = clone(new_val)
+         for i, (estimator_name, _) in enumerate(new_estimators):
+             if estimator_name == name:
+                 new_estimators[i] = (name, new_val)

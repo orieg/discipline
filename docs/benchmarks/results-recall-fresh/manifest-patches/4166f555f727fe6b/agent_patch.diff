@@ -1,0 +1,145 @@
+diff --git a/django/db/backends/base/operations.py b/django/db/backends/base/operations.py
+--- a/django/db/backends/base/operations.py
++++ b/django/db/backends/base/operations.py
+@@ -382,7 +382,7 @@
+         """
+         return ''
+ 
+-    def sql_flush(self, style, tables, sequences, allow_cascade=False):
++    def sql_flush(self, style, tables, sequences=None, allow_cascade=False, reset_sequences=False):
+         """
+         Return a list of SQL statements required to remove all data from
+         the given database tables (without actually removing the tables
+diff --git a/django/db/backends/mysql/operations.py b/django/db/backends/mysql/operations.py
+--- a/django/db/backends/mysql/operations.py
++++ b/django/db/backends/mysql/operations.py
+@@ -193,29 +193,30 @@
+         ]
+         return 'RETURNING %s' % ', '.join(columns), ()
+ 
+-    def sql_flush(self, style, tables, sequences, allow_cascade=False):
++    def sql_flush(self, style, tables, sequences=None, allow_cascade=False, reset_sequences=False):
+         if not tables:
+             return []
+         sql = ['SET FOREIGN_KEY_CHECKS = 0;']
+         tables = set(tables)
+-        with_sequences = set(s['table'] for s in sequences)
+-        # It's faster to TRUNCATE tables that require a sequence reset since
+-        # ALTER TABLE AUTO_INCREMENT is slower than TRUNCATE.
+-        sql.extend(
+-            '%s %s;' % (
+-                style.SQL_KEYWORD('TRUNCATE'),
+-                style.SQL_FIELD(self.quote_name(table_name)),
+-            ) for table_name in tables.intersection(with_sequences)
+-        )
+-        # Otherwise issue a simple DELETE since it's faster than TRUNCATE
+-        # and preserves sequences.
+-        sql.extend(
+-            '%s %s %s;' % (
+-                style.SQL_KEYWORD('DELETE'),
+-                style.SQL_KEYWORD('FROM'),
+-                style.SQL_FIELD(self.quote_name(table_name)),
+-            ) for table_name in tables.difference(with_sequences)
+-        )
++        if reset_sequences:
++            # It's faster to TRUNCATE tables that require a sequence reset
++            # since ALTER TABLE AUTO_INCREMENT is slower than TRUNCATE.
++            sql.extend(
++                '%s %s;' % (
++                    style.SQL_KEYWORD('TRUNCATE'),
++                    style.SQL_FIELD(self.quote_name(table_name)),
++                ) for table_name in tables
++            )
++        else:
++            # Otherwise issue a simple DELETE since it's faster than TRUNCATE
++            # and preserves sequences.
++            sql.extend(
++                '%s %s %s;' % (
++                    style.SQL_KEYWORD('DELETE'),
++                    style.SQL_KEYWORD('FROM'),
++                    style.SQL_FIELD(self.quote_name(table_name)),
++                ) for table_name in tables
++            )
+         sql.append('SET FOREIGN_KEY_CHECKS = 1;')
+         return sql
+ 
+diff --git a/django/db/backends/oracle/operations.py b/django/db/backends/oracle/operations.py
+--- a/django/db/backends/oracle/operations.py
++++ b/django/db/backends/oracle/operations.py
+@@ -404,7 +404,7 @@
+         # Django's test suite.
+         return lru_cache(maxsize=512)(self.__foreign_key_constraints)
+ 
+-    def sql_flush(self, style, tables, sequences, allow_cascade=False):
++    def sql_flush(self, style, tables, sequences=None, allow_cascade=False, reset_sequences=False):
+         if tables:
+             truncated_tables = {table.upper() for table in tables}
+             constraints = set()
+@@ -447,7 +447,8 @@
+             ]
+             # Since we've just deleted all the rows, running our sequence
+             # ALTER code will reset the sequence to 0.
+-            sql.extend(self.sequence_reset_by_name_sql(style, sequences))
++            if reset_sequences:
++                sql.extend(self.sequence_reset_by_name_sql(style, sequences))
+             return sql
+         else:
+             return []
+diff --git a/django/db/backends/postgresql/operations.py b/django/db/backends/postgresql/operations.py
+--- a/django/db/backends/postgresql/operations.py
++++ b/django/db/backends/postgresql/operations.py
+@@ -117,14 +117,30 @@
+     def set_time_zone_sql(self):
+         return "SET TIME ZONE %s"
+ 
+-    def sql_flush(self, style, tables, sequences, allow_cascade=False):
++    def sql_flush(self, style, tables, sequences=None, allow_cascade=False, reset_sequences=False):
+         if tables:
+             # Perform a single SQL 'TRUNCATE x, y, z...;' statement.  It allows
+             # us to truncate tables referenced by a foreign key in any other
+             # table.
+             tables_sql = ', '.join(
+                 style.SQL_FIELD(self.quote_name(table)) for table in tables)
+-            if allow_cascade:
++            if reset_sequences:
++                # Use RESTART IDENTITY to reset the sequences as part of the
++                # TRUNCATE operation.
++                if allow_cascade:
++                    sql = ['%s %s %s %s;' % (
++                        style.SQL_KEYWORD('TRUNCATE'),
++                        tables_sql,
++                        style.SQL_KEYWORD('RESTART IDENTITY'),
++                        style.SQL_KEYWORD('CASCADE'),
++                    )]
++                else:
++                    sql = ['%s %s %s;' % (
++                        style.SQL_KEYWORD('TRUNCATE'),
++                        tables_sql,
++                        style.SQL_KEYWORD('RESTART IDENTITY'),
++                    )]
++            elif allow_cascade:
+                 sql = ['%s %s %s;' % (
+                     style.SQL_KEYWORD('TRUNCATE'),
+                     tables_sql,
+@@ -135,7 +151,8 @@
+                     style.SQL_KEYWORD('TRUNCATE'),
+                     tables_sql,
+                 )]
+-            sql.extend(self.sequence_reset_by_name_sql(style, sequences))
++            if not reset_sequences:
++                sql.extend(self.sequence_reset_by_name_sql(style, sequences))
+             return sql
+         else:
+             return []
+diff --git a/django/db/backends/sqlite3/operations.py b/django/db/backends/sqlite3/operations.py
+--- a/django/db/backends/sqlite3/operations.py
++++ b/django/db/backends/sqlite3/operations.py
+@@ -196,7 +196,7 @@
+         # Django's test suite.
+         return lru_cache(maxsize=512)(self.__references_graph)
+ 
+-    def sql_flush(self, style, tables, sequences, allow_cascade=False):
++    def sql_flush(self, style, tables, sequences=None, allow_cascade=False, reset_sequences=False):
+         if tables and allow_cascade:
+             # Simulate TRUNCATE CASCADE by recursively collecting the tables
+             # referencing the tables to be flushed.

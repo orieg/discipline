@@ -1,0 +1,57 @@
+diff --git a/django/core/mail/message.py b/django/core/mail/message.py
+--- a/django/core/mail/message.py
++++ b/django/core/mail/message.py
+@@ -4,13 +4,13 @@
+ )
+ from email.errors import InvalidHeaderDefect, NonASCIILocalPartDefect
+ from email.header import Header
+-from email.headerregistry import Address
++from email.headerregistry import Address, parser
+ from email.message import Message
+ from email.mime.base import MIMEBase
+ from email.mime.message import MIMEMessage
+ from email.mime.multipart import MIMEMultipart
+ from email.mime.text import MIMEText
+-from email.utils import formatdate, getaddresses, make_msgid, parseaddr
++from email.utils import formatdate, getaddresses, make_msgid
+ from io import BytesIO, StringIO
+ from pathlib import Path
+ 
+@@ -100,14 +100,30 @@
+     Format a pair of (name, address) or an email address string.
+     """
+     if not isinstance(addr, tuple):
+-        addr = parseaddr(addr)
+-    nm, addr = addr
+-    localpart, domain = None, None
++        # Use get_mailbox to parse the address string.
++        # This is more robust than parseaddr for handling various formats.
++        mailbox, _ = parser.get_mailbox(addr)
++        nm = mailbox.display_name or ''
++        addr = mailbox.addr_spec
++        # For addresses like '"to@other.com"@example.com', get_mailbox
++        # returns the local_part without quotes (e.g., 'to@other.com').
++        # Use the local_part for proper formatting.
++        localpart = mailbox.local_part
++        domain = mailbox.domain
++    else:
++        nm, addr = addr
++        localpart, domain = None, None
+     nm = Header(nm, encoding).encode()
+-    try:
+-        addr.encode('ascii')
+-    except UnicodeEncodeError:  # IDN or non-ascii in the local part
+-        localpart, domain = split_addr(addr, encoding)
++    if localpart is None:
++        try:
++            addr.encode('ascii')
++        except UnicodeEncodeError:  # IDN or non-ascii in the local part
++            localpart, domain = split_addr(addr, encoding)
++        # Handle ASCII addresses where the local part contains @.
++        # This can occur when the address is provided as a tuple with
++        # an address like 'user@sub.example@example.com'.
++        if localpart is None and '@' in addr and addr.count('@') > 1:
++            localpart, domain = addr.rsplit('@', 1)
+ 
+     # An `email.headerregistry.Address` object is used since
+     # email.utils.formataddr() naively encodes the name as ascii (see #25986).

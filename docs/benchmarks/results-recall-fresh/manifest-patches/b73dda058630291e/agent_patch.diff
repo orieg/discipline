@@ -1,0 +1,13 @@
+diff --git a/lib/matplotlib/backends/backend_pgf.py b/lib/matplotlib/backends/backend_pgf.py
+--- a/lib/matplotlib/backends/backend_pgf.py
++++ b/lib/matplotlib/backends/backend_pgf.py
+@@ -658,6 +658,9 @@
+ 
+         _writeln(self.fh, r"\begin{pgfscope}")
+ 
++        # Apply clipping from the graphics context.
++        self._print_pgf_clip(gc)
++
+         alpha = gc.get_alpha()
+         if alpha != 1.0:
+             _writeln(self.fh, r"\pgfsetfillopacity{%f}" % alpha)
