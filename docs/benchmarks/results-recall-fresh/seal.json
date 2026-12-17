@@ -1,0 +1,14 @@
+{
+ "openings": [
+  {
+   "inputs": {
+    "binary": "5304e29e5b4316b3a08daf5b4bd95d51f7a2b331342e97a206498f0cd56ad08b",
+    "generation": "64dc0e349eab5d5c295dfb709ed609021fa04e727ff41410ebc8ace9a8eab46d",
+    "manifest": "b86f96202ece66b1b3e28c894af6b62178f8ef4e14fa4fea1516561b2e383736",
+    "preregistration": "a962312cb2004ae0e90ff4f7ef546100a9063f935284ece0cb9d4fc0ef47117a",
+    "strata": "5ef720ee4b85d4162ac158e3233df42b5ce0c9a8b037105626632c0991da494f"
+   },
+   "t": "2026-12-17T00:35:58Z"
+  }
+ ]
+}
