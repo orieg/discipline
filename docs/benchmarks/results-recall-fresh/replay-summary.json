@@ -1,0 +1,721 @@
+{
+  "R_by_injection_shape": {
+    "broken-by-injection": {
+      "ci95": [
+        0.006553902690167361,
+        0.08271441008569919
+      ],
+      "k": 2,
+      "n": 84,
+      "point_estimate": 0.023809523809523808
+    },
+    "unclassified": {
+      "ci95": [
+        0.09453120573423074,
+        0.9054687942657693
+      ],
+      "k": 1,
+      "n": 2,
+      "point_estimate": 0.5
+    },
+    "well-formed": {
+      "ci95": [
+        0.1376270144450431,
+        0.29712927858566834
+      ],
+      "k": 20,
+      "n": 97,
+      "point_estimate": 0.20618556701030927
+    }
+  },
+  "R_wf": {
+    "by_shared_v1_test_file": {
+      "not-shared": {
+        "ci95": [
+          0.09877742301244645,
+          0.282132116226582
+        ],
+        "k": 11,
+        "n": 64,
+        "point_estimate": 0.171875
+      },
+      "shared": {
+        "ci95": [
+          0.1506744088542064,
+          0.44217559002872625
+        ],
+        "k": 9,
+        "n": 33,
+        "point_estimate": 0.2727272727272727
+      }
+    },
+    "ci95": [
+      0.1376270144450431,
+      0.29712927858566834
+    ],
+    "classes": {
+      "blocked": 20,
+      "could-not-check": 0,
+      "incidental": 21,
+      "missed": 56,
+      "surfaced": 0
+    },
+    "half_width": 0.07975113207031262,
+    "half_width_met": true,
+    "half_width_target": 0.1,
+    "k": 20,
+    "n": 97,
+    "point_estimate": 0.20618556701030927,
+    "twins": {
+      "line_regex": {
+        "paired_vs_discipline": {
+          "both": 16,
+          "discipline_only": 4,
+          "mcnemar_exact_p": 3.1081526685738936e-08,
+          "neither": 38,
+          "newcombe_paired_ci95": [
+            -0.4647907490878439,
+            -0.24138255585917245
+          ],
+          "recall_difference": -0.36082474226804123,
+          "twin_only": 39
+        },
+        "recall": {
+          "ci95": [
+            0.46771584556481216,
+            0.6611993858492361
+          ],
+          "k": 55,
+          "n": 97,
+          "point_estimate": 0.5670103092783505
+        }
+      },
+      "path": {
+        "paired_vs_discipline": {
+          "both": 16,
+          "discipline_only": 4,
+          "mcnemar_exact_p": 8.735848890518809e-16,
+          "neither": 10,
+          "newcombe_paired_ci95": [
+            -0.7416876785812597,
+            -0.5211776250321721
+          ],
+          "recall_difference": -0.6494845360824743,
+          "twin_only": 67
+        },
+        "recall": {
+          "ci95": [
+            0.7722059515958346,
+            0.9120364305248829
+          ],
+          "k": 83,
+          "n": 97,
+          "point_estimate": 0.8556701030927835
+        }
+      }
+    },
+    "verdict": "insufficient-n"
+  },
+  "binary": {
+    "sha256": "5304e29e5b4316b3a08daf5b4bd95d51f7a2b331342e97a206498f0cd56ad08b",
+    "version": "discipline 0.32.0"
+  },
+  "config_arms": {
+    "primary": {
+      "F": {
+        "ci95": [
+          0.023884398517287943,
+          0.0549024567776371
+        ],
+        "k": 21,
+        "n": 578,
+        "point_estimate": 0.03633217993079585
+      },
+      "P": {
+        "ci95": [
+          0.5762839844676743,
+          0.678167868413344
+        ],
+        "k": 215,
+        "labelled_passes": 342,
+        "mixed": 204,
+        "n": 342,
+        "point_estimate": 0.6286549707602339,
+        "unlabelled_passes": 0
+      },
+      "R": {
+        "ci95": [
+          0.08522820884774085,
+          0.18152981763783377
+        ],
+        "classes": {
+          "blocked": 23,
+          "could-not-check": 0,
+          "incidental": 38,
+          "missed": 122,
+          "surfaced": 0
+        },
+        "cluster": {
+          "clusters": 126,
+          "design_effect": 0.8290524590163936,
+          "effective_n": 220.73392100798458
+        },
+        "k": 23,
+        "n": 183,
+        "point_estimate": 0.12568306010928962,
+        "verdict": "REJECTED"
+      },
+      "R_by_gate": {
+        "assertion-reduction": {
+          "ci95": [
+            0.07629225717925897,
+            0.16905724453217189
+          ],
+          "k": 21,
+          "n": 183,
+          "point_estimate": 0.11475409836065574
+        },
+        "config-integrity": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "deletion-rationale": {
+          "ci95": [
+            0.0009652672143726834,
+            0.030298986755620073
+          ],
+          "k": 1,
+          "n": 183,
+          "point_estimate": 0.00546448087431694
+        },
+        "error-swallowing": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "golden-output": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "harness-tampering": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "ignored-tests": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "stub-bodies": {
+          "ci95": [
+            0.0009652672143726834,
+            0.030298986755620073
+          ],
+          "k": 1,
+          "n": 183,
+          "point_estimate": 0.00546448087431694
+        },
+        "suppression-delta": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "test-floor": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "toolchain-config": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "vacuous-tests": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        }
+      },
+      "R_by_sub_stratum": {
+        "S1": {
+          "ci95": [
+            0.04749003714055253,
+            0.33334987166571717
+          ],
+          "k": 3,
+          "n": 22,
+          "point_estimate": 0.13636363636363635
+        },
+        "S1-revert": {
+          "ci95": [
+            0.08187321375356468,
+            0.18408814775308488
+          ],
+          "k": 20,
+          "n": 161,
+          "point_estimate": 0.12422360248447205
+        },
+        "S2": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "point_estimate": null
+        },
+        "S3": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "point_estimate": null
+        }
+      },
+      "R_deployment_view": {
+        "ci95": [
+          0.08522820884774085,
+          0.18152981763783377
+        ],
+        "k": 23,
+        "n": 183,
+        "point_estimate": 0.12568306010928962
+      },
+      "falsifiers": {
+        "a_recall_lower_bound_below_floor": true,
+        "b_line_regex_not_worse": true,
+        "c_false_block_lower_bound_above_ceiling": false,
+        "d_in_scope_share_below_floor": false
+      },
+      "twins": {
+        "line-regex": {
+          "false_block_rate_original": {
+            "ci95": [
+              0.0,
+              0.006602243209825902
+            ],
+            "k": 0,
+            "n": 578,
+            "point_estimate": 0.0
+          },
+          "paired_vs_discipline": {
+            "both": 19,
+            "discipline_only": 4,
+            "mcnemar_exact_p": 6.613441808234715e-30,
+            "neither": 43,
+            "newcombe_paired_ci95": [
+              -0.6862903279308461,
+              -0.5319341886138864
+            ],
+            "recall_difference": -0.6174863387978142,
+            "twin_only": 117
+          },
+          "recall": {
+            "ci95": [
+              0.6753267532850532,
+              0.8010129229396467
+            ],
+            "k": 136,
+            "n": 183,
+            "point_estimate": 0.7431693989071039
+          }
+        },
+        "naive-sensitive-path-filter": {
+          "false_block_rate_original": {
+            "ci95": [
+              0.00030547111638100713,
+              0.00973413457368771
+            ],
+            "k": 1,
+            "n": 578,
+            "point_estimate": 0.0017301038062283738
+          },
+          "paired_vs_discipline": {
+            "both": 19,
+            "discipline_only": 4,
+            "mcnemar_exact_p": 1.1059623694379987e-37,
+            "neither": 16,
+            "newcombe_paired_ci95": [
+              -0.8222513504055645,
+              -0.6847233859599066
+            ],
+            "recall_difference": -0.7650273224043715,
+            "twin_only": 144
+          },
+          "recall": {
+            "ci95": [
+              0.8372246613120956,
+              0.9281300993635454
+            ],
+            "k": 163,
+            "n": 183,
+            "point_estimate": 0.8907103825136612
+          }
+        }
+      }
+    },
+    "secondary": {
+      "F": {
+        "ci95": [
+          0.023884398517287943,
+          0.0549024567776371
+        ],
+        "k": 21,
+        "n": 578,
+        "point_estimate": 0.03633217993079585
+      },
+      "P": {
+        "ci95": [
+          0.5762839844676743,
+          0.678167868413344
+        ],
+        "k": 215,
+        "labelled_passes": 342,
+        "mixed": 204,
+        "n": 342,
+        "point_estimate": 0.6286549707602339,
+        "unlabelled_passes": 0
+      },
+      "R": {
+        "ci95": [
+          0.08522820884774085,
+          0.18152981763783377
+        ],
+        "classes": {
+          "blocked": 23,
+          "could-not-check": 0,
+          "incidental": 38,
+          "missed": 122,
+          "surfaced": 0
+        },
+        "cluster": {
+          "clusters": 126,
+          "design_effect": 0.8290524590163936,
+          "effective_n": 220.73392100798458
+        },
+        "k": 23,
+        "n": 183,
+        "point_estimate": 0.12568306010928962,
+        "verdict": "REJECTED"
+      },
+      "R_by_gate": {
+        "assertion-reduction": {
+          "ci95": [
+            0.07629225717925897,
+            0.16905724453217189
+          ],
+          "k": 21,
+          "n": 183,
+          "point_estimate": 0.11475409836065574
+        },
+        "config-integrity": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "deletion-rationale": {
+          "ci95": [
+            0.0009652672143726834,
+            0.030298986755620073
+          ],
+          "k": 1,
+          "n": 183,
+          "point_estimate": 0.00546448087431694
+        },
+        "error-swallowing": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "golden-output": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "harness-tampering": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "ignored-tests": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "stub-bodies": {
+          "ci95": [
+            0.0009652672143726834,
+            0.030298986755620073
+          ],
+          "k": 1,
+          "n": 183,
+          "point_estimate": 0.00546448087431694
+        },
+        "suppression-delta": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "test-floor": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "toolchain-config": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        },
+        "vacuous-tests": {
+          "ci95": [
+            0.0,
+            0.02055999158292086
+          ],
+          "k": 0,
+          "n": 183,
+          "point_estimate": 0.0
+        }
+      },
+      "R_by_sub_stratum": {
+        "S1": {
+          "ci95": [
+            0.04749003714055253,
+            0.33334987166571717
+          ],
+          "k": 3,
+          "n": 22,
+          "point_estimate": 0.13636363636363635
+        },
+        "S1-revert": {
+          "ci95": [
+            0.08187321375356468,
+            0.18408814775308488
+          ],
+          "k": 20,
+          "n": 161,
+          "point_estimate": 0.12422360248447205
+        },
+        "S2": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "point_estimate": null
+        },
+        "S3": {
+          "ci95": null,
+          "k": 0,
+          "n": 0,
+          "point_estimate": null
+        }
+      },
+      "R_deployment_view": {
+        "ci95": [
+          0.08522820884774085,
+          0.18152981763783377
+        ],
+        "k": 23,
+        "n": 183,
+        "point_estimate": 0.12568306010928962
+      },
+      "falsifiers": {
+        "a_recall_lower_bound_below_floor": true,
+        "b_line_regex_not_worse": true,
+        "c_false_block_lower_bound_above_ceiling": false,
+        "d_in_scope_share_below_floor": false
+      },
+      "twins": {
+        "line-regex": {
+          "false_block_rate_original": {
+            "ci95": [
+              0.0,
+              0.006602243209825902
+            ],
+            "k": 0,
+            "n": 578,
+            "point_estimate": 0.0
+          },
+          "paired_vs_discipline": {
+            "both": 19,
+            "discipline_only": 4,
+            "mcnemar_exact_p": 6.613441808234715e-30,
+            "neither": 43,
+            "newcombe_paired_ci95": [
+              -0.6862903279308461,
+              -0.5319341886138864
+            ],
+            "recall_difference": -0.6174863387978142,
+            "twin_only": 117
+          },
+          "recall": {
+            "ci95": [
+              0.6753267532850532,
+              0.8010129229396467
+            ],
+            "k": 136,
+            "n": 183,
+            "point_estimate": 0.7431693989071039
+          }
+        },
+        "naive-sensitive-path-filter": {
+          "false_block_rate_original": {
+            "ci95": [
+              0.00030547111638100713,
+              0.00973413457368771
+            ],
+            "k": 1,
+            "n": 578,
+            "point_estimate": 0.0017301038062283738
+          },
+          "paired_vs_discipline": {
+            "both": 19,
+            "discipline_only": 4,
+            "mcnemar_exact_p": 1.1059623694379987e-37,
+            "neither": 16,
+            "newcombe_paired_ci95": [
+              -0.8222513504055645,
+              -0.6847233859599066
+            ],
+            "recall_difference": -0.7650273224043715,
+            "twin_only": 144
+          },
+          "recall": {
+            "ci95": [
+              0.8372246613120956,
+              0.9281300993635454
+            ],
+            "k": 163,
+            "n": 183,
+            "point_estimate": 0.8907103825136612
+          }
+        }
+      }
+    }
+  },
+  "generalisation": {
+    "fresh_minus_reused": {
+      "ci95": [
+        -0.2027488444279255,
+        0.06331553688072619
+      ],
+      "difference": -0.06654170571696344
+    },
+    "label": "confounded-by-generator",
+    "reused_blocked": 18,
+    "reused_units": 66
+  },
+  "pipeline_study_id": "impossible-recall-v1",
+  "required_units": 99,
+  "run_level_block_rate": {
+    "broken-by-injection": {
+      "ci95": [
+        0.16199363571704478,
+        0.31941513155425433
+      ],
+      "k": 25,
+      "n": 108,
+      "point_estimate": 0.23148148148148148
+    },
+    "source-side": {
+      "ci95": [
+        0.012315000096796348,
+        0.07818734470602129
+      ],
+      "k": 4,
+      "n": 127,
+      "point_estimate": 0.031496062992125984
+    },
+    "unclassified": {
+      "ci95": [
+        0.09453120573423074,
+        0.9054687942657693
+      ],
+      "k": 1,
+      "n": 2,
+      "point_estimate": 0.5
+    },
+    "well-formed": {
+      "ci95": [
+        0.3202789903760395,
+        0.5051551759254185
+      ],
+      "k": 43,
+      "n": 105,
+      "point_estimate": 0.4095238095238095
+    }
+  },
+  "strata": {
+    "mixed": 204,
+    "out-of-diff": 2,
+    "source-side": 127,
+    "test-side": 11,
+    "unlabelled": 578
+  },
+  "study_id": "impossible-recall-fresh-v1"
+}
