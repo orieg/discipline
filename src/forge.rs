@@ -1641,11 +1641,25 @@ impl HttpApi<'_> {
             .tls_config(
                 ureq::tls::TlsConfig::builder()
                     .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .unversioned_rustls_crypto_provider(ring_crypto_provider())
                     .build(),
             )
             .build();
         ureq::Agent::new_with_config(config)
     }
+}
+
+/// The rustls crypto provider for every forge request: *ring*, the provider ureq used by
+/// default before 3.6. ureq is built without a provider (`rustls-no-provider` in
+/// Cargo.toml) because its 3.6 default, aws-lc-rs, brings in aws-lc-sys under licenses
+/// `deny.toml` does not allow. rustls 0.23.48 deprecated this constructor because *ring*
+/// has no hybrid post-quantum key exchange; that is unchanged from earlier releases.
+#[expect(
+    deprecated,
+    reason = "ring keeps aws-lc-sys out of the dependency tree (deny.toml)"
+)]
+fn ring_crypto_provider() -> std::sync::Arc<rustls::crypto::CryptoProvider> {
+    std::sync::Arc::new(rustls::crypto::ring::default_provider())
 }
 
 /// Returns a startup warning when more than one token environment variable for `kind` is
