@@ -70,7 +70,11 @@ fancy-regex = "0.19.2"
 # Inline `sourceMappingURL=data:...;base64,` maps (archive-contents content scan).
 # Already in the tree through ureq.
 base64 = "0.23"
-ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+# TLS crypto provider: ring, set explicitly in `forge.rs`. ureq 3.6 made its `rustls`
+# feature pull in aws-lc-rs/aws-lc-sys, whose licenses `deny.toml` does not allow, so
+# ureq is built without a provider and rustls is named here only to select ring.
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 unicode-normalization = "0.1"
 
 [features]
