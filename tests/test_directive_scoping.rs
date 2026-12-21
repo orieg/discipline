@@ -409,3 +409,43 @@ jobs:
         "naming step-two must lift exactly 1 continue-on-error finding"
     );
 }
+
+/// A directive that only a branch commit carries lifts the finding on the pull request and
+/// is gone after a squash merge that takes its message from the pull request's body (#1182
+/// failed the push run that way). The pull-request run says so; a backticked mention in the
+/// body is not a directive, and a directive in the body leaves nothing to say.
+#[test]
+fn a_directive_only_in_a_branch_commit_is_named_as_lost_by_a_squash() {
+    let repo = Repo::new();
+    repo.commit_base("AGENTS.md", "# Rules\n\nRun the tests.\n", "docs: rules");
+    repo.write("AGENTS.md", "# Rules\n\nRun every test.\n");
+    repo.commit("docs: rules\n\nallow-agent-instructions: AGENTS.md reviewed wording");
+    let lost = |env: &[(&str, &str)]| -> Vec<String> {
+        let run = repo.run(&["check", "--base", "main", "--format", "json"], env);
+        assert_eq!(run.code, 0, "{}{}", run.stdout, run.stderr);
+        run.json()["directive_notes"]
+            .as_array()
+            .map(|a| a.to_vec())
+            .unwrap_or_default()
+            .iter()
+            .map(|n| n.as_str().unwrap().to_string())
+            .filter(|n| n.contains("a squash merge that takes its message from the body"))
+            .collect()
+    };
+    let notes = lost(&[(
+        "PR_BODY",
+        "- `allow-agent-instructions: AGENTS.md`: reviewed wording",
+    )]);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("`allow-agent-instructions` (commit "),
+        "{notes:?}"
+    );
+    assert!(!notes[0].contains("reviewed wording"), "{notes:?}");
+
+    let body = "allow-agent-instructions: AGENTS.md wording was reviewed";
+    assert!(lost(&[("PR_BODY", body)]).is_empty());
+    // A push has no pull request body to add it to, and a local run is not a pull request.
+    assert!(lost(&[("GITHUB_EVENT_NAME", "push"), ("PR_BODY", "")]).is_empty());
+    assert!(lost(&[]).is_empty());
+}
