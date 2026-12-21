@@ -1436,14 +1436,14 @@ How a gate's default severity is allowed to move. This section is doctrine for c
 - **Rule:** the pull request being checked has no unresolved review thread.
 - **Default:** `enabled = false` (opt-in). Where the forge can enforce the same at merge (GitHub: a ruleset's `required_review_thread_resolution` or classic `required_conversation_resolution`; GitLab: "All threads must be resolved"), that rule is the stronger control: `discipline doctor` reports it as `thread-resolution`. Gitea and Forgejo have no such rule, and this gate is the check there.
 - **How each forge is read:** GitHub, GraphQL `reviewThreads { isResolved isOutdated }` (the REST API does not expose it); GitLab, the merge request's discussions whose notes are `resolvable`, resolved when every resolvable note is; Gitea and Forgejo, the code comments of every review that is not `PENDING`, grouped into conversations by path and line (`position`, or `original_position` for an old-side line) across reviews. A conversation is resolved when its **first** comment carries `resolver`: resolving sets it there only, and replies keep `resolver: null` (RUN on Gitea 1.24.7 and Forgejo 12.0.4: a reply posted in a second review joined the conversation; resolve and unresolve set and cleared the first comment's `resolver`).
-- **When it runs:** the state changes without a push, and resolving a thread starts no workflow, so the verdict is that of the run. Trigger the workflow on review events (`pull_request_review`, `pull_request_review_comment`) and re-run it after resolving. A local run or a push has no pull request and examines nothing; a pull-request run in CI without the event payload is exit `2`.
+- **When it runs:** the state changes without a push, and resolving a thread starts no workflow, so the verdict is that of the run. Trigger the workflow on review events (`pull_request_review`, `pull_request_review_comment`) and re-run it after resolving. A local run, a push or an Actions `schedule` run (GitHub, Gitea, Forgejo: default branch only) has no pull request and examines nothing. Any other CI run without one is exit `2`, `workflow_dispatch` and a GitLab scheduled pipeline among them: both can run on a pull request's branch.
 - **What it catches:** `Unresolved Review Thread`, one per thread, on its file. Threads on `exempt_paths` are not counted.
 - **Could not check (exit 2):** a forge that cannot be reached or identified, a list of reviews, comments or threads that cannot be read to its end.
 - **What it does NOT catch:**
   - Review feedback outside a thread: a review's summary body, a top-level pull-request comment, a review's requested-changes state.
   - Whether a resolved thread's concern was addressed: resolution is a forge fact the gate reads, not a judgement it makes.
   - A thread opened or reopened after the run: the verdict is that of the run, so a workflow not triggered by review events goes stale.
-  - Threads on `exempt_paths`, and runs with no pull request (a local run or a push), which examine nothing.
+  - Threads on `exempt_paths`, and runs with no pull request (a local run, a push or an Actions `schedule` run), which examine nothing.
 - **Lifting directive:** none: a thread is resolved, not waived by the change's author.
 - **Config keys:** `enabled`, `severity`, `exempt_paths`.
 

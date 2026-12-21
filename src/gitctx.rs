@@ -336,6 +336,33 @@ where
     }
 }
 
+/// Whether the run is an Actions `schedule` event (GitHub, Gitea, Forgejo): it runs on the
+/// default branch only, so no pull request is behind it. Every event name that is set must
+/// say `schedule`, and no base variable may name a pull request's target. A GitLab
+/// scheduled pipeline is not one (it can be set on any branch), and neither is
+/// `workflow_dispatch`, which can run on a pull request's branch and report on its head.
+pub fn is_schedule_event_environment() -> bool {
+    is_schedule_event_environment_with_env(|k| std::env::var(k).ok())
+}
+
+pub fn is_schedule_event_environment_with_env<F>(get_env: F) -> bool
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let set = |var: &str| get_env(var).filter(|v| !v.trim().is_empty());
+    let names: Vec<(&str, String)> = EVENT_NAME_VARS
+        .iter()
+        .filter_map(|var| set(var).map(|v| (*var, v)))
+        .collect();
+    !names.is_empty()
+        && names
+            .iter()
+            .all(|(var, name)| *var != "CI_PIPELINE_SOURCE" && name == "schedule")
+        && ["GITHUB_BASE_REF", "GITEA_BASE_REF", "FORGEJO_BASE_REF"]
+            .iter()
+            .all(|var| set(var).is_none())
+}
+
 /// The payload's `before` when it is a push's: the one reading both the push test and the
 /// base share. `before` alone does not make a push: a pull request event carries it too
 /// (GitHub's `synchronize` puts the previous head there), and taking it as the base would
@@ -2784,6 +2811,45 @@ mod tests {
                 (true, Some(PREVIOUS_HEAD.to_string())),
                 "{vars:?}"
             );
+        }
+    }
+
+    #[test]
+    fn only_an_actions_schedule_event_is_a_run_with_no_pull_request_behind_it() {
+        let scheduled = |vars: &[(&str, &str)]| {
+            is_schedule_event_environment_with_env(|k| {
+                vars.iter()
+                    .find(|(n, _)| *n == k)
+                    .map(|(_, v)| v.to_string())
+            })
+        };
+        for name in [
+            "GITHUB_EVENT_NAME",
+            "GITEA_EVENT_NAME",
+            "FORGEJO_EVENT_NAME",
+        ] {
+            assert!(scheduled(&[(name, "schedule")]), "{name}");
+        }
+        assert!(scheduled(&[
+            ("GITHUB_EVENT_NAME", "schedule"),
+            ("GITHUB_BASE_REF", "")
+        ]));
+        for vars in [
+            &[][..],
+            &[("GITHUB_EVENT_NAME", "workflow_dispatch")][..],
+            &[("GITHUB_EVENT_NAME", "pull_request")][..],
+            &[
+                ("GITHUB_EVENT_NAME", "schedule"),
+                ("GITEA_EVENT_NAME", "pull_request"),
+            ][..],
+            &[
+                ("GITHUB_EVENT_NAME", "schedule"),
+                ("GITHUB_BASE_REF", "main"),
+            ][..],
+            // GitLab: a schedule can be set on a merge request's branch.
+            &[("CI_PIPELINE_SOURCE", "schedule")][..],
+        ] {
+            assert!(!scheduled(vars), "{vars:?}");
         }
     }
 

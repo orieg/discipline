@@ -105,6 +105,33 @@ pub fn unused_directives<'a>(
         .collect()
 }
 
+/// On a pull request, the note for overrides granted by a directive that only a branch
+/// commit carries. A squash merge whose message is the pull request's body drops the
+/// branch's messages, and the push run then reads neither: the same finding fails the
+/// default branch. The body's directives are read before the commits', so an override it
+/// also grants is recorded as the body's and is not named. Directive names and commits
+/// only: a reason is free text the change's author wrote.
+pub fn squash_drops_note<'a>(
+    applied: impl IntoIterator<Item = &'a OverrideRecord>,
+) -> Option<String> {
+    let mut lost: Vec<String> = Vec::new();
+    for o in applied {
+        if !matches!(o.source, OverrideSource::Commit(_)) {
+            continue;
+        }
+        let named = format!("`{}` ({})", o.directive, o.source);
+        if !lost.contains(&named) {
+            lost.push(named);
+        }
+    }
+    (!lost.is_empty()).then(|| {
+        format!(
+            "{} lifted a finding here and is not in the pull request's body: a squash merge that takes its message from the body drops it, and the push run on the default branch fails. Put each on a line of its own in the body",
+            lost.join(", ")
+        )
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ParsedDirective {
     pub directive: String,

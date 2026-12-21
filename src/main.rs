@@ -1019,6 +1019,10 @@ fn check_inner(args: &CheckArgs, is_gitlab: bool, progress: &mut Progress) -> Re
         }),
         _ => None,
     });
+    if !args.staged && !is_push_or_commit && (had_pr_body || pull.is_some()) {
+        let note = discipline::tokens::squash_drops_note(summary.overrides());
+        summary.directive_notes.extend(note);
+    }
     summary.refused_hidden_directives = refused_hidden_directives;
     // The inline budget and `fail_on_overrides` count the overrides the change writes,
     // not every marker a whole-tree gate applied.
