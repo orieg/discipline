@@ -798,3 +798,41 @@ fn review_threads_that_cannot_be_read_are_a_labelled_failure() {
     assert_eq!(run.code, 2, "{}{}", run.stdout, run.stderr);
     assert_eq!(run.could_not_check().0, "forge");
 }
+
+/// A scheduled Actions run is on the default branch and has no pull request to read: it
+/// examines nothing and says so, as a push does. `workflow_dispatch` can run on a pull
+/// request's branch, so a missing pull request there is still "could not check".
+#[test]
+fn review_threads_has_no_pull_request_to_read_on_a_schedule() {
+    let repo = pr(THREADS);
+    let run = |event: &str| {
+        repo.run(
+            &["check", "--base", "main", "--format", "json"],
+            &[
+                ("CI", "true"),
+                ("GITHUB_ACTIONS", "true"),
+                ("GITHUB_EVENT_NAME", event),
+            ],
+        )
+    };
+    let scheduled = run("schedule");
+    assert_eq!(
+        scheduled.code, 0,
+        "{}{}",
+        scheduled.stdout, scheduled.stderr
+    );
+    assert!(
+        notes(&scheduled, "review-threads").contains("this run has none; not checked"),
+        "{}",
+        notes(&scheduled, "review-threads")
+    );
+    let dispatched = run("workflow_dispatch");
+    assert_eq!(dispatched.code, 2, "{}", dispatched.stdout);
+    assert!(
+        dispatched
+            .stderr
+            .contains("needs the pull request being checked"),
+        "{}",
+        dispatched.stderr
+    );
+}
