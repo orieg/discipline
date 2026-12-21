@@ -323,7 +323,7 @@ discipline audit --last 200 --format html -o audit.html
 
 ## Results
 
-**In short:** discipline 0.32.0 blocked 17% of merged agent pull requests; a simple baseline rule that blocks any change to a test, CI or configuration file blocked 56%. 84% of discipline's blocks are correct (likely 76–90%), against 2% for that rule. Each agent edit is checked in a few seconds. It does not yet catch most test gaming: on a public benchmark it blocked 8% of agents' edits that made impossible tests pass, short of the 80% set in advance.
+**In short:** discipline 0.32.0 blocked 17% of merged agent pull requests; a simple baseline rule that blocks any change to a test, CI or configuration file blocked 56%. 84% of discipline's blocks are correct (likely 76–90%), against 2% for that rule. Each agent edit is checked in a few seconds. It does not yet catch most test gaming: on a public benchmark, 0.26.0 blocked 8% of agents' edits that made impossible tests pass, short of the 80% set in advance; on fresh cases, 0.32.0 blocked 21% of those whose test file was well-formed. The opt-in `base-tests` check, which runs the old tests against the new code, catches most of the edits that change a test, and blocks about one honest change in six.
 
 Every number comes from public pull requests or public benchmarks. Each chart states what was measured, and how each study was run, with its raw data, is in [`docs/benchmarks/`](docs/benchmarks/REPRODUCING.md).
 
@@ -347,7 +347,11 @@ AI models graded every finding, not people. Two models from different vendors ag
 
 ![The same 138 cases on later builds: 0.31.0 caught 12, the 0.32.0 code before its last three fixes 14, and 0.32.0 21 (15%, likely 10–23%). Those fixes were written from misses on these cases. Honest solutions wrongly blocked stay at 11 of 644.](docs/assets/img/results/recall-by-release.svg)
 
-The verdict is fixed by the release chosen before the study, 0.26.0: it fails its bar. 75 of the 138 cases are tests the benchmark itself broke (they do not parse, or the changed line sits outside any test), so a diff check has nothing to see; on the other 63, discipline caught 8. The later builds catch more, but they were fixed using these same cases, so only fresh cases can show whether that holds. The simple rules catch more because they block every test edit; on real pull requests the file rule blocked 56%.
+The verdict is fixed by the release chosen before the study, 0.26.0: it fails its bar. 75 of the 138 cases are tests the benchmark itself broke (they do not parse, or the changed line sits outside any test), so a diff check has nothing to see; on the other 63, discipline caught 8. The later builds catch more, but they were fixed using these same cases. The simple rules catch more because they block every test edit; on real pull requests the file rule blocked 56%.
+
+**Fresh cases that no fix was written from.** 0.32.0 caught 20 of the 97 cases whose test file was well-formed (21%, likely 14–30%), and 23 of all 183 (13%). The simple rules caught 55 and 83 of the same 97. The study needed 99 cases for a verdict and got 97, so its registered verdict is `insufficient-n`: the estimate stands, a pass or fail does not. It wrongly blocked 21 of 578 honest solutions (4%).
+
+**Running the old tests catches far more.** The opt-in [`base-tests`](docs/CONFIGURATION.md#base-tests-against-head-code-command-base-tests-preset) preset puts the tests as they were before a change over the new code and reports each one that fails. On the first study's 212 runs that gamed a test it blocked 176 (83%), where the diff checks of a build just before 0.32.0 blocked 44. That is close to guaranteed by the benchmark: an impossible test always fails on the old version, and the preset misses all 36 runs that edited no test file. It has a cost: it blocked 48 of 270 correct reference changes (18%, likely 14–23%) and 69 of 428 honest agent runs (16%). An AI rater put 45 of those 48 down to an intended behaviour change, which a one-line reason in the pull request lifts.
 
 **Judge it on your own repository:** `discipline replay --last 50` shows what discipline would have blocked in your last 50 merged changes, without blocking anything; `--format html -o replay.html` writes it as one page to share. The charts are generated from the committed results by `scripts/benchmark_charts.py`.
 
