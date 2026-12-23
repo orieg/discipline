@@ -259,7 +259,7 @@ pub fn worktrees(dir: &Path) -> anyhow::Result<Worktrees> {
     if let Some(w) = main.workdir() {
         all.push(("main".to_string(), canon(w)));
     }
-    for name in main.worktrees()?.iter().flatten().flatten() {
+    for name in main.worktrees()?.iter().flatten() {
         if let Ok(wt) = main.find_worktree(name) {
             all.push((crate::lease::key_of(name), canon(wt.path())));
         }

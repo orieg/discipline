@@ -4561,7 +4561,7 @@ pub fn install_cloud_agent_with(root: &Path, how: impl Into<Refresh>) -> Result<
 pub fn non_github_remote_hosts(root: &Path) -> Option<Vec<String>> {
     let repo = git2::Repository::open(root).ok()?;
     let mut hosts = Vec::new();
-    for name in repo.remotes().ok()?.iter().flatten().flatten() {
+    for name in repo.remotes().ok()?.iter().flatten() {
         let Some(url) = repo
             .find_remote(name)
             .ok()

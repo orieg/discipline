@@ -439,7 +439,7 @@ pub fn tree_digest(
         Some(crate::guards::PathFilter::new(verify_paths)?)
     };
 
-    let mut opts = git2::DiffOptions::new();
+    let mut opts = crate::gitctx::read_only_diff_options();
     opts.include_untracked(true)
         .recurse_untracked_dirs(true)
         .show_untracked_content(false);
