@@ -116,6 +116,15 @@ pub fn commit_subject(commit: &git2::Commit) -> String {
         .unwrap_or_default()
 }
 
+/// Options for a diff that reads the working tree and never writes `.git/index`. Left
+/// unset, libgit2 2.0 refreshes stale index entries during the diff; a check that runs
+/// from an agent hook would then rewrite the index under the user's own `git`.
+pub(crate) fn read_only_diff_options() -> DiffOptions {
+    let mut opts = DiffOptions::new();
+    opts.update_index(false);
+    opts
+}
+
 pub struct GitCtx {
     repo: Repository,
     /// Tree the change is measured against; `None` = empty tree (first commit).
@@ -1001,7 +1010,7 @@ impl GitCtx {
     /// Structured submodule pointer (`gitlink`, mode `0o160000`) deltas between base and head/index.
     pub fn changed_submodule_deltas(&self) -> Result<Vec<SubmoduleDelta>> {
         let tree = self.base_tree()?;
-        let mut opts = DiffOptions::new();
+        let mut opts = read_only_diff_options();
         opts.context_lines(0);
         let diff = if self.staged {
             self.repo
@@ -1063,7 +1072,7 @@ impl GitCtx {
     fn changed_files_with(&self, include_symlinks: bool) -> Result<Vec<ChangedFile>> {
         crate::timings::count(crate::timings::Counter::ChangedFiles);
         let tree = self.base_tree()?;
-        let mut opts = DiffOptions::new();
+        let mut opts = read_only_diff_options();
         opts.context_lines(0);
         opts.force_text(true);
         let mut diff = if self.staged {
@@ -1152,8 +1161,10 @@ impl GitCtx {
         let mut diff = if self.staged {
             self.repo.diff_tree_to_index(tree.as_ref(), None, None)?
         } else {
-            self.repo
-                .diff_tree_to_workdir_with_index(tree.as_ref(), None)?
+            self.repo.diff_tree_to_workdir_with_index(
+                tree.as_ref(),
+                Some(&mut read_only_diff_options()),
+            )?
         };
         diff.find_similar(Some(DiffFindOptions::new().renames(true)))?;
         let mut out = Vec::new();
@@ -2430,6 +2441,34 @@ pub(crate) mod test_support {
 
 #[cfg(test)]
 mod tests {
+
+    /// A check only reads the repository: with an index entry whose stat data is stale and
+    /// whose content is unchanged, no working-tree diff rewrites `.git/index`.
+    #[test]
+    fn working_tree_diffs_leave_a_stale_index_untouched() {
+        let (dir, git) = super::test_support::repo_with_changed_file("a.txt", "same\n", "same\n");
+        let index = dir.path().join(".git/index");
+        let stale = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        std::fs::File::options()
+            .write(true)
+            .open(dir.path().join("a.txt"))
+            .unwrap()
+            .set_modified(stale)
+            .unwrap();
+        let before = std::fs::read(&index).unwrap();
+
+        assert!(git.changed_files().unwrap().is_empty());
+        assert_eq!(std::fs::read(&index).unwrap(), before, "changed_files");
+        assert!(git.changed_submodule_deltas().unwrap().is_empty());
+        assert_eq!(std::fs::read(&index).unwrap(), before, "submodule deltas");
+        assert!(git.patch().unwrap().is_empty());
+        assert_eq!(std::fs::read(&index).unwrap(), before, "patch");
+        assert_eq!(
+            crate::session::tree_digest(dir.path(), Some("HEAD"), &[]).unwrap(),
+            None
+        );
+        assert_eq!(std::fs::read(&index).unwrap(), before, "tree_digest");
+    }
 
     #[test]
     fn a_known_text_extension_is_text_and_printable_magic_needs_a_nul() {
