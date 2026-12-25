@@ -1,6 +1,6 @@
 #!/bin/bash
 # Written by `discipline hook install --agent claude-code`.
-# discipline-hook-file: sums=pinned sha256=2d086e8c217f9dae4de061892574eec7e204285abbc485908316a950a5dc5ca7
+# discipline-hook-file: sums=pinned sha256=9f099258e91c164b8836f398cffef897c0317da2a54e14ba291057e380d42909
 # A Claude Code cloud session starts on a fresh VM without discipline. This installs
 # the pinned release, checksum-verified, so the hooks in .claude/settings.json can
 # check the change. Locally it does nothing: install discipline yourself.
@@ -13,7 +13,7 @@ set -u
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 command -v discipline >/dev/null 2>&1 && exit 0
 
-version="v0.33.1"
+version="v0.34.0"
 say() { echo "discipline bootstrap: $*" >&2; }
 case "$(uname -m)" in
   x86_64|amd64) arch="x86_64" ;;
@@ -29,8 +29,8 @@ if ! curl -fsSL --retry 3 -o "${dir}/${asset}" "${base}/${asset}"; then
   exit 0
 fi
 case "${arch}" in
-  x86_64) want="c05cf1b5f5bc2f16b100162003db9152dd9dc2b4226a35b8e70ba04205d8e088" ;;
-  aarch64) want="46cd199dc24a271f64a44a92fd99cc8a41dc7c3d8db5ba90032724944637d79e" ;;
+  x86_64) want="20500b78247712b8ed906aa424000947d4a86821379d2a034b119c75b820e57f" ;;
+  aarch64) want="424ee9006b00c0fda1c821e5888ac090413e6dd23550e5ead33d27558b52173e" ;;
 esac
 got="$(sha256sum "${dir}/${asset}" | awk '{ print $1 }')"
 if [ -z "${want}" ] || [ "${want}" != "${got}" ]; then
