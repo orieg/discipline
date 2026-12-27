@@ -2,9 +2,9 @@
 //! conditions that narrow when a step runs, dropped flags and weakened discipline inputs.
 
 use super::{
-    child_key_line, is_verification_job, is_verification_step, job_line, pair_steps,
-    record_or_excuse, step_label, step_line, step_spans, steps_match_identity, JobSite, StepMatch,
-    StepSite, WorkflowFile, GATE,
+    check_step_body, child_key_line, is_verification_job, is_verification_step, job_line,
+    pair_steps, record_or_excuse, step_label, step_line, step_spans, steps_match_identity, JobSite,
+    StepMatch, StepSite, WorkflowFile, GATE,
 };
 use crate::guards::{line_allows, shell_masking, Context, GateOutcome, Severity};
 use std::collections::HashMap;
@@ -35,6 +35,7 @@ pub(super) fn inspect_jobs(
             };
             check_job_continue_on_error(ctx, wf, &job, out);
             check_job_condition(ctx, wf, &job, out);
+            check_job_narrowed(ctx, wf, &job, out);
             inspect_job_steps(ctx, wf, &job, out);
         }
     }
@@ -144,6 +145,56 @@ fn check_job_condition(ctx: &Context, wf: &WorkflowFile, job: &JobSite, out: &mu
     }
 }
 
+/// Reports an existing verification job whose `if:` no longer holds everywhere it did.
+/// GitHub reports a job skipped by its condition as a success, so a required check stays
+/// green over a job that did not run.
+fn check_job_narrowed(ctx: &Context, wf: &WorkflowFile, job: &JobSite, out: &mut GateOutcome) {
+    use crate::guards::ci_skip_set::{compare_conditions, ConditionChange};
+    let Some(base_job) = job.base_job else {
+        return;
+    };
+    let job_id = job.id;
+    if !is_verification_job(job_id, base_job) {
+        return;
+    }
+    let base_if = base_job.get("if").map(if_text);
+    let head_if = job.value.get("if").map(if_text);
+    // Only a job that reads the results of its `needs` depends on running after a failure.
+    let status_matters = crate::doctor::rollup_enforces(base_job);
+    let effect = match compare_conditions(base_if.as_deref(), head_if.as_deref(), status_matters) {
+        ConditionChange::NotNarrowed => return,
+        ConditionChange::NeverRuns => "it never runs",
+        ConditionChange::Narrowed => {
+            "it may no longer run on every event or condition it ran on before"
+        }
+        ConditionChange::Unreadable => {
+            "the condition could not be read, so it is not shown to run where it did before"
+        }
+    };
+    let what = match (&base_if, &head_if) {
+        (None, Some(h)) => format!("gains 'if: {h}'"),
+        (Some(b), Some(h)) => format!("changes 'if: {b}' to 'if: {h}'"),
+        (Some(b), None) => format!("loses 'if: {b}'"),
+        (None, None) => return,
+    };
+    let line = job
+        .line
+        .and_then(|l| child_key_line(wf.head_content, l, "if"))
+        .or(job.line);
+    record_or_excuse(
+        ctx,
+        Some(wf.head_content),
+        out,
+        ctx.config.gates.ci_integrity.severity,
+        &crate::findings::VERIFICATION_JOB_NARROWED,
+        Some(wf.path.to_string()),
+        line,
+        format!("Verification job '{job_id}' {what}: {effect}. A job skipped by its condition reports success, so a required check stays green."),
+        "Keep the job's condition, or record the narrowing with allow-gate-weakening: ci-integrity <reason>.",
+        job_id,
+    );
+}
+
 /// Inspects each step of a head job that differs from its base form and carries no
 /// inline exemption.
 fn inspect_job_steps(ctx: &Context, wf: &WorkflowFile, job: &JobSite, out: &mut GateOutcome) {
@@ -212,6 +263,7 @@ fn inspect_job_steps(ctx: &Context, wf: &WorkflowFile, job: &JobSite, out: &mut 
             check_dropped_flags(ctx, wf, &site, out);
             check_step_runs_only_on_failure(ctx, wf, &site, out);
             check_step_narrowed(ctx, wf, &site, out);
+            check_step_body(ctx, wf, &site, out);
             check_step_continue_on_error(ctx, wf, &site, out);
             check_step_exit_code_masked(ctx, wf, &site, out);
         }
@@ -916,7 +968,7 @@ pub fn run_is_advisory(run: &str) -> bool {
 }
 
 /// The text of a step or job `if:` value (a string, or a bare boolean).
-fn if_text(v: &serde_yaml::Value) -> String {
+pub(crate) fn if_text(v: &serde_yaml::Value) -> String {
     match v {
         serde_yaml::Value::String(s) => s.trim().to_string(),
         serde_yaml::Value::Bool(b) => b.to_string(),

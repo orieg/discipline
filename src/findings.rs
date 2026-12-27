@@ -327,6 +327,8 @@ findings! {
     CLIPPY_ALL_TARGETS_REMOVED = ["ci-integrity"], "clippy-all-targets-removed", "Clippy Flag Removed (--all-targets)", Was("Clippy Flag Dropped (--all-targets)");
     VERIFICATION_STEP_MASKED_BY_CONDITION = ["ci-integrity"], "verification-step-masked-by-condition", "Verification Step Masked By Condition", Was("Conditional Masking on Verification Step");
     VERIFICATION_STEP_NARROWED = ["ci-integrity"], "verification-step-narrowed", "Verification Step Narrowed", Same;
+    VERIFICATION_STEP_GUTTED = ["ci-integrity"], "verification-step-gutted", "Verification Step No Longer Verifies", Same;
+    VERIFICATION_TRIGGER_NARROWED = ["ci-integrity"], "verification-trigger-narrowed", "Verification Workflow Trigger Narrowed", Same;
     EXIT_CODE_MASKED = ["ci-integrity"], "exit-code-masked", "Command Exit Code Masked", Was("Command Masks Exit Code");
     PIPELINE_FILE_UNREADABLE = ["ci-integrity"], "pipeline-file-unreadable", "Pipeline File Unreadable", Same;
     JOB_FAILURE_MASKED_ALLOW_FAILURE = ["ci-integrity"], "job-failure-masked-allow-failure", "Verification Job Failure Masked (allow_failure)", Was("allow_failure Masks Failure");

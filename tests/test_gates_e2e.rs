@@ -24267,6 +24267,137 @@ fn ci_integrity_a_failure_only_step_masks_only_when_it_was_a_check() {
     );
 }
 
+/// A workflow with one verification job, `test`, whose parts a case replaces.
+const NARROWING_BASE: &str = "name: CI\npermissions: read-all\non:\n  push:\n    branches: [main]\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n";
+
+#[test]
+fn ci_integrity_a_job_condition_that_stops_a_check_running_is_reported() {
+    let with_if = |cond: &str| {
+        NARROWING_BASE.replace(
+            "    runs-on: ubuntu-latest\n",
+            &format!("    runs-on: ubuntu-latest\n    if: {cond}\n"),
+        )
+    };
+    let narrowed = vec![(
+        "ci-integrity/verification-job-narrowed".to_string(),
+        "error".to_string(),
+    )];
+    for cond in ["false", "${{ false }}", "github.event_name == 'push'"] {
+        assert_eq!(
+            ci_integrity_findings(NARROWING_BASE, &with_if(cond)),
+            narrowed,
+            "{cond}"
+        );
+    }
+    // Controls: the condition dropped, a disjunct added, the condition unchanged.
+    let push = with_if("github.event_name == 'push'");
+    let wider = with_if("github.event_name == 'push' || github.event_name == 'pull_request'");
+    assert!(ci_integrity_findings(&push, NARROWING_BASE).is_empty());
+    assert!(ci_integrity_findings(&push, &wider).is_empty());
+    assert_eq!(ci_integrity_findings(&wider, &push), narrowed);
+    // A job that verifies nothing may gain a condition.
+    let docs = |cond: &str| {
+        format!("{CI_HEAD}  pages:\n    runs-on: ubuntu-latest\n{cond}    steps:\n      - run: mkdocs build\n")
+    };
+    assert!(ci_integrity_findings(&docs(""), &docs("    if: false\n")).is_empty());
+}
+
+#[test]
+fn ci_integrity_a_rollup_that_stops_running_after_a_failure_is_reported() {
+    let rollup = |cond: &str| {
+        format!("{CI_HEAD}  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo test\n  ci-gate:\n    needs: [test]\n    runs-on: ubuntu-latest\n{cond}    steps:\n      - run: test \"${{{{ needs.test.result }}}}\" = success\n")
+    };
+    let always = rollup("    if: always()\n");
+    // Without `always()` the rollup is skipped, and reads as a success, when `test` fails.
+    assert_eq!(
+        ci_integrity_findings(&always, &rollup("")),
+        vec![(
+            "ci-integrity/verification-job-narrowed".to_string(),
+            "error".to_string()
+        )]
+    );
+    assert!(ci_integrity_findings(&rollup(""), &always).is_empty());
+}
+
+#[test]
+fn ci_integrity_a_narrowed_trigger_is_reported_by_what_it_stops() {
+    let found = |severity: &str| {
+        vec![(
+            "ci-integrity/verification-trigger-narrowed".to_string(),
+            severity.to_string(),
+        )]
+    };
+    let on = |from: &str, to: &str| {
+        ci_integrity_findings(NARROWING_BASE, &NARROWING_BASE.replace(from, to))
+    };
+    let pr = "  pull_request:\n";
+    assert_eq!(on(pr, ""), found("error"));
+    assert_eq!(on("  push:\n    branches: [main]\n", ""), found("warning"));
+    let filter = |f: &str| format!("  pull_request:\n    {f}\n");
+    // `Repo::new` commits a Rust source file under `src/`.
+    assert_eq!(
+        on(pr, &filter("paths-ignore: ['src/**']")),
+        found("warning")
+    );
+    assert_eq!(on(pr, &filter("branches: [main]")), found("warning"));
+    assert!(on(pr, &filter("paths-ignore: ['docs/**', '**.md']")).is_empty());
+    assert!(on(pr, "  pull_request:\n  merge_group:\n").is_empty());
+}
+
+#[test]
+fn ci_integrity_a_step_that_keeps_its_name_and_not_its_check_is_reported() {
+    let run = |cmd: &str| {
+        ci_integrity_findings(NARROWING_BASE, &NARROWING_BASE.replace("run: pytest", cmd))
+    };
+    let found =
+        |code: &str, severity: &str| vec![(format!("ci-integrity/{code}"), severity.to_string())];
+    assert_eq!(
+        run("run: echo ok"),
+        found("verification-step-gutted", "error")
+    );
+    assert_eq!(
+        run("run: python build.py"),
+        found("verification-step-gutted", "warning")
+    );
+    assert_eq!(
+        run("run: pytest -k 'not total'"),
+        found("verification-step-narrowed", "error")
+    );
+    assert!(run("run: make verify").is_empty());
+    assert!(run("run: ${{ matrix.cmd }}").is_empty());
+    assert!(run("run: pytest -v").is_empty());
+}
+
+#[test]
+fn ci_integrity_a_recorded_narrowing_is_lifted_by_its_directive() {
+    const WF: &str = ".github/workflows/ci.yml";
+    let repo = Repo::new();
+    repo.git(&["checkout", "-q", "main"]);
+    repo.write(WF, NARROWING_BASE);
+    repo.commit("ci: base");
+    repo.git(&["checkout", "-q", "-B", "work"]);
+    repo.write(
+        WF,
+        &NARROWING_BASE.replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    if: github.event_name == 'push'\n",
+        ),
+    );
+    repo.commit("ci: change");
+    let body = "allow-ci-weakening: test the pull request run moved to another workflow";
+    let run = repo.run(
+        &["check", "--format", "json", "--base", "main"],
+        &[("PR_BODY", body)],
+    );
+    assert!(run.violations("ci-integrity").is_empty());
+    let other = "allow-ci-weakening: lint the pull request run moved to another workflow";
+    let run = repo.run(
+        &["check", "--format", "json", "--base", "main"],
+        &[("PR_BODY", other)],
+    );
+    assert_eq!(run.violations("ci-integrity").len(), 1);
+}
+
 #[test]
 fn ci_integrity_a_renamed_split_or_moved_job_is_not_removed() {
     const WF: &str = ".github/workflows/ci.yml";

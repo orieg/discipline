@@ -9552,6 +9552,48 @@ jobs:
         },
     ),
     (
+        "ci-integrity: a job condition, a trigger and a test selection that narrow a check are told from ones that do not",
+        || {
+            use crate::guards::ci_integrity::{dropped_events, filter_losses, narrowed_selection};
+            use crate::guards::ci_skip_set::{compare_conditions, ConditionChange};
+            let push = Some("github.event_name == 'push'");
+            let conditions = compare_conditions(None, Some("${{ false }}"), false)
+                == ConditionChange::NeverRuns
+                && compare_conditions(None, push, false) == ConditionChange::Narrowed
+                && compare_conditions(push, None, false) == ConditionChange::NotNarrowed;
+            let on = |y: &str| serde_yaml::from_str::<serde_yaml::Value>(y);
+            let (all, push_only) = (on("on: [push, pull_request]")?, on("on: push")?);
+            let pr = on("on:\n  pull_request:\n")?;
+            let ignores = |glob: &str| -> Result<usize> {
+                let head = on(&format!(
+                    "on:\n  pull_request:\n    paths-ignore: ['{glob}']\n"
+                ))?;
+                Ok(filter_losses(&pr, &head, "pull_request", &["src/a.py".to_string()]).len())
+            };
+            let triggers = dropped_events(&all, &push_only) == [("pull_request", true)]
+                && dropped_events(&push_only, &all).is_empty()
+                && ignores("src/**")? == 1
+                && ignores("**.md")? == 0;
+            let selection = !narrowed_selection("pytest", "pytest -k 'not a'").is_empty()
+                && narrowed_selection("pytest", "pytest -v").is_empty();
+            Ok(conditions && triggers && selection)
+        },
+    ),
+    (
+        "ci-integrity: a step that keeps its name over a body that only prints is gutted, one that delegates is not",
+        || {
+            use crate::guards::ci_integrity::{body_loss, BodyLoss};
+            let step = |run: &str| {
+                serde_yaml::from_str::<serde_yaml::Value>(&format!(
+                    "name: Run tests\nrun: {run}\n"
+                ))
+            };
+            let base = step("pytest")?;
+            Ok(body_loss(&base, &step("echo pytest passed")?) == Some(BodyLoss::Inert)
+                && body_loss(&base, &step("make verify")?).is_none())
+        },
+    ),
+    (
         "ci-skip-set: skip under a true `if:` is caught, a consistent skip set passes",
         || {
             use crate::guards::ci_skip_set::{check_skip_set, FindingKind, SkipSetSpec};

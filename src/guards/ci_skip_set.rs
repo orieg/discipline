@@ -377,7 +377,7 @@ fn ancestors(job: &str, needs: &HashMap<String, HashSet<String>>) -> Vec<String>
 
 use super::ci_expr::{lex_strict as lex, Tok};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 enum Expr {
     Lit(Val),
     /// Property path, e.g. `needs.detect-changes.outputs.rust-src`.
@@ -621,6 +621,152 @@ fn parse_if(src: &str) -> Result<Expr, String> {
         return Err(format!("unsupported syntax in `{body}`: trailing tokens"));
     }
     Ok(e)
+}
+
+/// How a job's `if:` moved between the two sides of a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConditionChange {
+    /// The head condition holds wherever the base one did.
+    NotNarrowed,
+    /// The head condition is not shown to hold wherever the base one did.
+    Narrowed,
+    /// The head condition is false on every event.
+    NeverRuns,
+    /// A side that changed could not be read.
+    Unreadable,
+}
+
+/// Compares two `if:` texts; `None` is a job without one. With `status_matters` unset the
+/// status functions that hold on a passing run (`always()`, `success()`, `!cancelled()`)
+/// count as true, so dropping `always()` narrows only a job whose result depends on it.
+pub(crate) fn compare_conditions(
+    base: Option<&str>,
+    head: Option<&str>,
+    status_matters: bool,
+) -> ConditionChange {
+    let read = |src: Option<&str>| -> Result<Expr, String> {
+        let success = || Expr::Call("success".to_string(), Vec::new());
+        let e = match src {
+            None => success(),
+            Some(s) => {
+                let e = parse_if(s)?;
+                if e.has_status_call() {
+                    e
+                } else {
+                    Expr::And(Box::new(success()), Box::new(e))
+                }
+            }
+        };
+        Ok(e)
+    };
+    if base.map(str::trim) == head.map(str::trim) {
+        return ConditionChange::NotNarrowed;
+    }
+    let Ok(h) = read(head) else {
+        return ConditionChange::Unreadable;
+    };
+    if never_true(&h) {
+        return ConditionChange::NeverRuns;
+    }
+    let Ok(b) = read(base) else {
+        return ConditionChange::Unreadable;
+    };
+    let mut budget = IMPLICATION_STEPS;
+    if implies(&b, &h, status_matters, &mut budget) {
+        ConditionChange::NotNarrowed
+    } else {
+        ConditionChange::Narrowed
+    }
+}
+
+/// Whether an `if:` is false on every event.
+pub(crate) fn condition_never_true(src: &str) -> bool {
+    parse_if(src).is_ok_and(|e| never_true(&e))
+}
+
+/// Pairs of sub-expressions [`implies`] compares before it gives up and proves nothing.
+const IMPLICATION_STEPS: usize = 20_000;
+
+/// The value of an expression made of literals alone.
+fn constant(e: &Expr) -> Option<bool> {
+    match e {
+        Expr::Lit(v) => Some(v.truthy()),
+        Expr::Not(x) => constant(x).map(|v| !v),
+        Expr::And(a, b) => match (constant(a), constant(b)) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        },
+        Expr::Or(a, b) => match (constant(a), constant(b)) {
+            (Some(true), _) | (_, Some(true)) => Some(true),
+            (Some(false), Some(false)) => Some(false),
+            _ => None,
+        },
+        Expr::Cmp(a, b, negated) => match (a.as_ref(), b.as_ref()) {
+            (Expr::Lit(a), Expr::Lit(b)) => Some(a.loose_eq(b) != *negated),
+            _ => None,
+        },
+        Expr::Path(_) | Expr::Call(..) => None,
+    }
+}
+
+fn never_true(e: &Expr) -> bool {
+    constant(e) == Some(false)
+}
+
+/// Whether a status expression holds on a run where nothing failed or was cancelled.
+fn holds_on_a_passing_run(e: &Expr) -> bool {
+    match e {
+        Expr::Call(name, _) => {
+            name.eq_ignore_ascii_case("always") || name.eq_ignore_ascii_case("success")
+        }
+        Expr::Not(x) => {
+            matches!(x.as_ref(), Expr::Call(name, _) if name.eq_ignore_ascii_case("cancelled"))
+        }
+        _ => false,
+    }
+}
+
+/// Whether `base` being true proves `head` true, by structure alone: equal parts, a
+/// disjunct added, a conjunct dropped. `false` means not proven.
+fn implies(base: &Expr, head: &Expr, status_matters: bool, budget: &mut usize) -> bool {
+    if *budget == 0 {
+        return false;
+    }
+    *budget -= 1;
+    if base == head || constant(head) == Some(true) || never_true(base) {
+        return true;
+    }
+    if holds_on_a_passing_run(head) {
+        let success = |e: &Expr| matches!(e, Expr::Call(n, _) if n.eq_ignore_ascii_case("success"));
+        let always = |e: &Expr| matches!(e, Expr::Call(n, _) if n.eq_ignore_ascii_case("always"));
+        // `always()` holds on every run; `success()` proves `!cancelled()`.
+        if !status_matters || always(head) || (success(base) && !success(head)) {
+            return true;
+        }
+    }
+    // Both parts of the compound that must hold are split first; the either-or ones after.
+    match (base, head) {
+        (Expr::Or(a, b), _) => {
+            return implies(a, head, status_matters, budget)
+                && implies(b, head, status_matters, budget)
+        }
+        (_, Expr::And(a, b)) => {
+            return implies(base, a, status_matters, budget)
+                && implies(base, b, status_matters, budget)
+        }
+        _ => {}
+    }
+    if let Expr::And(a, b) = base {
+        if implies(a, head, status_matters, budget) || implies(b, head, status_matters, budget) {
+            return true;
+        }
+    }
+    if let Expr::Or(a, b) = head {
+        return implies(base, a, status_matters, budget)
+            || implies(base, b, status_matters, budget);
+    }
+    false
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1652,5 +1798,74 @@ jobs:
         assert_eq!(job_line(wf, "quoted-double"), Some(12));
         assert_eq!(job_line(wf, "build"), Some(4));
         assert_eq!(job_line(wf, "nonexistent"), None);
+    }
+
+    #[test]
+    fn a_condition_is_narrowed_unless_it_is_shown_to_hold_where_it_did() {
+        use ConditionChange::*;
+        let cmp = |b: Option<&str>, h: Option<&str>| compare_conditions(b, h, false);
+        let push = Some("github.event_name == 'push'");
+        assert_eq!(cmp(None, Some("false")), NeverRuns);
+        assert_eq!(cmp(None, Some("${{ false }}")), NeverRuns);
+        assert_eq!(cmp(None, Some("always() && 1 == 2")), NeverRuns);
+        assert_eq!(cmp(None, push), Narrowed);
+        assert_eq!(cmp(None, Some("failure()")), Narrowed);
+        assert_eq!(
+            cmp(
+                push,
+                Some("github.event_name == 'push' && github.ref == 'x'")
+            ),
+            Narrowed
+        );
+        assert_eq!(cmp(None, Some("github.x[")), Unreadable);
+        // Unconditional forms, a conjunct dropped, a disjunct added, the same text wrapped.
+        for h in ["true", "always()", "success()", "!cancelled()"] {
+            assert_eq!(cmp(None, Some(h)), NotNarrowed, "{h}");
+        }
+        assert_eq!(cmp(push, None), NotNarrowed);
+        assert_eq!(
+            cmp(push, Some("${{ github.event_name == 'push' }}")),
+            NotNarrowed
+        );
+        assert_eq!(
+            cmp(
+                push,
+                Some("github.ref == 'x' || github.event_name == 'push'")
+            ),
+            NotNarrowed
+        );
+        assert_eq!(
+            cmp(
+                Some("github.actor == 'a' && github.event_name == 'push'"),
+                push
+            ),
+            NotNarrowed
+        );
+        // `always()` dropped matters to a rollup that reads its results, and only there.
+        assert_eq!(cmp(Some("always()"), None), NotNarrowed);
+        assert_eq!(compare_conditions(Some("always()"), None, true), Narrowed);
+        assert_eq!(
+            compare_conditions(Some("always()"), Some("!cancelled()"), true),
+            Narrowed
+        );
+        assert_eq!(
+            compare_conditions(Some("!cancelled()"), Some("always()"), true),
+            NotNarrowed
+        );
+    }
+
+    #[test]
+    fn comparing_two_large_conditions_ends() {
+        let chain = |op: &str, p: &str| {
+            (0..200)
+                .map(|i| format!("github.{p}{i} == 'x'"))
+                .collect::<Vec<_>>()
+                .join(op)
+        };
+        let (b, h) = (chain(" && ", "a"), chain(" || ", "b"));
+        assert_eq!(
+            compare_conditions(Some(&b), Some(&h), false),
+            ConditionChange::Narrowed
+        );
     }
 }
