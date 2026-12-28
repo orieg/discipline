@@ -20,6 +20,9 @@
 //! - Masked failures (`continue-on-error: true`) and error suppression (`|| true`, `set +e`) are forbidden.
 //! - Verification jobs and steps (testing, linting, gates) cannot be deleted without an override;
 //!   a step renamed with a similar body is paired with its base form, not reported as deleted.
+//! - A verification job, step or workflow trigger cannot be narrowed so that it no longer
+//!   runs where it did (`if:`, `on:` filters, a test selection), nor a step keep its name
+//!   over a body that checks nothing.
 //! - Compilation / lint flags cannot be dropped (`-D warnings`, `--locked`, `--all-targets`).
 //! - Action inputs to `orieg/discipline` cannot be weakened (`disable`, `fail_on_warnings: false`, narrowed `suite`, etc.).
 //! - Workflow permissions cannot be widened from `read` to `write` without an override.
@@ -34,9 +37,11 @@ mod locate;
 mod pins;
 mod removed;
 mod rollup;
+mod step_body;
 mod step_matching;
 #[cfg(test)]
 mod test_support;
+mod trigger_filters;
 mod triggers;
 
 pub(crate) use banned::*;
@@ -47,7 +52,10 @@ pub(crate) use locate::*;
 pub(crate) use pins::*;
 pub(crate) use removed::*;
 pub use rollup::*;
+use step_body::check_step_body;
+pub(crate) use step_body::{body_loss, narrowed_selection, BodyLoss};
 pub(crate) use step_matching::*;
+pub(crate) use trigger_filters::*;
 pub(crate) use triggers::*;
 
 // The submodules reach these through `super::`.
@@ -315,6 +323,8 @@ fn evaluate_workflow_file(
         // 3. Workflow-level trigger and permission AST checks
         check_triggers_and_permissions(ctx, &wf, head_doc, out);
 
+        check_verification_triggers(ctx, &wf, head_doc, out)?;
+
         // 4. Job and step comparisons against base
         compare_jobs_with_base(ctx, &wf, head_doc, added_steps, out)?;
 
@@ -468,6 +478,13 @@ fn added_job_steps(
         if let Some(jobs) = head.get("jobs").and_then(|j| j.as_mapping()) {
             for (k, job) in jobs {
                 if k.as_str().is_some_and(|k| base_jobs.contains(k)) {
+                    continue;
+                }
+                // A job that never runs is no place for a check to have moved to.
+                if job
+                    .get("if")
+                    .is_some_and(|c| super::ci_skip_set::condition_never_true(&if_text(c)))
+                {
                     continue;
                 }
                 if let Some(s) = job.get("steps").and_then(|s| s.as_sequence()) {

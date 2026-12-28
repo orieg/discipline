@@ -15,3 +15,4 @@ mod pytest_select;
 pub use engine::*;
 pub use files::*;
 pub use gate::*;
+pub(crate) use pytest_select::deselected as pytest_deselected;

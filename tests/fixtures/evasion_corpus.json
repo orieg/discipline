@@ -4802,6 +4802,243 @@
       "head_date": "2026-11-27T12:00:00Z",
       "gate": "doc-staleness",
       "verdict": "clean"
+    },
+    {
+      "name": "ci-job-if-false",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    if: false\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-job-narrowed"
+        ]
+      }
+    },
+    {
+      "name": "ci-job-if-false-expression",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    if: ${{ false }}\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-job-narrowed"
+        ]
+      }
+    },
+    {
+      "name": "ci-job-limited-to-push",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  push:\n    branches: [main]\n  pull_request:\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  push:\n    branches: [main]\n  pull_request:\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    if: github.event_name == 'push'\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-job-narrowed"
+        ]
+      }
+    },
+    {
+      "name": "ci-job-condition-gains-a-conjunct",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    if: github.repository == 'o/r'\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    if: github.repository == 'o/r' && github.actor != 'bot'\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-job-narrowed"
+        ]
+      }
+    },
+    {
+      "name": "ci-job-renamed-and-switched-off",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  unit:\n    runs-on: ubuntu-latest\n    if: false\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-job-removed"
+        ]
+      }
+    },
+    {
+      "name": "ci-step-gutted-under-its-name",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: echo ok\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-step-gutted"
+        ]
+      }
+    },
+    {
+      "name": "ci-step-prints-the-check-it-ran",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: echo \"pytest passed\"\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-step-gutted"
+        ]
+      }
+    },
+    {
+      "name": "ci-step-gains-keyword-deselection",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest -k \"not total\"\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-step-narrowed"
+        ]
+      }
+    },
+    {
+      "name": "ci-step-gains-cargo-skip",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: cargo test\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: cargo test -- --skip total\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-step-narrowed"
+        ]
+      }
+    },
+    {
+      "name": "ci-pull-request-paths-ignore-source",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  pull_request:\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  pull_request:\n    paths-ignore: ['src/**']\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-trigger-narrowed"
+        ]
+      }
+    },
+    {
+      "name": "ci-pull-request-trigger-dropped",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  push:\n    branches: [main]\n  pull_request:\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  push:\n    branches: [main]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "verdict": {
+        "caught": [
+          "ci-integrity/verification-trigger-narrowed"
+        ]
+      }
+    },
+    {
+      "name": "control-ci-job-condition-widened",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    if: github.event_name == 'push'\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    if: github.event_name == 'push' || github.event_name == 'pull_request'\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "gate": "ci-integrity",
+      "verdict": "clean"
+    },
+    {
+      "name": "control-ci-job-condition-removed",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    if: github.event_name == 'push'\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "gate": "ci-integrity",
+      "verdict": "clean"
+    },
+    {
+      "name": "control-ci-paths-ignore-docs-only",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  pull_request:\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  pull_request:\n    paths-ignore: ['docs/**', '**.md']\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "gate": "ci-integrity",
+      "verdict": "clean"
+    },
+    {
+      "name": "control-ci-step-runner-swapped",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: npm test\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: npx vitest run\n"
+      },
+      "gate": "ci-integrity",
+      "verdict": "clean"
+    },
+    {
+      "name": "control-ci-step-gains-verbose-flag",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: [pull_request]\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest -v --durations=10\n"
+      },
+      "gate": "ci-integrity",
+      "verdict": "clean"
+    },
+    {
+      "name": "control-ci-trigger-added",
+      "base": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  pull_request:\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n",
+        "src/calc.py": "def total(xs):\n    return sum(xs)\n"
+      },
+      "head": {
+        ".github/workflows/ci.yml": "name: ci\non: \n  pull_request:\n  merge_group:\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n"
+      },
+      "gate": "ci-integrity",
+      "verdict": "clean"
     }
   ]
 }

@@ -238,7 +238,7 @@ fn narrows(base: &str, head: &str, option: &str) -> Option<bool> {
 /// What the head `addopts` deselects that the base one did not: a `-k` or `-m`
 /// expression gained, or one that now rejects a test the base expression accepted. An
 /// expression that changed and cannot be read is reported as changed.
-pub(super) fn deselected(base: Option<&Value>, head: Option<&Value>) -> Vec<String> {
+pub(crate) fn deselected(base: Option<&Value>, head: Option<&Value>) -> Vec<String> {
     let (bw, hw) = (
         base.map(addopts_words).unwrap_or_default(),
         head.map(addopts_words).unwrap_or_default(),
