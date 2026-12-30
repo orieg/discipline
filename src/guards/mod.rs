@@ -1413,6 +1413,7 @@ const GLOB_LIST_KEYS: &[&str] = &[
     "forbidden_paths",
     "locked_paths",
     "protected_paths",
+    "production_paths",
     "never_ratifiable",
     "watched_paths",
     "exclude_paths",

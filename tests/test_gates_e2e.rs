@@ -10890,6 +10890,101 @@ fn a_shell_secrets_marker_counts_at_its_own_line() {
 }
 
 #[test]
+fn issue_link_require_code_on_close_blocks_doc_only_closure_and_composes_with_approval() {
+    let repo = repo_with_base_config(&format!(
+        "{CONFIG_HEAD}[directives]\n\
+         approval_required_directives = [\"allow-zero-code-closure\"]\n\
+         allowed_override_actors = [\"lead\", \"agent\"]\n\
+         [gates.issue-link]\n\
+         enabled = true\n\
+         require_code_on_close = true\n\
+         production_paths = [\"src/**\"]\n"
+    ));
+    repo.write("docs/report.md", "Limitation summary.\n");
+    repo.commit("docs: record limitation");
+
+    // Closing #42 with only docs changed fails with issue-link/zero-code-closure.
+    let blocked = repo.check_with_pr(&[], "Closes #42\n");
+    assert_eq!(blocked.code, 1, "{}{}", blocked.stdout, blocked.stderr);
+    assert_eq!(
+        blocked.outcome("issue-link")["violations"][0]["code"],
+        "issue-link/zero-code-closure"
+    );
+
+    // Non-closing reference (`Refs #42`) passes without a waiver.
+    let refs_only = repo.check_with_pr(&[], "Refs #42\n");
+    assert_eq!(
+        refs_only.code, 0,
+        "{}{}",
+        refs_only.stdout, refs_only.stderr
+    );
+
+    // Waiving with `allow-zero-code-closure: #42 ...` lifts the finding, and
+    // `approval_required_directives` requires non-author approval by `lead`.
+    let event_dir = tempfile::tempdir().unwrap();
+    let event = event_dir.path().join("event.json");
+    std::fs::write(
+        &event,
+        r#"{"pull_request": {"number": 7, "user": {"login": "agent"}, "head": {"sha": "abc123"}}}"#,
+    )
+    .unwrap();
+    let pr_body_file = event_dir.path().join("pr_body.md");
+    std::fs::write(
+        &pr_body_file,
+        "Closes #42\n\nallow-zero-code-closure: #42 owner ratified duplicate closure\n",
+    )
+    .unwrap();
+    let event = event.to_str().unwrap().to_string();
+    let pr_body_file = pr_body_file.to_str().unwrap().to_string();
+    let run_pr = |reviews: serde_json::Value| {
+        let api = FakeForge::start();
+        api.serve("repos/o/r/pulls/7/reviews?per_page=100", reviews);
+        let url = api.url();
+        repo.run(
+            &[
+                "check",
+                "--format",
+                "json",
+                "--base",
+                "main",
+                "--pr-body-file",
+                pr_body_file.as_str(),
+            ],
+            &[
+                ("GITHUB_REPOSITORY", "o/r"),
+                ("GITHUB_EVENT_PATH", event.as_str()),
+                ("DISCIPLINE_FORGE_API_URL", url.as_str()),
+            ],
+        )
+    };
+    let unapproved = run_pr(serde_json::json!([]));
+    assert_eq!(
+        unapproved.code, 1,
+        "{}{}",
+        unapproved.stdout, unapproved.stderr
+    );
+    assert_eq!(unapproved.json()["errors"], 0);
+    assert!(unapproved.json()["policy_failures"][0]
+        .as_str()
+        .unwrap()
+        .contains("allow-zero-code-closure"));
+    let approved = run_pr(serde_json::json!([
+        {"user": {"login": "lead"}, "state": "APPROVED", "commit_id": "abc123"}
+    ]));
+    assert_eq!(approved.code, 0, "{}{}", approved.stdout, approved.stderr);
+
+    // Modifying a production file (`src/lib.rs`) satisfies `require_code_on_close` directly.
+    repo.write("src/lib.rs", "pub fn ok() -> bool { true }\n");
+    repo.commit("feat: implement fix");
+    let with_code = repo.check_with_pr(&[], "Closes #42\n");
+    assert_eq!(
+        with_code.code, 0,
+        "{}{}",
+        with_code.stdout, with_code.stderr
+    );
+}
+
+#[test]
 fn approval_required_directives_refuses_only_listed_directives() {
     // Non-listed directive (`allow-gate-weakening` while only `allow-regression` is listed)
     // passes locally without needing a PR payload or forge approval.

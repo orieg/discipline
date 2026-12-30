@@ -289,7 +289,9 @@ Discipline deserializes `discipline.toml` strictly: an unknown key, an unknown o
 | `gates.issue-link.exempt_authors` | list | `[]` | Pull-request authors (exact logins, case-insensitive) that need no tracking-issue reference, e.g. dependabot[bot]; matched against the event payload's author (on GitLab, the merge request's, read from the forge), never the run's actor |
 | `gates.issue-link.exempt_paths` | list | `[]` | File path globs exempted from this gate |
 | `gates.issue-link.pattern` | string | *(unset)* | Custom regex pattern required in PR title or body, in place of the built-in one; config-integrity judges adding it as the built-in pattern changed |
+| `gates.issue-link.production_paths` | list | `[]` | With require_code_on_close: globs defining production source files; empty means any non-documentation path counts as production code (default: []) |
 | `gates.issue-link.reference_repos` | list | `[]` | With verify_references: other repositories a reference may resolve in |
+| `gates.issue-link.require_code_on_close` | boolean | `false` | Fail when a change closes an issue (Closes/Fixes/Resolves #N) without modifying any production_paths file (or any non-documentation file when production_paths is empty); lifted by `allow-zero-code-closure: #&lt;N&gt; &lt;reason&gt;` (default: false) |
 | `gates.issue-link.require_in_commit_if_no_pr` | boolean | `false` | Require issue link in commit messages when no PR metadata is supplied |
 | `gates.issue-link.require_open_issue` | boolean | `true` | With verify_references: a closed issue does not satisfy the gate (default: true) |
 | `gates.issue-link.severity` | string | `"error"` | Violation severity: error (blocking, exit 1), warning (non-blocking), or note (informational). |

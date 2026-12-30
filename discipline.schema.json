@@ -1005,9 +1005,17 @@
           "description": "Custom regex pattern required in PR title or body, in place of the built-in one; config-integrity judges adding it as the built-in pattern changed",
           "type": "string"
         },
+        "production_paths": {
+          "$ref": "#/$defs/StringListOrReset",
+          "description": "With require_code_on_close: globs defining production source files; empty means any non-documentation path counts as production code (default: [])"
+        },
         "reference_repos": {
           "$ref": "#/$defs/StringListOrReset",
           "description": "With verify_references: other repositories a reference may resolve in"
+        },
+        "require_code_on_close": {
+          "description": "Fail when a change closes an issue (Closes/Fixes/Resolves #N) without modifying any production_paths file (or any non-documentation file when production_paths is empty); lifted by `allow-zero-code-closure: #<N> <reason>` (default: false)",
+          "type": "boolean"
         },
         "require_in_commit_if_no_pr": {
           "description": "Require issue link in commit messages when no PR metadata is supplied",

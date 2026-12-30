@@ -555,7 +555,9 @@ pub fn generate_schema() -> Value {
                 "reference_repos": { "$ref": "#/$defs/StringListOrReset", "description": "With verify_references: other repositories a reference may resolve in" },
                 "accept_pull_references": { "type": "boolean", "description": "With verify_references: a reference to a pull or merge request satisfies the gate" },
                 "waiver": { "type": "string", "enum": ["directive", "none"], "description": "Whether `no-issue: <reason>` is accepted (default: directive)" },
-                "exempt_authors": { "$ref": "#/$defs/StringListOrReset", "description": "Pull-request authors (exact logins, case-insensitive) that need no tracking-issue reference, e.g. dependabot[bot]; matched against the event payload's author (on GitLab, the merge request's, read from the forge), never the run's actor" }
+                "exempt_authors": { "$ref": "#/$defs/StringListOrReset", "description": "Pull-request authors (exact logins, case-insensitive) that need no tracking-issue reference, e.g. dependabot[bot]; matched against the event payload's author (on GitLab, the merge request's, read from the forge), never the run's actor" },
+                "require_code_on_close": { "type": "boolean", "description": "Fail when a change closes an issue (Closes/Fixes/Resolves #N) without modifying any production_paths file (or any non-documentation file when production_paths is empty); lifted by `allow-zero-code-closure: #<N> <reason>` (default: false)" },
+                "production_paths": { "$ref": "#/$defs/StringListOrReset", "description": "With require_code_on_close: globs defining production source files; empty means any non-documentation path counts as production code (default: [])" }
             })),
             "ReviewThreadsGate": gate_table(json!({
                 "exempt_paths": { "$ref": "#/$defs/StringListOrReset", "description": "Threads on these paths are not counted" }

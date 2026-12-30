@@ -2111,6 +2111,16 @@ pub struct IssueLinkGate {
     /// tracking-issue reference: dependency-update bots. Matched against the author the
     /// forge's event payload names (on GitLab, the merge request's), never the actor of the run.
     pub exempt_authors: Vec<String>,
+    /// When true, closing an issue (`Closes #N`, `Fixes #N`, `Resolves #N`) without modifying
+    /// any file matching `production_paths` (or any non-documentation file when
+    /// `production_paths` is empty) fails the gate unless waived with
+    /// `allow-zero-code-closure: #<N> <reason>`.
+    #[serde(default)]
+    pub require_code_on_close: bool,
+    /// Globs defining production source paths for `require_code_on_close`. When empty,
+    /// any non-documentation file counts as production code.
+    #[serde(default)]
+    pub production_paths: Vec<String>,
 }
 
 /// Edits to protected paths need an owner's ratification: a comment, by a listed human
@@ -2332,6 +2342,8 @@ impl Default for IssueLinkGate {
             accept_pull_references: false,
             waiver: IssueWaiver::Directive,
             exempt_authors: Vec::new(),
+            require_code_on_close: false,
+            production_paths: Vec::new(),
         }
     }
 }

@@ -195,6 +195,7 @@ Every finding carries a code, `gate/code` (`ci-integrity/unpinned-action`, `vacu
 | `issue-link/issue-link-missing` | Tracking Issue Link Missing |
 | `issue-link/issue-reference-not-found` | Tracking Issue Reference Not Found |
 | `issue-link/issue-reference-closed` | Tracking Issue Reference Closed |
+| `issue-link/zero-code-closure` | Issue Closed Without Production Code Change |
 | `review-threads/unresolved-review-thread` | Unresolved Review Thread |
 | `ratified-paths/protected-path-unratified` | Protected Path Edited Without Ratification |
 | `ratified-paths/never-ratifiable-path-changed` | Never-Ratifiable Path Edited |

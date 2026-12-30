@@ -156,6 +156,7 @@ findings! {
     ISSUE_LINK_MISSING = ["issue-link"], "issue-link-missing", "Tracking Issue Link Missing", Was("Missing Tracking Issue Link");
     ISSUE_REFERENCE_NOT_FOUND = ["issue-link"], "issue-reference-not-found", "Tracking Issue Reference Not Found", Same;
     ISSUE_REFERENCE_CLOSED = ["issue-link"], "issue-reference-closed", "Tracking Issue Reference Closed", Same;
+    ISSUE_ZERO_CODE_CLOSURE = ["issue-link"], "zero-code-closure", "Issue Closed Without Production Code Change", Same;
 
     // review-threads
     UNRESOLVED_REVIEW_THREAD = ["review-threads"], "unresolved-review-thread", "Unresolved Review Thread", Same;

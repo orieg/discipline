@@ -197,6 +197,19 @@ pub fn evaluate_issue_link(ctx: &Context) -> Result<GateOutcome> {
             }
             return Ok(out);
         } else {
+            if settings.require_code_on_close {
+                check_zero_code_closure(
+                    ctx,
+                    settings,
+                    pr_title,
+                    pr_body,
+                    &branch_commits,
+                    &mut out,
+                )?;
+                if out.examined > 0 || !out.violations.is_empty() || !out.overrides.is_empty() {
+                    return Ok(out);
+                }
+            }
             if directive_in_subject_found {
                 out.examined = branch_commits.len();
                 return Ok(out);
@@ -219,11 +232,18 @@ pub fn evaluate_issue_link(ctx: &Context) -> Result<GateOutcome> {
     }
 
     if settings.verify_references {
-        return verify_references(ctx, settings, pr_title, pr_body, out);
+        let mut out = verify_references(ctx, settings, pr_title, pr_body, out)?;
+        if settings.require_code_on_close {
+            check_zero_code_closure(ctx, settings, pr_title, pr_body, &branch_commits, &mut out)?;
+        }
+        return Ok(out);
     }
 
     // 1. Check PR title or PR body for issue reference
     if has_issue_reference(pr_title, &re_issue) || has_issue_reference(pr_body, &re_issue) {
+        if settings.require_code_on_close {
+            check_zero_code_closure(ctx, settings, pr_title, pr_body, &branch_commits, &mut out)?;
+        }
         return Ok(out);
     }
 
@@ -441,6 +461,73 @@ fn find_no_issue_directive(
         }
     }
     None
+}
+
+fn find_zero_code_closure_directive(
+    ctx: &Context,
+    issue: u64,
+    lifts: &crate::findings::FindingKind,
+) -> Option<OverrideRecord> {
+    let hash_subject = format!("#{issue}");
+    let bare_subject = issue.to_string();
+    ctx.find_override(GATE, lifts, tokens::ALLOW_ZERO_CODE_CLOSURE, &hash_subject)
+        .or_else(|| ctx.find_override(GATE, lifts, tokens::ALLOW_ZERO_CODE_CLOSURE, &bare_subject))
+}
+
+fn check_zero_code_closure(
+    ctx: &Context,
+    settings: &IssueLinkGate,
+    pr_title: &str,
+    pr_body: &str,
+    branch_commits: &[(String, String)],
+    out: &mut GateOutcome,
+) -> Result<()> {
+    let mut closing: Vec<u64> = Vec::new();
+    let collect = |text: &str, dst: &mut Vec<u64>| {
+        for rf in references::parse(text, crate::forge::ForgeKind::GitHub, &[]) {
+            if rf.closing && rf.number > 0 {
+                dst.push(rf.number);
+            }
+        }
+    };
+    collect(pr_title, &mut closing);
+    collect(pr_body, &mut closing);
+    for (_, msg) in branch_commits {
+        collect(msg, &mut closing);
+    }
+    closing.sort_unstable();
+    closing.dedup();
+    if closing.is_empty() {
+        return Ok(());
+    }
+    out.examined = out.examined.max(1);
+    let changed = ctx.git.changed_files()?;
+    let has_production_change = if settings.production_paths.is_empty() {
+        changed
+            .iter()
+            .any(|f| !crate::session::is_doc_only_path(&f.path))
+    } else {
+        let filter = crate::guards::PathFilter::new(&settings.production_paths)?;
+        changed.iter().any(|f| filter.matches(&f.path))
+    };
+    if has_production_change {
+        return Ok(());
+    }
+    for n in closing {
+        let w = find_zero_code_closure_directive(ctx, n, &crate::findings::ISSUE_ZERO_CODE_CLOSURE);
+        let suggestion = format!(
+            "Ship the production code change, use a non-closing reference (`Refs #{n}`), or add `allow-zero-code-closure: #{n} <reason>`."
+        );
+        out.lift_or_push(
+            w,
+            settings.severity(),
+            &crate::findings::ISSUE_ZERO_CODE_CLOSURE,
+            (None, None),
+            format!("Change closes #{n} without modifying any production code file."),
+            &suggestion,
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]

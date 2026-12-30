@@ -606,6 +606,13 @@ pub static DIRECTIVE_SPECS: &[DirectiveSpec] = &[
         subject_kind: DirectiveSubjectKind::FilePath,
         subject_doc: "A registered rule's `path`, then the scheduled review date (`YYYY-MM-DD`): after the head commit's date and no more than `max_age_days` after it",
     },
+    DirectiveSpec {
+        canonical: "allow-zero-code-closure",
+        deprecated: None,
+        gate: "issue-link",
+        subject_kind: DirectiveSubjectKind::RuleName,
+        subject_doc: "The closed issue number (e.g. `#123` or `123`) closed without a production code change",
+    },
 ];
 
 /// The 51 named directives recognized by discipline (41 canonical + 10 deprecated aliases).
@@ -652,6 +659,7 @@ pub const KNOWN_DIRECTIVES: &[&str] = &[
     "allow-uncovered",
     "allow-visual-evidence",
     "review-scheduled",
+    "allow-zero-code-closure",
     // 10 Deprecated aliases
     "deletes",
     "allow-floor-drop",
@@ -892,6 +900,9 @@ pub const ALLOW_VISUAL_EVIDENCE: &[&str] = &[
 /// form: it schedules, rather than allows.
 pub const REVIEW_SCHEDULED: &[&str] = &["review-scheduled"];
 
+/// `issue-link`: closing an issue without modifying production code (`require_code_on_close`).
+pub const ALLOW_ZERO_CODE_CLOSURE: &[&str] = &["allow-zero-code-closure"];
+
 /// Returns the slice of aliases accepted for a given directive name.
 pub fn names_for_directive(name: &str) -> &'static [&'static str] {
     let lower = name.to_ascii_lowercase();
@@ -937,6 +948,7 @@ pub fn names_for_directive(name: &str) -> &'static [&'static str] {
         "allow-uncovered" => ALLOW_UNCOVERED,
         "allow-visual-evidence" => ALLOW_VISUAL_EVIDENCE,
         "review-scheduled" => REVIEW_SCHEDULED,
+        "allow-zero-code-closure" => ALLOW_ZERO_CODE_CLOSURE,
         _ => &[],
     }
 }
@@ -993,6 +1005,7 @@ pub const ALL_DIRECTIVE_NAMES: &[&str] = &[
     "allow-uncovered",
     "allow-visual-evidence",
     "review-scheduled",
+    "allow-zero-code-closure",
     // 10 Deprecated aliases
     "deletes",
     "allow-floor-drop",

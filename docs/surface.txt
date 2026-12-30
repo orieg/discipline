@@ -473,9 +473,13 @@ gates.issue-link.exempt_paths
 gates.issue-link.exempt_paths.items
 gates.issue-link.exempt_paths.reset
 gates.issue-link.pattern
+gates.issue-link.production_paths
+gates.issue-link.production_paths.items
+gates.issue-link.production_paths.reset
 gates.issue-link.reference_repos
 gates.issue-link.reference_repos.items
 gates.issue-link.reference_repos.reset
+gates.issue-link.require_code_on_close
 gates.issue-link.require_in_commit_if_no_pr
 gates.issue-link.require_open_issue
 gates.issue-link.severity
