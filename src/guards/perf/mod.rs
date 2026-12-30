@@ -36,6 +36,39 @@ use std::sync::LazyLock;
 
 pub const GATE: &str = "bench-regression";
 
+/// Callgrind simulated cache-miss events sensitive to ELF and stack layout shifts.
+pub const CACHE_SIM_EVENTS: &[(&str, &str)] = &[
+    ("d1mr", "D1mr"),
+    ("d1mw", "D1mw"),
+    ("dlmr", "DLmr"),
+    ("dlmw", "DLmw"),
+    ("i1mr", "I1mr"),
+    ("ilmr", "ILmr"),
+];
+
+pub fn canonical_cache_sim_event(raw: &str) -> Option<&'static str> {
+    let trimmed = raw.trim();
+    CACHE_SIM_EVENTS
+        .iter()
+        .find(|(lower, canon)| {
+            trimmed.eq_ignore_ascii_case(lower) || trimmed.eq_ignore_ascii_case(canon)
+        })
+        .map(|(_, canon)| *canon)
+}
+
+fn parent_ir_arm_name<'a>(metric_name: &'a str, unit: &str) -> &'a str {
+    for sep in [':', '/'] {
+        if let Some((head, tail)) = metric_name.rsplit_once(sep) {
+            if (tail.eq_ignore_ascii_case(unit) || canonical_cache_sim_event(tail).is_some())
+                && !head.is_empty()
+            {
+                return head;
+            }
+        }
+    }
+    metric_name
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum MetricValue {
     Discrete(DiscreteMetric),
@@ -818,7 +851,10 @@ pub fn evaluate_metrics_regression_with_instruments(
     let mut discrete_regressions: Vec<(String, f64, u64, u64, String)> = Vec::new();
 
     for h in head_metrics {
-        let is_exempt = exemptions.matches(&h.name);
+        let cache_event = canonical_cache_sim_event(&h.unit);
+        let parent_arm = parent_ir_arm_name(&h.name, &h.unit);
+        let is_exempt = exemptions.matches(&h.name)
+            || (cache_event.is_some() && exemptions.matches(parent_arm));
 
         if is_exempt {
             out.notes.push(format!(
@@ -863,6 +899,74 @@ pub fn evaluate_metrics_regression_with_instruments(
 
         match (&b.value, &h.value) {
             (MetricValue::Discrete(d_base), MetricValue::Discrete(d_head)) => {
+                if d_head.count > d_base.count {
+                    let abs_delta = d_head.count - d_base.count;
+
+                    if cache_event.is_some() && settings.ignore_cache_sim_on_unchanged_ir {
+                        let find_ir = |list: &[BenchmarkMetric]| {
+                            list.iter().find_map(|m| {
+                                if m.name == parent_arm && m.unit.eq_ignore_ascii_case("Ir") {
+                                    match &m.value {
+                                        MetricValue::Discrete(d) => Some(d.count),
+                                        _ => None,
+                                    }
+                                } else {
+                                    None
+                                }
+                            })
+                        };
+                        if let (Some(ir_b), Some(ir_h)) =
+                            (find_ir(base_metrics), find_ir(head_metrics))
+                        {
+                            if ir_b == ir_h {
+                                out.notes.push(format!(
+                                    "cache-sim alignment note: `{}` shifted {} -> {} {} while `{}` instruction count stayed unchanged ({} Ir); ignored per `ignore_cache_sim_on_unchanged_ir`",
+                                    h.name, d_base.count, d_head.count, h.unit, parent_arm, ir_h
+                                ));
+                                continue;
+                            }
+                        }
+                    }
+
+                    if cache_event.is_some() {
+                        if let Some(min_cache_delta) = settings.min_abs_cache_miss_delta {
+                            if abs_delta < min_cache_delta {
+                                out.notes.push(format!(
+                                    "cache-sim noise floor note: `{}` shifted by +{} ({} -> {} {}), below `min_abs_cache_miss_delta` ({}); ignored",
+                                    h.name, abs_delta, d_base.count, d_head.count, h.unit, min_cache_delta
+                                ));
+                                continue;
+                            }
+                        }
+                    }
+
+                    if let Some(min_abs) = settings.min_abs_delta {
+                        if abs_delta < min_abs {
+                            out.notes.push(format!(
+                                "absolute delta floor note: `{}` shifted by +{} ({} -> {} {}), below `min_abs_delta` ({}); ignored",
+                                h.name, abs_delta, d_base.count, d_head.count, h.unit, min_abs
+                            ));
+                            continue;
+                        }
+                    }
+
+                    if h.unit.eq_ignore_ascii_case("Ir") {
+                        if let (Some(min_per_op), Some(ops)) = (
+                            settings.min_abs_ir_per_op,
+                            d_head.ops.or(d_base.ops).filter(|&o| o > 0),
+                        ) {
+                            let ir_per_op = abs_delta as f64 / ops as f64;
+                            if ir_per_op < min_per_op {
+                                out.notes.push(format!(
+                                    "sub-instruction per-op drift note: `{}` shifted by +{:.4} Ir/op (+{} Ir across {} ops), below `min_abs_ir_per_op` ({:.4}); ignored",
+                                    h.name, ir_per_op, abs_delta, ops, min_per_op
+                                ));
+                                continue;
+                            }
+                        }
+                    }
+                }
+
                 let delta = d_base.delta_pct(d_head)?;
                 if delta > advisory_threshold && delta <= noise_floor {
                     out.notes.push(format!(
@@ -1305,14 +1409,20 @@ pub fn parse_iai_callgrind_console_both(
         if let Some(ref bench_name) = current_bench {
             if let Some(cap) = IAI_METRIC.captures(line_trimmed) {
                 let metric_name = cap[1].trim();
-                if metric_name.eq_ignore_ascii_case("Instructions") {
+                let target_metric = if metric_name.eq_ignore_ascii_case("Instructions") {
+                    Some((bench_name.clone(), "Ir"))
+                } else {
+                    canonical_cache_sim_event(metric_name)
+                        .map(|ev| (format!("{bench_name}:{ev}"), ev))
+                };
+                if let Some((full_name, unit)) = target_metric {
                     let head_raw: String = cap[2].chars().filter(|c| c.is_ascii_digit()).collect();
                     if let Ok(head_count) = head_raw.parse::<u64>() {
                         head_metrics.push(BenchmarkMetric {
-                            name: bench_name.clone(),
+                            name: full_name.clone(),
                             count: head_count as f64,
                             value: MetricValue::Discrete(DiscreteMetric::new(head_count)),
-                            unit: "Ir".to_string(),
+                            unit: unit.to_string(),
                         });
                     }
                     if let Some(base_match) = cap.get(3) {
@@ -1322,10 +1432,10 @@ pub fn parse_iai_callgrind_console_both(
                                 base_str.chars().filter(|c| c.is_ascii_digit()).collect();
                             if let Ok(base_count) = base_raw.parse::<u64>() {
                                 base_metrics.push(BenchmarkMetric {
-                                    name: bench_name.clone(),
+                                    name: full_name,
                                     count: base_count as f64,
                                     value: MetricValue::Discrete(DiscreteMetric::new(base_count)),
-                                    unit: "Ir".to_string(),
+                                    unit: unit.to_string(),
                                 });
                             }
                         }
@@ -1350,6 +1460,39 @@ pub fn parse_metrics(path: &str, content: &str) -> Result<Vec<BenchmarkMetric>> 
         return Ok(iai);
     }
     Ok(parse_text_metrics(content))
+}
+
+fn parse_ops_field(obj: &serde_json::Value) -> Option<u64> {
+    obj.get("ops")
+        .or_else(|| obj.get("operations"))
+        .and_then(|v| v.as_u64())
+        .filter(|&n| n > 0)
+}
+
+fn push_json_cache_sim_fields(
+    obj: &serde_json::Value,
+    arm_name: &str,
+    metrics: &mut Vec<BenchmarkMetric>,
+) {
+    let Some(map) = obj.as_object() else {
+        return;
+    };
+    for &(_, canon) in CACHE_SIM_EVENTS {
+        if let Some((_, val)) = map.iter().find(|(k, _)| k.eq_ignore_ascii_case(canon)) {
+            if let Some(count) = val.as_u64().or_else(|| {
+                val.as_f64()
+                    .filter(|n| n.is_finite() && *n >= 0.0 && n.fract() == 0.0)
+                    .map(|n| n as u64)
+            }) {
+                metrics.push(BenchmarkMetric {
+                    name: format!("{arm_name}:{canon}"),
+                    count: count as f64,
+                    value: MetricValue::Discrete(DiscreteMetric::new(count)),
+                    unit: canon.to_string(),
+                });
+            }
+        }
+    }
 }
 
 fn parse_json_metrics(val: &serde_json::Value) -> Result<Vec<BenchmarkMetric>> {
@@ -1378,6 +1521,7 @@ fn parse_json_metrics(val: &serde_json::Value) -> Result<Vec<BenchmarkMetric>> {
                     .and_then(|n| n.as_str())
                     .unwrap_or("arm")
                     .to_string();
+                let ops = parse_ops_field(arm);
                 if let Some(count) = arm
                     .get("fuel")
                     .or_else(|| arm.get("instructions"))
@@ -1389,13 +1533,32 @@ fn parse_json_metrics(val: &serde_json::Value) -> Result<Vec<BenchmarkMetric>> {
                     } else {
                         "Ir"
                     };
+                    let mut dm = DiscreteMetric::new(count as u64);
+                    if let Some(o) = ops {
+                        dm = dm.with_ops(o);
+                    }
                     metrics.push(BenchmarkMetric {
-                        name,
+                        name: name.clone(),
                         count,
-                        value: MetricValue::Discrete(DiscreteMetric::new(count as u64)),
+                        value: MetricValue::Discrete(dm),
+                        unit: unit.to_string(),
+                    });
+                } else if let (Some(count), Some(unit)) = (
+                    arm.get("count").and_then(|v| v.as_u64()),
+                    arm.get("unit").and_then(|u| u.as_str()),
+                ) {
+                    let mut dm = DiscreteMetric::new(count);
+                    if let Some(o) = ops {
+                        dm = dm.with_ops(o);
+                    }
+                    metrics.push(BenchmarkMetric {
+                        name: name.clone(),
+                        count: count as f64,
+                        value: MetricValue::Discrete(dm),
                         unit: unit.to_string(),
                     });
                 }
+                push_json_cache_sim_fields(arm, &name, &mut metrics);
             }
             if !metrics.is_empty() {
                 return Ok(metrics);
@@ -1465,12 +1628,17 @@ fn parse_json_metrics(val: &serde_json::Value) -> Result<Vec<BenchmarkMetric>> {
             .and_then(|n| n.as_str())
             .unwrap_or("instructions")
             .to_string();
+        let mut dm = DiscreteMetric::new(ir as u64);
+        if let Some(o) = parse_ops_field(val) {
+            dm = dm.with_ops(o);
+        }
         metrics.push(BenchmarkMetric {
-            name,
+            name: name.clone(),
             count: ir,
-            value: MetricValue::Discrete(DiscreteMetric::new(ir as u64)),
+            value: MetricValue::Discrete(dm),
             unit: "Ir".to_string(),
         });
+        push_json_cache_sim_fields(val, &name, &mut metrics);
         return Ok(metrics);
     }
 
@@ -1552,12 +1720,17 @@ fn parse_json_metrics(val: &serde_json::Value) -> Result<Vec<BenchmarkMetric>> {
                 } else {
                     "Ir"
                 };
+                let mut dm = DiscreteMetric::new(count as u64);
+                if let Some(o) = parse_ops_field(b) {
+                    dm = dm.with_ops(o);
+                }
                 metrics.push(BenchmarkMetric {
-                    name,
+                    name: name.clone(),
                     count,
-                    value: MetricValue::Discrete(DiscreteMetric::new(count as u64)),
+                    value: MetricValue::Discrete(dm),
                     unit: unit.to_string(),
                 });
+                push_json_cache_sim_fields(b, &name, &mut metrics);
             }
         }
         if !metrics.is_empty() {
@@ -1663,12 +1836,17 @@ fn parse_json_metrics(val: &serde_json::Value) -> Result<Vec<BenchmarkMetric>> {
                 } else {
                     "Ir"
                 };
+                let mut dm = DiscreteMetric::new(count as u64);
+                if let Some(o) = parse_ops_field(b) {
+                    dm = dm.with_ops(o);
+                }
                 metrics.push(BenchmarkMetric {
                     name: name.clone(),
                     count,
-                    value: MetricValue::Discrete(DiscreteMetric::new(count as u64)),
+                    value: MetricValue::Discrete(dm),
                     unit: unit.to_string(),
                 });
+                push_json_cache_sim_fields(b, name, &mut metrics);
             }
         }
         if !metrics.is_empty() {
@@ -1701,11 +1879,17 @@ fn memory_bytes(row: &serde_json::Value) -> Result<Option<u64>> {
 
 fn parse_text_metrics(content: &str) -> Vec<BenchmarkMetric> {
     let mut metrics = Vec::new();
+    let mut callgrind_events: Vec<String> = Vec::new();
     for line in content.lines() {
         let trimmed = line.trim();
-        // 1. Callgrind summary line: "summary: 1234567"
+        if let Some(rest) = trimmed.strip_prefix("events:") {
+            callgrind_events = rest.split_whitespace().map(str::to_string).collect();
+            continue;
+        }
+        // 1. Callgrind summary line: "summary: 1234567 ..."
         if let Some(rest) = trimmed.strip_prefix("summary:") {
-            if let Some(first_num) = rest.split_whitespace().next() {
+            let cols: Vec<&str> = rest.split_whitespace().collect();
+            if let Some(first_num) = cols.first() {
                 if let Ok(count) = first_num.parse::<u64>() {
                     metrics.push(BenchmarkMetric {
                         name: "summary".to_string(),
@@ -1713,6 +1897,20 @@ fn parse_text_metrics(content: &str) -> Vec<BenchmarkMetric> {
                         value: MetricValue::Discrete(DiscreteMetric::new(count)),
                         unit: "Ir".to_string(),
                     });
+                }
+            }
+            for (idx, ev_name) in callgrind_events.iter().enumerate() {
+                if let Some(canon) = canonical_cache_sim_event(ev_name) {
+                    if let Some(raw_num) = cols.get(idx) {
+                        if let Ok(count) = raw_num.parse::<u64>() {
+                            metrics.push(BenchmarkMetric {
+                                name: format!("summary:{canon}"),
+                                count: count as f64,
+                                value: MetricValue::Discrete(DiscreteMetric::new(count)),
+                                unit: canon.to_string(),
+                            });
+                        }
+                    }
                 }
             }
         }
@@ -1785,6 +1983,123 @@ summary: 4200000 100
             MetricValue::Discrete(DiscreteMetric::new(4200000))
         );
         assert_eq!(metrics[0].unit, "Ir");
+    }
+
+    #[test]
+    fn cache_sim_immunity_ignores_elf_offset_shift_under_unchanged_ir_and_catches_real_ir_shift() {
+        use crate::config::{BenchRegressionGate, Severity};
+
+        let base_json = r#"{"arms": [
+            {"name": "map32_get/random", "ir": 41200, "d1mr": 4, "ops": 1000},
+            {"name": "map64_get/random", "ir": 50000, "d1mr": 126, "ops": 1000}
+        ]}"#;
+        // Untouched 32-bit arm has identical Ir (41200 == 41200) and 4 -> 5 (+25%) D1mr ELF shift;
+        // 64-bit arm has 50000 -> 50001 (+1 Ir across 1000 ops = 0.001 Ir/op) and 126 -> 127 D1mr.
+        let head_json = r#"{"arms": [
+            {"name": "map32_get/random", "ir": 41200, "d1mr": 5, "ops": 1000},
+            {"name": "map64_get/random", "ir": 50001, "d1mr": 127, "ops": 1000}
+        ]}"#;
+
+        let base = parse_metrics("b.json", base_json).unwrap();
+        let head = parse_metrics("h.json", head_json).unwrap();
+        assert_eq!(base.len(), 4);
+        assert_eq!(head.len(), 4);
+
+        // 1. Default settings (immunity off): 4 -> 5 (+25%) D1mr fails bench-regression!
+        let strict_default = BenchRegressionGate {
+            tolerance_pct: 0.5,
+            noise_floor_pct: Some(0.1),
+            ..Default::default()
+        };
+        let mut out_default = GateOutcome::new(GATE);
+        evaluate_metrics_regression_with_directives(
+            &[],
+            &strict_default,
+            &base,
+            &head,
+            "b.json",
+            "h.json",
+            Severity::Error,
+            &mut out_default,
+        )
+        .unwrap();
+        assert!(
+            !out_default.violations.is_empty(),
+            "without opt-in immunity, +25% D1mr must fail"
+        );
+
+        // 2. With opt-in `ignore_cache_sim_on_unchanged_ir` + `min_abs_cache_miss_delta = 2` + `min_abs_ir_per_op = 0.5`:
+        //    both alignment/single-miss noise shifts become notes and 0 violations are reported!
+        let immune_cfg = BenchRegressionGate {
+            tolerance_pct: 0.001,
+            noise_floor_pct: Some(0.001),
+            ignore_cache_sim_on_unchanged_ir: true,
+            min_abs_cache_miss_delta: Some(2),
+            min_abs_ir_per_op: Some(0.5),
+            ..Default::default()
+        };
+        let mut out_immune = GateOutcome::new(GATE);
+        evaluate_metrics_regression_with_directives(
+            &[],
+            &immune_cfg,
+            &base,
+            &head,
+            "b.json",
+            "h.json",
+            Severity::Error,
+            &mut out_immune,
+        )
+        .unwrap();
+        assert!(
+            out_immune.violations.is_empty(),
+            "expected 0 violations with cache-sim immunity, got: {:?}",
+            out_immune.violations
+        );
+        assert!(
+            out_immune
+                .notes
+                .iter()
+                .any(|n| n.contains("ignore_cache_sim_on_unchanged_ir")),
+            "{:?}",
+            out_immune.notes
+        );
+        assert!(
+            out_immune
+                .notes
+                .iter()
+                .any(|n| n.contains("min_abs_cache_miss_delta")),
+            "{:?}",
+            out_immune.notes
+        );
+        assert!(
+            out_immune
+                .notes
+                .iter()
+                .any(|n| n.contains("min_abs_ir_per_op")),
+            "{:?}",
+            out_immune.notes
+        );
+
+        // 3. Discrimination check: when Ir DOES change AND D1mr jumps by +15 misses (4 -> 19),
+        //    neither unchanged-Ir immunity nor min_abs_cache_miss_delta=2 suppresses it!
+        let real_reg_json = r#"{"arms": [
+            {"name": "map32_get/random", "ir": 43000, "d1mr": 19, "ops": 1000},
+            {"name": "map64_get/random", "ir": 50000, "d1mr": 126, "ops": 1000}
+        ]}"#;
+        let head_reg = parse_metrics("h.json", real_reg_json).unwrap();
+        let mut out_real = GateOutcome::new(GATE);
+        evaluate_metrics_regression_with_directives(
+            &[],
+            &immune_cfg,
+            &base,
+            &head_reg,
+            "b.json",
+            "h.json",
+            Severity::Error,
+            &mut out_real,
+        )
+        .unwrap();
+        assert_eq!(out_real.violations.len(), 2, "{:?}", out_real.violations);
     }
 
     #[test]
@@ -2471,5 +2786,120 @@ smoke_cost::set_contains
             }
             _ => panic!("expected continuous metric"),
         }
+    }
+
+    #[test]
+    fn cache_sim_alignment_and_noise_floors_discriminate_unchanged_ir_from_real_regressions() {
+        use crate::config::Severity;
+        // Parse multi-event Callgrind output directly.
+        let cg_base = "events: Ir Dr D1mr DLmr\nsummary: 100000 40000 4 126\n";
+        let cg_head_unchanged_ir = "events: Ir Dr D1mr DLmr\nsummary: 100000 40000 5 127\n";
+        let m_base = parse_metrics("target/iai/get_hit/callgrind.base.out", cg_base).unwrap();
+        let m_head = parse_metrics(
+            "target/iai/get_hit/callgrind.head.out",
+            cg_head_unchanged_ir,
+        )
+        .unwrap();
+        assert_eq!(m_base.len(), 3); // Ir, D1mr, DLmr
+
+        let mut strict = crate::config::BenchRegressionGate {
+            enabled: true,
+            severity: Severity::Error,
+            tolerance_pct: 0.5,
+            noise_margin_pct: Some(0.0),
+            ..Default::default()
+        };
+
+        // 1. Default strict settings flag the 4 -> 5 D1mr (+25%) and 126 -> 127 DLmr (+0.79%) shifts.
+        let mut out_strict = GateOutcome::new(GATE);
+        evaluate_metrics_regression_with_directives(
+            &[],
+            &strict,
+            &m_base,
+            &m_head,
+            "base.out",
+            "head.out",
+            Severity::Error,
+            &mut out_strict,
+        )
+        .unwrap();
+        assert!(!out_strict.violations.is_empty());
+
+        // 2. With `ignore_cache_sim_on_unchanged_ir = true`, unchanged Ir suppresses both cache-sim shifts.
+        strict.ignore_cache_sim_on_unchanged_ir = true;
+        let mut out_immune = GateOutcome::new(GATE);
+        evaluate_metrics_regression_with_directives(
+            &[],
+            &strict,
+            &m_base,
+            &m_head,
+            "base.out",
+            "head.out",
+            Severity::Error,
+            &mut out_immune,
+        )
+        .unwrap();
+        assert!(
+            out_immune.violations.is_empty(),
+            "{:?}",
+            out_immune.violations
+        );
+        assert_eq!(out_immune.notes.len(), 2);
+
+        // 3. When Ir ALSO changes (100000 -> 100100, +0.1% within Ir tolerance) AND D1mr jumps 4 -> 12 (+8 misses),
+        //    `ignore_cache_sim_on_unchanged_ir` does NOT suppress the genuine cache regression!
+        let cg_head_real_miss = "events: Ir Dr D1mr DLmr\nsummary: 100100 40000 12 127\n";
+        let m_head_real =
+            parse_metrics("target/iai/get_hit/callgrind.head.out", cg_head_real_miss).unwrap();
+        strict.min_abs_cache_miss_delta = Some(3);
+        let mut out_real = GateOutcome::new(GATE);
+        evaluate_metrics_regression_with_directives(
+            &[],
+            &strict,
+            &m_base,
+            &m_head_real,
+            "base.out",
+            "head.out",
+            Severity::Error,
+            &mut out_real,
+        )
+        .unwrap();
+        // DLmr (+1 < 3) is suppressed by min_abs_cache_miss_delta, while D1mr (+8 >= 3) is caught!
+        assert_eq!(out_real.violations.len(), 1, "{:?}", out_real.violations);
+        assert!(out_real.violations[0].message.contains("D1mr"));
+
+        // 4. `min_abs_ir_per_op` spares sub-0.5 Ir/op drift and catches >= 0.5 Ir/op regressions.
+        let json_base = r#"{"benchmarks":[{"name":"insert","instructions":100000,"ops":10000}]}"#;
+        let json_small = r#"{"benchmarks":[{"name":"insert","instructions":102000,"ops":10000}]}"#;
+        let json_large = r#"{"benchmarks":[{"name":"insert","instructions":108000,"ops":10000}]}"#;
+        let mut per_op_cfg = strict.clone();
+        per_op_cfg.min_abs_ir_per_op = Some(0.5);
+        let mut out_small = GateOutcome::new(GATE);
+        evaluate_metrics_regression_with_directives(
+            &[],
+            &per_op_cfg,
+            &parse_metrics("b.json", json_base).unwrap(),
+            &parse_metrics("h.json", json_small).unwrap(),
+            "b.json",
+            "h.json",
+            Severity::Error,
+            &mut out_small,
+        )
+        .unwrap();
+        assert!(out_small.violations.is_empty());
+
+        let mut out_large = GateOutcome::new(GATE);
+        evaluate_metrics_regression_with_directives(
+            &[],
+            &per_op_cfg,
+            &parse_metrics("b.json", json_base).unwrap(),
+            &parse_metrics("h.json", json_large).unwrap(),
+            "b.json",
+            "h.json",
+            Severity::Error,
+            &mut out_large,
+        )
+        .unwrap();
+        assert_eq!(out_large.violations.len(), 1);
     }
 }

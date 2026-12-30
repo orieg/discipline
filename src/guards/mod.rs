@@ -26,6 +26,7 @@ pub mod doc_staleness;
 pub mod error_swallowing;
 pub mod gate_command_lint;
 pub mod harness_tampering;
+pub mod hidden_capability_orphan;
 pub mod hygiene;
 pub mod instruction_smuggling;
 pub mod integrity;
@@ -39,6 +40,7 @@ pub mod miri;
 pub mod msrv;
 pub mod perf;
 pub mod pr_checklist;
+pub mod prereg_sanity;
 pub mod presets;
 pub mod provenance_tags;
 pub mod ratified_paths;
@@ -1047,6 +1049,7 @@ fn wanted_suites(suite: SuiteChoice) -> Vec<Suite> {
             Suite::Quality,
             Suite::Verification,
             Suite::Bench,
+            Suite::Research,
         ],
         SuiteChoice::AgentGuard => vec![Suite::AgentGuard],
         SuiteChoice::Hygiene => vec![Suite::Hygiene],
@@ -1054,6 +1057,7 @@ fn wanted_suites(suite: SuiteChoice) -> Vec<Suite> {
         SuiteChoice::Quality => vec![Suite::Quality],
         SuiteChoice::Verification => vec![Suite::Verification],
         SuiteChoice::Bench => vec![Suite::Bench],
+        SuiteChoice::Research => vec![Suite::Research],
     }
 }
 
@@ -1204,6 +1208,10 @@ pub fn run_checks(
             "visual-evidence" => visual_evidence::evaluate_visual_evidence(ctx),
             "invented-names" => invented_names::evaluate_invented_names(ctx),
             "doc-staleness" => doc_staleness::evaluate_doc_staleness(ctx),
+            "prereg-sanity" => prereg_sanity::evaluate_prereg_sanity(ctx),
+            "hidden-capability-orphan" => {
+                hidden_capability_orphan::evaluate_hidden_capability_orphan(ctx)
+            }
             "assertion-reduction"
             | "vacuous-tests"
             | "ignored-tests"
@@ -1408,6 +1416,7 @@ const GLOB_LIST_KEYS: &[&str] = &[
     "instruction_files",
     "superseded_json_paths",
     "record_paths",
+    "result_paths",
     "required_paths",
     "constant_fallback_paths",
     "plan_paths",
@@ -2331,6 +2340,7 @@ mod tests {
             "changed-line-coverage",
             "visual-evidence",
             "doc-staleness",
+            "hidden-capability-orphan",
         ];
         let mut found = delta_only.clone();
         expected.sort_unstable();
@@ -2381,6 +2391,7 @@ mod tests {
         "config_files",
         "allow_dependencies",
         "allowed_override_actors",
+        "approval_required_directives",
         "allowed_users",
         "approved_predicates",
         "assert_helper_fns",
@@ -2582,7 +2593,7 @@ mod tests {
     /// How many string lists hold neither globs nor patterns (`NOT_GLOB_LISTS` without
     /// the pattern keys). A list added there changes this count, which is where its
     /// author says whether its entries are regular expressions.
-    const LISTS_OF_NEITHER_GLOBS_NOR_PATTERNS: usize = 37;
+    const LISTS_OF_NEITHER_GLOBS_NOR_PATTERNS: usize = 38;
 
     /// Every string and string-list property of the configuration schema:
     /// `(name, is a list, description)`.

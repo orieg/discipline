@@ -1054,10 +1054,12 @@ fn check_inner(args: &CheckArgs, is_gitlab: bool, progress: &mut Progress) -> Re
         &config.directives,
         floor.base_directives.as_ref(),
     );
-    summary.policy_failures = discipline::override_policy::judge(
+    let applied_overrides: Vec<&discipline::tokens::OverrideRecord> = summary.overrides().collect();
+    summary.policy_failures = discipline::override_policy::judge_with_applied(
         &directives,
         summary.directive_overrides(),
         inline_overrides,
+        &applied_overrides,
         pull.as_ref(),
         &|| discipline::forge::detect_for(&git),
         &discipline::forge::HttpApi::from_env(),

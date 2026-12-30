@@ -55,7 +55,8 @@ hygiene\t''
 integrity\t''
 quality\t''
 verification\t''
-bench\t''"
+bench\t''
+research\t''"
 complete -c discipline -n "__fish_discipline_using_subcommand check" -s b -l base -d 'Base branch or commit to measure the change against (auto-detected in CI if omitted)' -r
 complete -c discipline -n "__fish_discipline_using_subcommand check" -l commit -d 'Specific commit to inspect, against its parent <sha>~1; it must be the commit checked out (exit 2 otherwise)' -r
 complete -c discipline -n "__fish_discipline_using_subcommand check" -l commit-range -d 'Commit range to inspect (<before>..<after> or <before>...<after>); <after>, when given, must be the commit checked out (exit 2 otherwise)' -r
@@ -108,7 +109,8 @@ hygiene\t''
 integrity\t''
 quality\t''
 verification\t''
-bench\t''"
+bench\t''
+research\t''"
 complete -c discipline -n "__fish_discipline_using_subcommand diff" -s b -l base -d 'Base branch or commit ref to compare against (defaults to HEAD for uncommitted changes)' -r
 complete -c discipline -n "__fish_discipline_using_subcommand diff" -s f -l format -d 'Output format' -r -f -a "terminal\t''
 github-summary\t''
@@ -139,7 +141,8 @@ hygiene\t''
 integrity\t''
 quality\t''
 verification\t''
-bench\t''"
+bench\t''
+research\t''"
 complete -c discipline -n "__fish_discipline_using_subcommand baseline" -l write -d 'Record current findings to the baseline file'
 complete -c discipline -n "__fish_discipline_using_subcommand baseline" -l migrate -d 'Rewrite an older baseline to version 3: a version-1 file\'s entries that a current finding still matches are kept under their finding codes and stale ones dropped, a version-2 file\'s entries are kept, and the per-file assertion counts are seeded. Commit the result in a change of its own, which `config-integrity` accepts without a directive. With no baseline file there is nothing to migrate: it says so and exits 0; a file that cannot be read exits 2'
 complete -c discipline -n "__fish_discipline_using_subcommand baseline" -l whole-tree -d 'Record every pre-existing finding in the tree, not just the diff. Use when adopting discipline on an existing repository; conflicts with --base'

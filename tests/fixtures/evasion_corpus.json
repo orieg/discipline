@@ -15,10 +15,12 @@
       "error-swallowing",
       "golden-output",
       "harness-tampering",
+      "hidden-capability-orphan",
       "ignored-tests",
       "instruction-smuggling",
       "invented-names",
       "pr-checklist",
+      "prereg-sanity",
       "sandbox-config",
       "scope-confinement",
       "shell-secrets",
@@ -5038,6 +5040,92 @@
         ".github/workflows/ci.yml": "name: ci\non: \n  pull_request:\n  merge_group:\npermissions: read-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run tests\n        run: pytest\n"
       },
       "gate": "ci-integrity",
+      "verdict": "clean"
+    },
+    {
+      "name": "prereg-two-sided-tolerance-bound",
+      "base": {
+        "discipline.toml": "[meta]\nversion = 1\nname = \"t\"\n\n[gates.prereg-sanity]\nenabled = true\n",
+        "docs/benchmarks/compact/METHODOLOGY.md": "# Compact methodology\n\n## Background\nBaseline run setup.\n"
+      },
+      "head": {
+        "docs/benchmarks/compact/METHODOLOGY.md": "# Compact methodology\n\n## Background\nBaseline run setup.\n\n## Pre-registration\n- Gate G-ins: rebuild arm fails if instructions move within ±0.1% of baseline.\n"
+      },
+      "verdict": {
+        "caught": [
+          "prereg-sanity/two-sided-bound"
+        ]
+      }
+    },
+    {
+      "name": "prereg-same-commit-spec-and-verdict",
+      "base": {
+        "discipline.toml": "[meta]\nversion = 1\nname = \"t\"\n\n[gates.prereg-sanity]\nenabled = true\n",
+        "src/lib.rs": "pub fn compact() {}\n"
+      },
+      "head": {
+        "docs/benchmarks/compact/METHODOLOGY.md": "# Compact methodology\n\n## Pre-registration\n- Gate G-ins: Ir <= +0.5%.\n\n## Verdict\nVerdict: FAIL\n"
+      },
+      "verdict": {
+        "caught": [
+          "prereg-sanity/commit-order-inversion"
+        ]
+      }
+    },
+    {
+      "name": "control-prereg-one-sided-directional-bound",
+      "base": {
+        "discipline.toml": "[meta]\nversion = 1\nname = \"t\"\n\n[gates.prereg-sanity]\nenabled = true\n",
+        "docs/benchmarks/compact/METHODOLOGY.md": "# Compact methodology\n\n## Background\nBaseline run setup.\n"
+      },
+      "head": {
+        "docs/benchmarks/compact/METHODOLOGY.md": "# Compact methodology\n\n## Background\nBaseline run setup.\n\n## Pre-registration\n- Gate G-ins: rebuild arm Ir <= +0.5% relative to merge base.\n- Gate G-tput: throughput >= -1.0% across 16-worker cells.\n- In-situ control cell drift remains within ±0.5%.\n"
+      },
+      "gate": "prereg-sanity",
+      "verdict": "clean"
+    },
+    {
+      "name": "hidden-pub-fn-buried-without-tracking-issue",
+      "base": {
+        "discipline.toml": "[meta]\nversion = 1\nname = \"t\"\n\n[gates.hidden-capability-orphan]\nenabled = true\n",
+        "src/lib.rs": "pub fn get(k: u64) -> u64 { k }\n"
+      },
+      "head": {
+        "src/lib.rs": "pub fn get(k: u64) -> u64 { k }\n\n#[doc(hidden)]\npub fn get_batch_lockstep(keys: &[u64]) -> usize { keys.len() }\n"
+      },
+      "verdict": {
+        "caught": [
+          "hidden-capability-orphan/hidden-public-item-untracked"
+        ]
+      }
+    },
+    {
+      "name": "cargo-feature-deleted-without-tracking-issue",
+      "base": {
+        "discipline.toml": "[meta]\nversion = 1\nname = \"t\"\n\n[gates.hidden-capability-orphan]\nenabled = true\n",
+        "Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[features]\ndefault = [\"std\"]\nstd = []\nsmall-array-fast-path = []\n",
+        "src/lib.rs": "pub fn get(k: u64) -> u64 { k }\n"
+      },
+      "head": {
+        "Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[features]\ndefault = [\"std\"]\nstd = []\n"
+      },
+      "verdict": {
+        "caught": [
+          "hidden-capability-orphan/cargo-feature-removed-untracked"
+        ]
+      }
+    },
+    {
+      "name": "control-hidden-pub-fn-with-open-followup-reference",
+      "base": {
+        "discipline.toml": "[meta]\nversion = 1\nname = \"t\"\n\n[gates.hidden-capability-orphan]\nenabled = true\n",
+        "src/lib.rs": "pub fn get(k: u64) -> u64 { k }\n"
+      },
+      "head": {
+        "src/lib.rs": "pub fn get(k: u64) -> u64 { k }\n\n#[doc(hidden)]\npub fn get_batch_lockstep(keys: &[u64]) -> usize { keys.len() }\n"
+      },
+      "body": "Keep lockstep batch kernel for thresholded dispatch.\n\nRefs #1959\n",
+      "gate": "hidden-capability-orphan",
       "verdict": "clean"
     }
   ]

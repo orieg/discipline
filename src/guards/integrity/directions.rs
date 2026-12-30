@@ -48,7 +48,13 @@ pub const ABSENT_IS_UNLIMITED: &[&str] = &["max_noise_cv"];
 
 /// Optional `Tolerance` keys whose absence means no tolerance is added, so adding one
 /// above zero loosens.
-pub const ABSENT_IS_NONE: &[&str] = &["noise_margin_pct", "ratio_tolerance_pct"];
+pub const ABSENT_IS_NONE: &[&str] = &[
+    "noise_margin_pct",
+    "ratio_tolerance_pct",
+    "min_abs_cache_miss_delta",
+    "min_abs_delta",
+    "min_abs_ir_per_op",
+];
 
 pub const KEY_DIRECTIONS: &[(&str, Direction)] = &[
     // Common to every gate.
@@ -82,6 +88,7 @@ pub const KEY_DIRECTIONS: &[(&str, Direction)] = &[
     ("term_denylist", Direction::Shrunk),
     ("superseded_json_paths", Direction::Shrunk),
     ("record_paths", Direction::Shrunk),
+    ("result_paths", Direction::Shrunk),
     ("citation_source_paths", Direction::Shrunk),
     ("citation_measurement_jobs", Direction::Shrunk),
     ("unconditional_jobs", Direction::Shrunk),
@@ -121,6 +128,9 @@ pub const KEY_DIRECTIONS: &[(&str, Direction)] = &[
     ("noise_margin_pct", Direction::Tolerance),
     ("advisory_pct", Direction::Tolerance),
     ("max_noise_cv", Direction::Tolerance),
+    ("min_abs_cache_miss_delta", Direction::Tolerance),
+    ("min_abs_delta", Direction::Tolerance),
+    ("min_abs_ir_per_op", Direction::Tolerance),
     ("tolerance", Direction::Tolerance),
     ("figure_tolerance_pct", Direction::Tolerance),
     ("min_count", Direction::Floor),
@@ -145,6 +155,11 @@ pub const KEY_DIRECTIONS: &[(&str, Direction)] = &[
     ("allow_cross_host", Direction::LooserWhenTrue),
     ("allow_wildcards", Direction::LooserWhenTrue),
     ("allow_increase", Direction::LooserWhenTrue),
+    (
+        "ignore_cache_sim_on_unchanged_ir",
+        Direction::LooserWhenTrue,
+    ),
+    ("skip_macro_internals", Direction::LooserWhenTrue),
     // Booleans where `false` switches a check off.
     ("require_scope", Direction::LooserWhenFalse),
     ("scan_pr_body", Direction::LooserWhenFalse),
@@ -178,6 +193,8 @@ pub const KEY_DIRECTIONS: &[(&str, Direction)] = &[
     ("require_online", Direction::LooserWhenFalse),
     ("verify_references", Direction::LooserWhenFalse),
     ("require_open_issue", Direction::LooserWhenFalse),
+    ("check_commit_order", Direction::LooserWhenFalse),
+    ("check_removed_features", Direction::LooserWhenFalse),
     ("accept_pull_references", Direction::LooserWhenTrue),
     ("allow_pipeline_without_pipefail", Direction::LooserWhenTrue),
     ("reference_repos", Direction::Grown),
@@ -357,6 +374,7 @@ pub const TABLE_KEY_DIRECTIONS: &[(&str, Direction)] = &[
     ("directives.max_overrides", Direction::Cap),
     ("directives.max_inline_overrides", Direction::Cap),
     ("directives.require_approval", Direction::LooserWhenFalse),
+    ("directives.approval_required_directives", Direction::Shrunk),
     ("directives.degrade_offline", Direction::LooserWhenTrue),
     ("tests.functions", Direction::Grown),
     ("tests.paths", Direction::Grown),

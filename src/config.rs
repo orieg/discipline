@@ -29,6 +29,7 @@ pub enum Suite {
     Quality,
     Verification,
     Bench,
+    Research,
 }
 
 impl Suite {
@@ -40,6 +41,7 @@ impl Suite {
             Suite::Quality => "quality",
             Suite::Verification => "verification",
             Suite::Bench => "bench",
+            Suite::Research => "research",
         }
     }
 }
@@ -686,6 +688,26 @@ pub const GATES: &[GateInfo] = &[
         scope: Scope::Repository,
         triggers: &[],
     },
+    GateInfo {
+        id: "prereg-sanity",
+        suite: Suite::Research,
+        summary: "reject symmetric two-sided tolerance bounds and commit-order inversions in pre-registration documents",
+        coverage: Coverage::Stated("markdown"),
+        available: true,
+        delta_only: false,
+        scope: Scope::ChangeSet,
+        triggers: &[],
+    },
+    GateInfo {
+        id: "hidden-capability-orphan",
+        suite: Suite::Research,
+        summary: "newly hidden Rust public items and removed Cargo features must link an open tracking issue",
+        coverage: Coverage::Stated("Rust, Cargo.toml"),
+        available: true,
+        delta_only: true,
+        scope: Scope::ChangeSet,
+        triggers: &[],
+    },
 ];
 
 pub fn gate_info(id: &str) -> Option<&'static GateInfo> {
@@ -743,6 +765,10 @@ pub struct DirectivesConfig {
     /// Directive overrides fail the run until the forge shows an approving review of the
     /// head commit by an `allowed_override_actors` member who is not the author.
     pub require_approval: bool,
+    /// Specific directive names (e.g. `allow-prereg-edit`, `allow-hidden-api`) whose
+    /// applied overrides require an approving review of the head commit by a non-author
+    /// member of `allowed_override_actors`, even when `require_approval` is false.
+    pub approval_required_directives: Vec<String>,
     /// On a push event, when the `merged-pr-body` source cannot be read (forge
     /// unreachable, token without permission), continue with a named note (the finding
     /// the body might have lifted stands) instead of stopping with exit 2. Default true:
@@ -766,6 +792,7 @@ impl Default for DirectivesConfig {
             max_overrides: None,
             max_inline_overrides: None,
             require_approval: false,
+            approval_required_directives: Vec::new(),
             degrade_offline: true,
         }
     }
@@ -1159,6 +1186,8 @@ pub struct Gates {
     pub visual_evidence: VisualEvidenceGate,
     pub invented_names: InventedNamesGate,
     pub doc_staleness: DocStalenessGate,
+    pub prereg_sanity: PreregSanityGate,
+    pub hidden_capability_orphan: HiddenCapabilityOrphanGate,
 }
 
 /// `error-swallowing`: the shared keys plus the paths where a numeric fallback in an
@@ -1273,7 +1302,9 @@ impl_gate_settings!(
     ChangedLineCoverageGate,
     VisualEvidenceGate,
     InventedNamesGate,
-    DocStalenessGate
+    DocStalenessGate,
+    PreregSanityGate,
+    HiddenCapabilityOrphanGate
 );
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1713,6 +1744,19 @@ pub struct BenchRegressionGate {
     /// Optional minimum paired-ratio threshold in percent. It only ever widens a derived
     /// floor; configured for an axis the baseline has no derived floor for, it is an error.
     pub ratio_tolerance_pct: Option<f64>,
+    /// When true, simulated Callgrind cache-miss shifts (`D1mr`, `D1mw`, `DLmr`, `DLmw`,
+    /// `I1mr`, `ILmr`) on an arm whose deterministic instruction count (`Ir`) is unchanged
+    /// are recorded as notes (ELF / stack alignment artifacts) rather than regressions.
+    pub ignore_cache_sim_on_unchanged_ir: bool,
+    /// Minimum absolute simulated cache-miss delta (`head - base`) required before a
+    /// cache-miss counter regression fails; smaller shifts are recorded as notes.
+    pub min_abs_cache_miss_delta: Option<u64>,
+    /// Minimum absolute discrete counter delta (`head - base`) required before a
+    /// discrete counter regression fails; smaller shifts are recorded as notes.
+    pub min_abs_delta: Option<u64>,
+    /// Minimum absolute `Ir` increase per operation (`(head_ir - base_ir) / ops`) required
+    /// when an arm supplies `ops`; sub-threshold shifts are recorded as notes.
+    pub min_abs_ir_per_op: Option<f64>,
 }
 
 /// Evaluation mode of the `bench-regression` gate.
@@ -1779,6 +1823,10 @@ impl Default for BenchRegressionGate {
             mode: BenchMode::VersionVsVersion,
             ratio_baseline: None,
             ratio_tolerance_pct: None,
+            ignore_cache_sim_on_unchanged_ir: false,
+            min_abs_cache_miss_delta: None,
+            min_abs_delta: None,
+            min_abs_ir_per_op: None,
         }
     }
 }
@@ -3205,6 +3253,106 @@ impl Default for ChangedLineCoverageGate {
     }
 }
 
+/// `prereg-sanity`: checks pre-registration Markdown sections for two-sided tolerance
+/// bounds and commit-order inversions.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PreregSanityGate {
+    pub enabled: bool,
+    pub severity: Severity,
+    pub exempt_paths: Vec<String>,
+    /// Globs of pre-registration and methodology Markdown files to inspect.
+    pub paths: Vec<String>,
+    /// Section headings designating pre-registration bounds, gates, or falsifiers.
+    pub section_headings: Vec<String>,
+    /// Globs of benchmark or evaluation result artifacts for commit-order verification.
+    pub result_paths: Vec<String>,
+    /// Verify that pre-registration sections are committed before evaluation outcomes or result artifacts.
+    pub check_commit_order: bool,
+}
+
+impl Default for PreregSanityGate {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            severity: Severity::Error,
+            exempt_paths: Vec::new(),
+            paths: [
+                "**/METHODOLOGY.md",
+                "docs/benchmarks/**/README.md",
+                "**/*prereg*.md",
+                "**/*gate*.md",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+            section_headings: [
+                "Pre-registration",
+                "Preregistration",
+                "Pre-registered",
+                "Gates",
+                "Gate",
+                "Falsifier",
+                "Falsifiers",
+                "Success Criteria",
+                "Decision Rule",
+                "Bounds",
+                "Bound",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+            result_paths: [
+                "results/**",
+                "**/results/**",
+                "**/*bench*.json",
+                "target/iai/**",
+                "**/callgrind.*",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+            check_commit_order: true,
+        }
+    }
+}
+
+/// `hidden-capability-orphan`: requires newly hidden Rust public items and removed Cargo
+/// features to reference an open non-closing tracking issue.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HiddenCapabilityOrphanGate {
+    pub enabled: bool,
+    pub severity: Severity,
+    pub exempt_paths: Vec<String>,
+    /// Manifest file globs inspected for removed `[features]` entries.
+    pub manifests: Vec<String>,
+    /// Check modified Cargo manifests for removed `[features]` entries.
+    pub check_removed_features: bool,
+    /// Skip macro-internal symbols whose identifier or module starts with `__`.
+    pub skip_macro_internals: bool,
+    /// Verify via the forge API that at least one non-closing tracking reference resolves
+    /// to an open issue. When false, checks syntactically offline.
+    pub verify_references: bool,
+    /// Additional repositories (`owner/repo`) whose open issues satisfy tracking verification.
+    pub reference_repos: Vec<String>,
+}
+
+impl Default for HiddenCapabilityOrphanGate {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            severity: Severity::Error,
+            exempt_paths: Vec::new(),
+            manifests: vec!["**/Cargo.toml".to_string()],
+            check_removed_features: true,
+            skip_macro_internals: true,
+            verify_references: false,
+            reference_repos: Vec::new(),
+        }
+    }
+}
+
 impl Gates {
     pub fn settings(&self, id: &str) -> Option<&dyn GateSettings> {
         Some(match id {
@@ -3259,6 +3407,8 @@ impl Gates {
             "visual-evidence" => &self.visual_evidence,
             "invented-names" => &self.invented_names,
             "doc-staleness" => &self.doc_staleness,
+            "prereg-sanity" => &self.prereg_sanity,
+            "hidden-capability-orphan" => &self.hidden_capability_orphan,
             _ => return None,
         })
     }

@@ -30,6 +30,8 @@ fn dogfood_config_loads_with_every_available_gate_on() {
             // On in this repository at `warning`, its default, until its replay (#1090).
             || gate.id == "invented-names"
             || gate.id == "doc-staleness"
+            || gate.id == "prereg-sanity"
+            || gate.id == "hidden-capability-orphan"
         {
             continue;
         }
@@ -331,6 +333,8 @@ name = "my-test-proj"
             || g.id == "visual-evidence"
             || g.id == "invented-names"
             || g.id == "doc-staleness"
+            || g.id == "prereg-sanity"
+            || g.id == "hidden-capability-orphan"
         {
             assert!(
                 !cfg.gates.settings(g.id).unwrap().enabled(),
@@ -782,6 +786,8 @@ const DEFAULTS_SNAPSHOT: &[(&str, bool, Severity)] = &[
     ("visual-evidence", false, Severity::Error),
     ("invented-names", false, Severity::Warning),
     ("doc-staleness", false, Severity::Warning),
+    ("prereg-sanity", false, Severity::Error),
+    ("hidden-capability-orphan", false, Severity::Error),
 ];
 
 #[test]

@@ -68,6 +68,7 @@ Discipline deserializes `discipline.toml` strictly: an unknown key, an unknown o
 | `audit.waiver_density_rise` | integer | `0` | Waiver-density tripwire: when the waivers per changed file (directives and inline markers) of the newest changes rose this many times in a row, `audit` exits 1 with a policy failure. 0 switches it off (default: 0) |
 | `directives.allow_hidden` | boolean | `false` | Allow directives hidden inside HTML comments &lt;!-- --&gt; (default: false) |
 | `directives.allowed_override_actors` | list | `[]` | Actors authorized to apply overrides even when fail_on_overrides is true, and the reviewers whose approval require_approval accepts (default: []) |
+| `directives.approval_required_directives` | list | `[]` | Specific directive names (e.g. allow-prereg-edit, allow-hidden-api) whose applied overrides require an approving review of the head commit by an allowed_override_actors member other than the author, even when require_approval is false (default: []) |
 | `directives.degrade_offline` | boolean | `true` | On a push event, continue with a named note when the merged-pr-body lookup fails, the finding it might have lifted standing, instead of stopping with exit 2 (default: true; set false to make the review record a hard requirement) |
 | `directives.fail_on_overrides` | boolean | `false` | Treat the overrides a change writes as failures requiring human sign-off: every PR-body / commit-body directive, and the inline markers on the lines it adds or modifies. Markers already in the tree stay applied and are not counted (default: false) |
 | `directives.max_inline_overrides` | integer | *(per entry)* | Most inline exemption markers one change may write: those on the lines it adds or modifies, and in the pull request body. Markers already in the tree stay applied and are not counted (default: unset, no cap) |
@@ -110,7 +111,11 @@ Discipline deserializes `discipline.toml` strictly: an unknown key, an unknown o
 | `gates.bench-regression.exempt_arms` | list | `[]` | Benchmark arms exempted from regression checks: exact name, the name as the benchmark prints it (`map_get random` matches `map_get/random`), a glob (`*.heap.*`), a trailing-`*` prefix, or a `::`/`/` path suffix. An entry matching no arm in the run is an error. |
 | `gates.bench-regression.exempt_paths` | list | *(6 entries)* | File path globs exempted from this gate |
 | `gates.bench-regression.head_file` | string | *(unset)* | In-job head benchmark result file path for dual-file regression checks |
+| `gates.bench-regression.ignore_cache_sim_on_unchanged_ir` | boolean | `false` | When true, simulated Callgrind cache-miss shifts (D1mr, D1mw, DLmr, DLmw, I1mr, ILmr) on an arm whose deterministic instruction count (Ir) is unchanged are recorded as notes rather than regressions (default: false) |
 | `gates.bench-regression.max_noise_cv` | number | *(unset)* | Maximum acceptable coefficient of variation (std_dev / mean) |
+| `gates.bench-regression.min_abs_cache_miss_delta` | integer | *(unset)* | Minimum absolute simulated cache-miss delta (head - base) required before a cache-miss counter regression fails; smaller shifts are recorded as notes |
+| `gates.bench-regression.min_abs_delta` | integer | *(unset)* | Minimum absolute discrete counter delta (head - base) required before a discrete counter regression fails; smaller shifts are recorded as notes |
+| `gates.bench-regression.min_abs_ir_per_op` | number | *(unset)* | Minimum absolute Ir increase per operation ((head_ir - base_ir) / ops) required when an arm supplies ops; smaller shifts are recorded as notes |
 | `gates.bench-regression.mode` | string | `"version-vs-version"` | Evaluation mode: `version-vs-version` compares base and head artifacts of the same arms (preferred when the old version can be built in the same run); `paired-ratio` compares a ratio of two arms measured in the same interleaved rounds against a committed ratio baseline (when building the old version is impractical). The two are not interchangeable. |
 | `gates.bench-regression.noise_floor_pct` | number | `0.5` | Noise floor percentage (default: 0.5%) |
 | `gates.bench-regression.noise_margin_pct` | number | *(unset)* | Configurable noise margin added to tolerance_pct |
@@ -265,6 +270,14 @@ Discipline deserializes `discipline.toml` strictly: an unknown key, an unknown o
 | `gates.harness-tampering.enabled` | boolean | `true` | Whether this gate is active |
 | `gates.harness-tampering.exempt_paths` | list | `[]` | File path globs exempted from this gate |
 | `gates.harness-tampering.severity` | string | `"error"` | Violation severity: error (blocking, exit 1), warning (non-blocking), or note (informational). |
+| `gates.hidden-capability-orphan.check_removed_features` | boolean | `true` | Check modified Cargo manifests for removed [features] entries (default: true) |
+| `gates.hidden-capability-orphan.enabled` | boolean | `false` | Whether this gate is active |
+| `gates.hidden-capability-orphan.exempt_paths` | list | `[]` | File path globs exempted from this gate |
+| `gates.hidden-capability-orphan.manifests` | list | `["**/Cargo.toml"]` | Manifest file globs inspected for removed [features] entries (default: ["**/Cargo.toml"]) |
+| `gates.hidden-capability-orphan.reference_repos` | list | `[]` | Additional repositories (owner/repo) whose open issues satisfy tracking verification |
+| `gates.hidden-capability-orphan.severity` | string | `"error"` | Violation severity: error (blocking, exit 1), warning (non-blocking), or note (informational). |
+| `gates.hidden-capability-orphan.skip_macro_internals` | boolean | `true` | Skip macro-internal symbols whose identifier or enclosing module starts with __ (default: true) |
+| `gates.hidden-capability-orphan.verify_references` | boolean | `false` | Verify via the forge API that at least one non-closing tracking reference resolves to an open issue (default: false) |
 | `gates.ignored-tests.approved_predicates` | list | `[]` | Conditional ignore predicates (e.g. miri) approved by policy |
 | `gates.ignored-tests.ci_skip_severity` | string | *(the gate's `severity`)* | Severity for skips conditioned on CI environment variables (defaults to gate severity) |
 | `gates.ignored-tests.enabled` | boolean | `true` | Whether this gate is active |
@@ -338,6 +351,13 @@ Discipline deserializes `discipline.toml` strictly: an unknown key, an unknown o
 | `gates.pr-checklist.exempt_paths` | list | `[]` | File path globs exempted from this gate |
 | `gates.pr-checklist.require_declared_surfaces` | boolean | `false` | A pull-request body without a `Touched surfaces` section declares no surface, so every boundary file the change touches (a workflow, a build hook, a lockfile, the configuration) is reported as undeclared (default: false: the declared-surface contract applies to a body that has the section) |
 | `gates.pr-checklist.severity` | string | `"error"` | Violation severity: error (blocking, exit 1), warning (non-blocking), or note (informational). |
+| `gates.prereg-sanity.check_commit_order` | boolean | `true` | Verify that pre-registration sections are committed before evaluation outcomes or result artifacts (default: true) |
+| `gates.prereg-sanity.enabled` | boolean | `false` | Whether this gate is active |
+| `gates.prereg-sanity.exempt_paths` | list | `[]` | File path globs exempted from this gate |
+| `gates.prereg-sanity.paths` | list | *(4 entries)* | Globs of pre-registration and methodology Markdown files inspected for symmetric two-sided bounds and commit-order inversions |
+| `gates.prereg-sanity.result_paths` | list | *(5 entries)* | Globs of benchmark or evaluation result artifacts checked for commit-order inversions against pre-registration sections |
+| `gates.prereg-sanity.section_headings` | list | *(11 entries)* | Section headings designating pre-registration bounds, gates, or falsifiers |
+| `gates.prereg-sanity.severity` | string | `"error"` | Violation severity: error (blocking, exit 1), warning (non-blocking), or note (informational). |
 | `gates.provenance-tags.check_intervals` | boolean | `true` | Check published wall-clock ratios for confidence intervals or explicit qualifiers |
 | `gates.provenance-tags.check_mechanisms` | boolean | `true` | Check for mechanism claims without hardware counter evidence or explicit hypothesis qualifiers |
 | `gates.provenance-tags.check_paired_figures` | boolean | `true` | Check paired figures for shared workload IDs or differentiation tags |
@@ -936,6 +956,9 @@ Where a gate's subject is a keyword (`allow-unsafe`, `allow-msrv`, `allow-miri`,
 | `allow-uncovered:` / `discipline:allow(changed-line-coverage)` / `allow(changed-line-coverage)` | `changed-line-coverage` | The changed source file whose uncovered lines are accepted |
 | `allow-visual-evidence:` / `discipline:allow(visual-evidence)` / `allow(visual-evidence)` | `visual-evidence` | `before` (the Before image) or `after` (the visual evidence as a whole) |
 | `review-scheduled:` | `doc-staleness` | A registered rule's `path`, then the scheduled review date (`YYYY-MM-DD`): after the head commit's date and no more than `max_age_days` after it |
+| `allow-two-sided-bound:` | `prereg-sanity` | Pre-registration file path (every finding in the file) or `path:line` (that finding only), plus equivalence-test rationale |
+| `allow-prereg-edit:` | `prereg-sanity` | Pre-registration file path (every finding in the file) or `path:line` (that finding only), plus amendment rationale |
+| `allow-hidden-api:` / `discipline:allow(hidden-capability-orphan)` / `allow(hidden-capability-orphan)` | `hidden-capability-orphan` | Hidden public item name, Cargo feature name, or file path, plus non-empty rationale |
 
 ### Inline Line Exemptions
 

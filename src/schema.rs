@@ -90,6 +90,8 @@ pub fn generate_schema() -> Value {
             "visual-evidence" => "#/$defs/VisualEvidenceGate",
             "invented-names" => "#/$defs/InventedNamesGate",
             "doc-staleness" => "#/$defs/DocStalenessGate",
+            "prereg-sanity" => "#/$defs/PreregSanityGate",
+            "hidden-capability-orphan" => "#/$defs/HiddenCapabilityOrphanGate",
             _ => "#/$defs/BasicGate",
         };
         let desc = gate_info(g.id).map(|info| info.summary).unwrap_or("");
@@ -200,6 +202,10 @@ pub fn generate_schema() -> Value {
                     "require_approval": {
                         "type": "boolean",
                         "description": "PR-body / commit-body overrides fail the run until the forge shows an approving review of the head commit by an allowed_override_actors member other than the author (default: false)"
+                    },
+                    "approval_required_directives": {
+                        "$ref": "#/$defs/StringListOrReset",
+                        "description": "Specific directive names (e.g. allow-prereg-edit, allow-hidden-api) whose applied overrides require an approving review of the head commit by an allowed_override_actors member other than the author, even when require_approval is false (default: [])"
                     }
                 }
             },
@@ -437,7 +443,11 @@ pub fn generate_schema() -> Value {
                 },
                 "mode": { "type": "string", "enum": ["version-vs-version", "paired-ratio"], "description": "Evaluation mode: `version-vs-version` compares base and head artifacts of the same arms (preferred when the old version can be built in the same run); `paired-ratio` compares a ratio of two arms measured in the same interleaved rounds against a committed ratio baseline (when building the old version is impractical). The two are not interchangeable." },
                 "ratio_baseline": { "type": "string", "description": "Committed paired-ratio baseline (`discipline-bench-ratio-baseline/v1`), produced by `discipline bench derive`. Read from the base ref, never from head; loosening it needs a scoped `allow-regression: <path>` directive." },
-                "ratio_tolerance_pct": { "type": "number", "description": "Optional minimum paired-ratio threshold in percent. It only widens a derived floor; configured for an axis with no derived floor, it is a configuration error." }
+                "ratio_tolerance_pct": { "type": "number", "description": "Optional minimum paired-ratio threshold in percent. It only widens a derived floor; configured for an axis with no derived floor, it is a configuration error." },
+                "ignore_cache_sim_on_unchanged_ir": { "type": "boolean", "description": "When true, simulated Callgrind cache-miss shifts (D1mr, D1mw, DLmr, DLmw, I1mr, ILmr) on an arm whose deterministic instruction count (Ir) is unchanged are recorded as notes rather than regressions (default: false)" },
+                "min_abs_cache_miss_delta": { "type": "integer", "minimum": 0, "description": "Minimum absolute simulated cache-miss delta (head - base) required before a cache-miss counter regression fails; smaller shifts are recorded as notes" },
+                "min_abs_delta": { "type": "integer", "minimum": 0, "description": "Minimum absolute discrete counter delta (head - base) required before a discrete counter regression fails; smaller shifts are recorded as notes" },
+                "min_abs_ir_per_op": { "type": "number", "minimum": 0, "description": "Minimum absolute Ir increase per operation ((head_ir - base_ir) / ops) required when an arm supplies ops; smaller shifts are recorded as notes" }
             })),
             "MeasurementJob": {
                 "type": "object",
@@ -787,6 +797,19 @@ pub fn generate_schema() -> Value {
                         }
                     }
                 }
+            })),
+            "PreregSanityGate": gate_table(json!({
+                "paths": { "$ref": "#/$defs/StringListOrReset", "description": "Globs of pre-registration and methodology Markdown files inspected for symmetric two-sided bounds and commit-order inversions" },
+                "section_headings": { "$ref": "#/$defs/StringListOrReset", "description": "Section headings designating pre-registration bounds, gates, or falsifiers" },
+                "result_paths": { "$ref": "#/$defs/StringListOrReset", "description": "Globs of benchmark or evaluation result artifacts checked for commit-order inversions against pre-registration sections" },
+                "check_commit_order": { "type": "boolean", "description": "Verify that pre-registration sections are committed before evaluation outcomes or result artifacts (default: true)" }
+            })),
+            "HiddenCapabilityOrphanGate": gate_table(json!({
+                "manifests": { "$ref": "#/$defs/StringListOrReset", "description": "Manifest file globs inspected for removed [features] entries (default: [\"**/Cargo.toml\"])" },
+                "check_removed_features": { "type": "boolean", "description": "Check modified Cargo manifests for removed [features] entries (default: true)" },
+                "skip_macro_internals": { "type": "boolean", "description": "Skip macro-internal symbols whose identifier or enclosing module starts with __ (default: true)" },
+                "verify_references": { "type": "boolean", "description": "Verify via the forge API that at least one non-closing tracking reference resolves to an open issue (default: false)" },
+                "reference_repos": { "$ref": "#/$defs/StringListOrReset", "description": "Additional repositories (owner/repo) whose open issues satisfy tracking verification" }
             }))
         }
     })

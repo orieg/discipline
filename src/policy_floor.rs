@@ -268,8 +268,19 @@ pub fn stricter_directives(
     };
     out.max_overrides = lower(in_force.max_overrides, base.max_overrides);
     out.max_inline_overrides = lower(in_force.max_inline_overrides, base.max_inline_overrides);
-    if base.require_approval {
-        out.require_approval = true;
+    for req in &base.approval_required_directives {
+        if !out
+            .approval_required_directives
+            .iter()
+            .any(|x| x.trim().eq_ignore_ascii_case(req.trim()))
+        {
+            out.approval_required_directives.push(req.clone());
+        }
+    }
+    if base.require_approval || !base.approval_required_directives.is_empty() {
+        if base.require_approval {
+            out.require_approval = true;
+        }
         out.allowed_override_actors = base.allowed_override_actors.clone();
     }
     out.fail_on_overrides |= base.fail_on_overrides;

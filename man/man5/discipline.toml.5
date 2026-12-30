@@ -329,6 +329,12 @@ a flag or configuration key a document gives a tool that the tool's declared sur
 .TP
 .B [gates.doc-staleness]
 a registered document with no qualifying edit within max_age_days of the head commit (hygiene; default: off; languages: any)
+.TP
+.B [gates.prereg-sanity]
+reject symmetric two\-sided tolerance bounds and commit\-order inversions in pre\-registration documents (research; default: off; languages: markdown)
+.TP
+.B [gates.hidden-capability-orphan]
+newly hidden Rust public items and removed Cargo features must link an open tracking issue (research; default: off; languages: Rust, Cargo.toml)
 .\" /generated
 
 .SH OVERRIDE DIRECTIVES

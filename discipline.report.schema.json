@@ -342,6 +342,21 @@
               },
               "type": "array"
             },
+            "cargo_features_removed": {
+              "description": "`[features]` entries removed across modified `Cargo.toml` manifests, sorted",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "closing_issues_without_code": {
+              "description": "Issue numbers closed by the change (`Closes #N`, `Fixes #N`, `Resolves #N`) when zero production code files changed, sorted",
+              "items": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": "array"
+            },
             "directive_kinds": {
               "description": "Their names, lower case, each once, sorted",
               "items": {
@@ -351,6 +366,11 @@
             },
             "directives": {
               "description": "Directives the run read from the change, whether or not they lifted anything",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "doc_hidden_pub_items_added": {
+              "description": "Newly added or newly demoted `#[doc(hidden)] pub` items across non-test Rust files",
               "minimum": 0,
               "type": "integer"
             },
@@ -370,7 +390,10 @@
             "directive_kinds",
             "inline_markers_added",
             "inline_markers_removed",
-            "authority_files"
+            "authority_files",
+            "closing_issues_without_code",
+            "doc_hidden_pub_items_added",
+            "cargo_features_removed"
           ],
           "type": "object"
         },

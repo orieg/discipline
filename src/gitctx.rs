@@ -41,6 +41,14 @@ impl CommitDetail {
     }
 }
 
+/// One first-parent commit step between merge-base and `HEAD`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstParentStep {
+    pub sha: String,
+    pub parent_sha: Option<String>,
+    pub changed_paths: Vec<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ChangedFile {
     pub path: String,
@@ -1781,6 +1789,87 @@ impl GitCtx {
             out.push(CommitDetail::of(&self.repo.find_commit(oid)?));
         }
         Ok(out)
+    }
+
+    /// First-parent commits between merge-base and `HEAD` in chronological (oldest-first)
+    /// order. Empty when staged or when `HEAD` has no commits past the base.
+    pub fn first_parent_commits_with_changed_paths(&self) -> Result<Vec<FirstParentStep>> {
+        let (Some(base), false) = (self.base, self.staged) else {
+            return Ok(Vec::new());
+        };
+        let Ok(head_ref) = self.repo.head() else {
+            return Ok(Vec::new());
+        };
+        let mut cur = head_ref.peel_to_commit()?;
+        let mut chain = Vec::new();
+        while cur.id() != base {
+            if self.is_reachable_from_base(&cur.id().to_string())? {
+                break;
+            }
+            let parent = if cur.parent_count() > 0 {
+                Some(cur.parent(0)?)
+            } else {
+                None
+            };
+            let parent_tree = match &parent {
+                Some(p) => Some(p.tree()?),
+                None => None,
+            };
+            let cur_tree = cur.tree()?;
+            let mut opts = read_only_diff_options();
+            let diff = self.repo.diff_tree_to_tree(
+                parent_tree.as_ref(),
+                Some(&cur_tree),
+                Some(&mut opts),
+            )?;
+            let mut paths = BTreeSet::new();
+            for delta in diff.deltas() {
+                if let Some(p) = delta.new_file().path().and_then(|p| p.to_str()) {
+                    paths.insert(p.to_string());
+                }
+                if let Some(p) = delta.old_file().path().and_then(|p| p.to_str()) {
+                    paths.insert(p.to_string());
+                }
+            }
+            chain.push(FirstParentStep {
+                sha: cur.id().to_string(),
+                parent_sha: parent.as_ref().map(|p| p.id().to_string()),
+                changed_paths: paths.into_iter().collect(),
+            });
+            let Some(next) = parent else {
+                break;
+            };
+            cur = next;
+        }
+        chain.reverse();
+        Ok(chain)
+    }
+
+    /// Tracked paths modified or added in the working tree / index relative to `HEAD`.
+    pub fn dirty_paths_from_head(&self) -> Result<Vec<String>> {
+        let head_tree = match self.repo.head() {
+            Ok(h) => Some(h.peel_to_tree()?),
+            Err(_) => None,
+        };
+        let mut opts = read_only_diff_options();
+        let diff = if self.staged {
+            let index = self.repo.index()?;
+            self.repo
+                .diff_tree_to_index(head_tree.as_ref(), Some(&index), Some(&mut opts))?
+        } else {
+            self.repo
+                .diff_tree_to_workdir_with_index(head_tree.as_ref(), Some(&mut opts))?
+        };
+        let mut paths = BTreeSet::new();
+        for delta in diff.deltas() {
+            if delta.status() == Delta::Deleted {
+                continue;
+            }
+            if let Some(p) = delta.new_file().path().and_then(|p| p.to_str()) {
+                paths.insert(p.to_string());
+            }
+        }
+        Ok(paths.into_iter().collect())
     }
 
     /// Returns the HEAD commit subject (`%s`), if available.

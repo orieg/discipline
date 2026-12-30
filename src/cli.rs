@@ -790,6 +790,7 @@ pub enum SuiteChoice {
     Quality,
     Verification,
     Bench,
+    Research,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
