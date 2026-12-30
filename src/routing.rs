@@ -222,15 +222,11 @@ pub fn is_production_code_path(
             return false;
         }
     }
-    if crate::ast::functions::test_path(normalized)
+    !(crate::ast::functions::test_path(normalized)
         || crate::ast::functions::declared_test_path(normalized, declared_test_paths)
         || registry
             .find_pack(normalized)
-            .is_some_and(|p| p.is_test_path(normalized))
-    {
-        return false;
-    }
-    true
+            .is_some_and(|p| p.is_test_path(normalized)))
 }
 
 fn change_word(kind: &ChangeKind) -> &'static str {
