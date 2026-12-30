@@ -228,11 +228,21 @@ impl ContinuousEstimate {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiscreteMetric {
     pub count: u64,
+    /// Optional operation count reported by the benchmark artifact itself, used for
+    /// `min_abs_ir_per_op` noise-floor checks.
+    pub ops: Option<u64>,
 }
 
 impl DiscreteMetric {
     pub fn new(count: u64) -> Self {
-        Self { count }
+        Self { count, ops: None }
+    }
+
+    pub fn with_ops(count: u64, ops: Option<u64>) -> Self {
+        Self {
+            count,
+            ops: ops.filter(|&n| n > 0),
+        }
     }
 
     /// Compute exact percentage delta: `((head - base) / base) * 100.0`.

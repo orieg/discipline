@@ -1719,6 +1719,18 @@ pub struct BenchRegressionGate {
     /// Optional minimum paired-ratio threshold in percent. It only ever widens a derived
     /// floor; configured for an axis the baseline has no derived floor for, it is an error.
     pub ratio_tolerance_pct: Option<f64>,
+    /// When set and a discrete instruction counter (`Ir`) artifact carries a positive `ops`
+    /// count, regressions with `(head_ir - base_ir) / ops <= min_abs_ir_per_op` downgrade
+    /// to a warning instead of failing at error severity.
+    #[serde(default)]
+    pub min_abs_ir_per_op: Option<f64>,
+    /// When true, simulated cache-miss counter (`D1mr`, `D1mw`, `DLmr`, `DLmw`, `I1mr`, `ILmr`)
+    /// regressions on an arm whose paired `Ir` counter is parsed on both sides and strictly
+    /// equal (`ir_base == ir_head`) downgrade to a warning with an advisory note rather than
+    /// failing at error severity. Fails closed (keeps configured severity) if no paired `Ir`
+    /// counter is present.
+    #[serde(default)]
+    pub warn_only_cache_sim_on_unchanged_ir: bool,
 }
 
 /// Evaluation mode of the `bench-regression` gate.
@@ -1785,6 +1797,8 @@ impl Default for BenchRegressionGate {
             mode: BenchMode::VersionVsVersion,
             ratio_baseline: None,
             ratio_tolerance_pct: None,
+            min_abs_ir_per_op: None,
+            warn_only_cache_sim_on_unchanged_ir: false,
         }
     }
 }

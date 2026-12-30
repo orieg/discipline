@@ -112,6 +112,7 @@ Discipline deserializes `discipline.toml` strictly: an unknown key, an unknown o
 | `gates.bench-regression.exempt_paths` | list | *(6 entries)* | File path globs exempted from this gate |
 | `gates.bench-regression.head_file` | string | *(unset)* | In-job head benchmark result file path for dual-file regression checks |
 | `gates.bench-regression.max_noise_cv` | number | *(unset)* | Maximum acceptable coefficient of variation (std_dev / mean) |
+| `gates.bench-regression.min_abs_ir_per_op` | number | *(unset)* | When an Ir benchmark artifact reports positive ops, downgrade regressions with (head_ir - base_ir) / ops &lt;= min_abs_ir_per_op to warning |
 | `gates.bench-regression.mode` | string | `"version-vs-version"` | Evaluation mode: `version-vs-version` compares base and head artifacts of the same arms (preferred when the old version can be built in the same run); `paired-ratio` compares a ratio of two arms measured in the same interleaved rounds against a committed ratio baseline (when building the old version is impractical). The two are not interchangeable. |
 | `gates.bench-regression.noise_floor_pct` | number | `0.5` | Noise floor percentage (default: 0.5%) |
 | `gates.bench-regression.noise_margin_pct` | number | *(unset)* | Configurable noise margin added to tolerance_pct |
@@ -122,6 +123,7 @@ Discipline deserializes `discipline.toml` strictly: an unknown key, an unknown o
 | `gates.bench-regression.require_sourced_override` | boolean | `false` | Require allow-regression reasons to cite a CI run URL or artifact path and name the arms. Every citation is also checked for freshness: a cited run must have completed, reached its regression guard, and measured a commit reachable from the head; a cited data artifact must post-date the branch's newest change under `citation_source_paths`. A citation that cannot be checked (no `gh`, unauthenticated, rate limited) is reported by name and leaves the gate armed. |
 | `gates.bench-regression.severity` | string | `"warning"` | Violation severity: error (blocking, exit 1), warning (non-blocking), or note (informational). |
 | `gates.bench-regression.tolerance_pct` | number | `0.5` | Maximum allowed regression percentage |
+| `gates.bench-regression.warn_only_cache_sim_on_unchanged_ir` | boolean | `false` | Downgrade simulated cache-miss regressions to warning when paired Ir is parsed on both sides and strictly unchanged; fails closed if paired Ir is absent (default: false) |
 | `gates.build-hooks.enabled` | boolean | `true` | Whether this gate is active |
 | `gates.build-hooks.exempt_paths` | list | `[]` | File path globs exempted from this gate |
 | `gates.build-hooks.severity` | string | `"error"` | Violation severity: error (blocking, exit 1), warning (non-blocking), or note (informational). |

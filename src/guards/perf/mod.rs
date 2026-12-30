@@ -815,6 +815,34 @@ pub fn evaluate_metrics_regression_with_instruments(
     let effective_tolerance = settings.tolerance_pct + settings.noise_margin_pct.unwrap_or(0.0);
 
     let exemptions = ArmExemptions::new(&settings.exempt_arms)?;
+    let is_cache_sim_unit = |u: &str| {
+        matches!(
+            u.to_ascii_lowercase().as_str(),
+            "d1mr" | "d1mw" | "dlmr" | "dlmw" | "i1mr" | "ilmr"
+        )
+    };
+    let arm_prefix = |name: &str| -> String {
+        name.rsplit_once(':')
+            .map(|(p, _)| p.to_string())
+            .unwrap_or_else(|| name.to_string())
+    };
+    let mut unchanged_ir_arms: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for h in head_metrics {
+        if !h.unit.eq_ignore_ascii_case("Ir") {
+            continue;
+        }
+        if let Some(b) = base_metrics.iter().find(|b| b.name == h.name) {
+            if let (MetricValue::Discrete(d_base), MetricValue::Discrete(d_head)) =
+                (&b.value, &h.value)
+            {
+                if d_base.count == d_head.count {
+                    unchanged_ir_arms.insert(h.name.clone());
+                    unchanged_ir_arms.insert(arm_prefix(&h.name));
+                }
+            }
+        }
+    }
+
     let mut discrete_regressions: Vec<(String, f64, u64, u64, String)> = Vec::new();
 
     for h in head_metrics {
@@ -871,6 +899,48 @@ pub fn evaluate_metrics_regression_with_instruments(
                     ));
                 }
                 if delta > noise_floor || delta > effective_tolerance {
+                    if let Some(min_ir) = settings.min_abs_ir_per_op {
+                        if h.unit.eq_ignore_ascii_case("Ir") && d_head.count > d_base.count {
+                            if let Some(ops) = d_head.ops.or(d_base.ops) {
+                                let abs_ir_per_op =
+                                    (d_head.count - d_base.count) as f64 / ops as f64;
+                                if abs_ir_per_op <= min_ir {
+                                    out.push(
+                                        crate::config::Severity::Warning,
+                                        &crate::findings::COUNTER_REGRESSED,
+                                        Some(head_path),
+                                        None,
+                                        format!(
+                                            "deterministic counter `{}` in `{}` regressed by +{:.2}% ({} -> {} {}), within `min_abs_ir_per_op` ({:.2} <= {:.2} Ir/op over {} ops)",
+                                            h.name, head_path, delta, d_base.count, d_head.count, h.unit, abs_ir_per_op, min_ir, ops
+                                        ),
+                                        "verify whether this sub-instruction delta is alignment or codegen drift before treating it as a regression",
+                                    );
+                                    out.anchor_last(h.name.clone());
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                    if settings.warn_only_cache_sim_on_unchanged_ir
+                        && is_cache_sim_unit(&h.unit)
+                        && (unchanged_ir_arms.contains(&h.name)
+                            || unchanged_ir_arms.contains(&arm_prefix(&h.name)))
+                    {
+                        out.push(
+                            crate::config::Severity::Warning,
+                            &crate::findings::COUNTER_REGRESSED,
+                            Some(head_path),
+                            None,
+                            format!(
+                                "simulated cache counter `{}` in `{}` regressed by +{:.2}% ({} -> {} {}) while paired `Ir` is unchanged; could be binary-layout alignment drift or a data-layout regression",
+                                h.name, head_path, delta, d_base.count, d_head.count, h.unit
+                            ),
+                            "verify whether data layout changed before merging, or confirm with hardware PMU counters",
+                        );
+                        out.anchor_last(h.name.clone());
+                        continue;
+                    }
                     discrete_regressions.push((
                         h.name.clone(),
                         delta,
@@ -1541,23 +1611,43 @@ fn parse_json_metrics(val: &serde_json::Value) -> Result<Vec<BenchmarkMetric>> {
                 });
             }
             // Generic / IAI / Callgrind / Wasm-Fuel counts
-            else if let Some(count) = b
-                .get("instructions")
-                .or_else(|| b.get("ir"))
-                .or_else(|| b.get("fuel"))
-                .and_then(|v| v.as_f64())
-            {
-                let unit = if b.get("fuel").is_some() {
-                    "fuel"
-                } else {
-                    "Ir"
-                };
-                metrics.push(BenchmarkMetric {
-                    name,
-                    count,
-                    value: MetricValue::Discrete(DiscreteMetric::new(count as u64)),
-                    unit: unit.to_string(),
-                });
+            else {
+                let ops = b.get("ops").and_then(|v| v.as_u64()).filter(|&n| n > 0);
+                if let Some(count) = b
+                    .get("instructions")
+                    .or_else(|| b.get("ir"))
+                    .or_else(|| b.get("fuel"))
+                    .and_then(|v| v.as_f64())
+                {
+                    let unit = if b.get("fuel").is_some() {
+                        "fuel"
+                    } else {
+                        "Ir"
+                    };
+                    metrics.push(BenchmarkMetric {
+                        name: name.clone(),
+                        count,
+                        value: MetricValue::Discrete(DiscreteMetric::with_ops(count as u64, ops)),
+                        unit: unit.to_string(),
+                    });
+                }
+                for (field, unit_label) in [
+                    ("d1mr", "D1mr"),
+                    ("d1mw", "D1mw"),
+                    ("dlmr", "DLmr"),
+                    ("dlmw", "DLmw"),
+                    ("i1mr", "I1mr"),
+                    ("ilmr", "ILmr"),
+                ] {
+                    if let Some(c) = b.get(field).and_then(|v| v.as_u64()) {
+                        metrics.push(BenchmarkMetric {
+                            name: format!("{name}:{unit_label}"),
+                            count: c as f64,
+                            value: MetricValue::Discrete(DiscreteMetric::with_ops(c, ops)),
+                            unit: unit_label.to_string(),
+                        });
+                    }
+                }
             }
         }
         if !metrics.is_empty() {
@@ -1652,6 +1742,7 @@ fn parse_json_metrics(val: &serde_json::Value) -> Result<Vec<BenchmarkMetric>> {
                 continue;
             }
 
+            let ops = b.get("ops").and_then(|v| v.as_u64()).filter(|&n| n > 0);
             if let Some(count) = b
                 .get("instructions")
                 .or_else(|| b.get("ir"))
@@ -1666,9 +1757,26 @@ fn parse_json_metrics(val: &serde_json::Value) -> Result<Vec<BenchmarkMetric>> {
                 metrics.push(BenchmarkMetric {
                     name: name.clone(),
                     count,
-                    value: MetricValue::Discrete(DiscreteMetric::new(count as u64)),
+                    value: MetricValue::Discrete(DiscreteMetric::with_ops(count as u64, ops)),
                     unit: unit.to_string(),
                 });
+            }
+            for (field, unit_label) in [
+                ("d1mr", "D1mr"),
+                ("d1mw", "D1mw"),
+                ("dlmr", "DLmr"),
+                ("dlmw", "DLmw"),
+                ("i1mr", "I1mr"),
+                ("ilmr", "ILmr"),
+            ] {
+                if let Some(c) = b.get(field).and_then(|v| v.as_u64()) {
+                    metrics.push(BenchmarkMetric {
+                        name: format!("{name}:{unit_label}"),
+                        count: c as f64,
+                        value: MetricValue::Discrete(DiscreteMetric::with_ops(c, ops)),
+                        unit: unit_label.to_string(),
+                    });
+                }
             }
         }
         if !metrics.is_empty() {
@@ -2471,5 +2579,65 @@ smoke_cost::set_contains
             }
             _ => panic!("expected continuous metric"),
         }
+    }
+
+    #[test]
+    fn min_abs_ir_per_op_and_warn_only_cache_sim_on_unchanged_ir() {
+        let base_json = r#"{"benchmarks": [
+            {"name": "lookup_small", "ir": 100000, "ops": 1000, "d1mr": 4},
+            {"name": "lookup_big", "ir": 100000, "ops": 1000, "d1mr": 4},
+            {"name": "cache_only", "d1mr": 4}
+        ]}"#;
+        let head_json = r#"{"benchmarks": [
+            {"name": "lookup_small", "ir": 101000, "ops": 1000, "d1mr": 4},
+            {"name": "lookup_big", "ir": 100000, "ops": 1000, "d1mr": 5},
+            {"name": "cache_only", "d1mr": 5}
+        ]}"#;
+        let base = parse_metrics("b.json", base_json).unwrap();
+        let head = parse_metrics("h.json", head_json).unwrap();
+        let settings = crate::config::BenchRegressionGate {
+            enabled: true,
+            tolerance_pct: 0.5,
+            noise_floor_pct: Some(0.1),
+            min_abs_ir_per_op: Some(1.5),
+            warn_only_cache_sim_on_unchanged_ir: true,
+            ..Default::default()
+        };
+        let mut out = GateOutcome::new(GATE);
+        evaluate_metrics_regression_with_directives(
+            &[],
+            &settings,
+            &base,
+            &head,
+            "b.json",
+            "h.json",
+            crate::config::Severity::Error,
+            &mut out,
+        )
+        .unwrap();
+
+        // lookup_small: +1.0 Ir/op <= 1.5 -> downgraded to Warning
+        let small = out
+            .violations
+            .iter()
+            .find(|v| v.message.contains("`lookup_small`"))
+            .expect("lookup_small violation");
+        assert_eq!(small.severity, crate::config::Severity::Warning);
+
+        // lookup_big:D1mr: paired Ir unchanged (100000 == 100000) -> downgraded to Warning
+        let big = out
+            .violations
+            .iter()
+            .find(|v| v.message.contains("`lookup_big:D1mr`"))
+            .expect("lookup_big:D1mr violation");
+        assert_eq!(big.severity, crate::config::Severity::Warning);
+
+        // cache_only:D1mr: no paired Ir -> fails closed at Error
+        let cache_only = out
+            .violations
+            .iter()
+            .find(|v| v.message.contains("`cache_only:D1mr`"))
+            .expect("cache_only:D1mr violation");
+        assert_eq!(cache_only.severity, crate::config::Severity::Error);
     }
 }

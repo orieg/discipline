@@ -118,6 +118,7 @@ pub const KEY_DIRECTIONS: &[(&str, Direction)] = &[
     ("tolerance_pct", Direction::Tolerance),
     ("ratio_tolerance_pct", Direction::Tolerance),
     ("noise_floor_pct", Direction::Tolerance),
+    ("min_abs_ir_per_op", Direction::Tolerance),
     ("noise_margin_pct", Direction::Tolerance),
     ("advisory_pct", Direction::Tolerance),
     ("max_noise_cv", Direction::Tolerance),
@@ -143,6 +144,10 @@ pub const KEY_DIRECTIONS: &[(&str, Direction)] = &[
     ("allow_zero", Direction::LooserWhenTrue),
     ("diff_only", Direction::LooserWhenTrue),
     ("allow_cross_host", Direction::LooserWhenTrue),
+    (
+        "warn_only_cache_sim_on_unchanged_ir",
+        Direction::LooserWhenTrue,
+    ),
     ("allow_wildcards", Direction::LooserWhenTrue),
     ("allow_increase", Direction::LooserWhenTrue),
     // Booleans where `false` switches a check off.
