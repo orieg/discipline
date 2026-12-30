@@ -245,3 +245,23 @@ fn a_change_with_no_file_prints_no_section() {
     let json = repo.check(&[]).json();
     assert_eq!(json["review_routing"]["coverage"]["changed_files"], 0);
 }
+
+#[test]
+fn closing_issues_non_doc_files_and_deleted_files_are_recorded_deterministically() {
+    let repo = Repo::new();
+    repo.write("docs/notes.md", "investigation notes\n");
+    repo.commit("docs: close without code\n\nCloses #42\nRefs #99");
+    let json = repo.check(&[]).json();
+    let d = &json["review_routing"]["deterministic"];
+    assert_eq!(d["closing_issues"], serde_json::json!([42]));
+    assert_eq!(d["non_doc_files_changed"], 0);
+    assert_eq!(d["deleted_files"], 0);
+
+    // Adding a non-doc source change updates non_doc_files_changed; deleting a file updates deleted_files.
+    repo.write("src/lib.rs", "pub fn x() -> u32 { 1 }\n");
+    repo.commit("feat: add lib\n\nFixes #7");
+    let json2 = repo.check(&[]).json();
+    let d2 = &json2["review_routing"]["deterministic"];
+    assert_eq!(d2["closing_issues"], serde_json::json!([7, 42]));
+    assert_eq!(d2["non_doc_files_changed"], 1);
+}

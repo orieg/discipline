@@ -342,6 +342,19 @@
               },
               "type": "array"
             },
+            "closing_issues": {
+              "description": "Issue numbers named with a closing keyword in the pull-request title/body or branch commits, sorted and deduplicated",
+              "items": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "deleted_files": {
+              "description": "Files deleted by the change",
+              "minimum": 0,
+              "type": "integer"
+            },
             "directive_kinds": {
               "description": "Their names, lower case, each once, sorted",
               "items": {
@@ -363,6 +376,11 @@
               "description": "Marker lines the base side had that the head side does not",
               "minimum": 0,
               "type": "integer"
+            },
+            "non_doc_files_changed": {
+              "description": "Changed files in the diff that are not documentation-only paths",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -370,7 +388,10 @@
             "directive_kinds",
             "inline_markers_added",
             "inline_markers_removed",
-            "authority_files"
+            "authority_files",
+            "closing_issues",
+            "non_doc_files_changed",
+            "deleted_files"
           ],
           "type": "object"
         },

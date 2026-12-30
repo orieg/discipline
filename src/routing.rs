@@ -61,6 +61,16 @@ pub struct Deterministic {
     pub inline_markers_removed: usize,
     /// Changed files that carry authority over the pipeline, in path order.
     pub authority_files: Vec<AuthorityFile>,
+    /// Issue numbers named with a closing keyword (`Closes #N`, `Fixes #N`, `Resolves #N`)
+    /// in the pull-request title/body or branch commits, sorted and deduplicated.
+    #[serde(default)]
+    pub closing_issues: Vec<u64>,
+    /// Changed files in the diff that are not documentation-only paths.
+    #[serde(default)]
+    pub non_doc_files_changed: usize,
+    /// Files deleted by the change.
+    #[serde(default)]
+    pub deleted_files: usize,
 }
 
 /// A changed file that governs how the change is built, checked or run.
@@ -257,8 +267,38 @@ pub fn compute(ctx: &Context) -> Result<Option<ReviewRouting>> {
     r.deterministic.directives = ctx.directives.len();
     r.deterministic.directive_kinds = kinds;
 
+    // Closing issue references across PR title/body and branch commits (offline).
+    let mut closing_issues: Vec<u64> = Vec::new();
+    let collect_closing = |text: &str, out: &mut Vec<u64>| {
+        for rf in crate::references::parse(text, crate::forge::ForgeKind::GitHub, &[]) {
+            if rf.closing && rf.number > 0 {
+                out.push(rf.number);
+            }
+        }
+    };
+    if let Some(title) = ctx.pr_title.as_deref() {
+        collect_closing(title, &mut closing_issues);
+    }
+    if let Some(body) = ctx.pr_body.as_deref() {
+        collect_closing(body, &mut closing_issues);
+    }
+    if let Ok(commits) = ctx.git.commits() {
+        for (_, msg) in commits {
+            collect_closing(&msg, &mut closing_issues);
+        }
+    }
+    closing_issues.sort_unstable();
+    closing_issues.dedup();
+    r.deterministic.closing_issues = closing_issues;
+
     let mut sites: Vec<(Surface, String, usize)> = Vec::new();
     for file in &changed {
+        if !crate::session::is_doc_only_path(&file.path) {
+            r.deterministic.non_doc_files_changed += 1;
+        }
+        if file.is_deleted() {
+            r.deterministic.deleted_files += 1;
+        }
         let surface = authority_surface(&file.path, ctx.config_path).or_else(|| {
             (file.old_path != file.path)
                 .then(|| authority_surface(&file.old_path, ctx.config_path))
@@ -370,6 +410,12 @@ impl ReviewRouting {
         }
         if !d.authority_files.is_empty() {
             rows.push(("authority files", d.authority_files.len().to_string()));
+        }
+        if !d.closing_issues.is_empty() {
+            rows.push(("closing issues", d.closing_issues.len().to_string()));
+        }
+        if d.deleted_files > 0 {
+            rows.push(("deleted files", d.deleted_files.to_string()));
         }
         rows
     }
@@ -631,6 +677,9 @@ impl ReviewRouting {
                 "inline_markers_added": self.deterministic.inline_markers_added,
                 "inline_markers_removed": self.deterministic.inline_markers_removed,
                 "authority_files": self.deterministic.authority_files.len(),
+                "closing_issues": self.deterministic.closing_issues.len(),
+                "non_doc_files_changed": self.deterministic.non_doc_files_changed,
+                "deleted_files": self.deterministic.deleted_files,
             },
             "heuristic": {
                 "capability_sites": self.heuristic.capability_sites.len(),

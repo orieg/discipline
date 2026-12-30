@@ -106,7 +106,7 @@ pub fn report_schema() -> Value {
                     "deterministic": {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["directives", "directive_kinds", "inline_markers_added", "inline_markers_removed", "authority_files"],
+                        "required": ["directives", "directive_kinds", "inline_markers_added", "inline_markers_removed", "authority_files", "closing_issues", "non_doc_files_changed", "deleted_files"],
                         "properties": {
                             "directives": { "type": "integer", "minimum": 0, "description": "Directives the run read from the change, whether or not they lifted anything" },
                             "directive_kinds": { "type": "array", "items": { "type": "string" }, "description": "Their names, lower case, each once, sorted" },
@@ -125,7 +125,10 @@ pub fn report_schema() -> Value {
                                         "change": { "enum": ["added", "modified", "deleted", "renamed"] }
                                     }
                                 }
-                            }
+                            },
+                            "closing_issues": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "Issue numbers named with a closing keyword in the pull-request title/body or branch commits, sorted and deduplicated" },
+                            "non_doc_files_changed": { "type": "integer", "minimum": 0, "description": "Changed files in the diff that are not documentation-only paths" },
+                            "deleted_files": { "type": "integer", "minimum": 0, "description": "Files deleted by the change" }
                         }
                     },
                     "heuristic": {
