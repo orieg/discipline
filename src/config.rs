@@ -743,6 +743,11 @@ pub struct DirectivesConfig {
     /// Directive overrides fail the run until the forge shows an approving review of the
     /// head commit by an `allowed_override_actors` member who is not the author.
     pub require_approval: bool,
+    /// Specific directive names whose use requires an approving review of the head commit
+    /// by an `allowed_override_actors` member who is not the author, even when
+    /// `require_approval` is false. Superseded when `require_approval = true`.
+    #[serde(default)]
+    pub approval_required_directives: Vec<String>,
     /// On a push event, when the `merged-pr-body` source cannot be read (forge
     /// unreachable, token without permission), continue with a named note (the finding
     /// the body might have lifted stands) instead of stopping with exit 2. Default true:
@@ -766,6 +771,7 @@ impl Default for DirectivesConfig {
             max_overrides: None,
             max_inline_overrides: None,
             require_approval: false,
+            approval_required_directives: Vec::new(),
             degrade_offline: true,
         }
     }
@@ -3587,6 +3593,18 @@ impl DisciplineConfig {
             .try_into()
             .context("discipline configuration failed schema validation")?;
         config.normalize();
+        let mut normalized_approval_directives =
+            Vec::with_capacity(config.directives.approval_required_directives.len());
+        for raw in &config.directives.approval_required_directives {
+            let trimmed = raw.trim();
+            let Some(spec) = crate::tokens::spec_for_directive(trimmed) else {
+                bail!("`directives.approval_required_directives` names unknown directive `{raw}`");
+            };
+            normalized_approval_directives.push(spec.canonical.to_string());
+        }
+        normalized_approval_directives.sort();
+        normalized_approval_directives.dedup();
+        config.directives.approval_required_directives = normalized_approval_directives;
         config.deprecations = deprecations;
         if config.meta.version != SCHEMA_VERSION {
             bail!(

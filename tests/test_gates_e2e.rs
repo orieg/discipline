@@ -10890,6 +10890,68 @@ fn a_shell_secrets_marker_counts_at_its_own_line() {
 }
 
 #[test]
+fn approval_required_directives_refuses_only_listed_directives() {
+    // Non-listed directive (`allow-gate-weakening` while only `allow-regression` is listed)
+    // passes locally without needing a PR payload or forge approval.
+    let unlisted = repo_with_two_self_granted_overrides(
+        "approval_required_directives = [\"allow-regression\"]\nallowed_override_actors = [\"lead\"]\n",
+    );
+    let ok_unlisted = unlisted.check(&[]);
+    assert_eq!(
+        ok_unlisted.code, 0,
+        "unlisted directive should pass without approval: {}\n{}",
+        ok_unlisted.stdout, ok_unlisted.stderr
+    );
+
+    // Listed directive (`allow-gate-weakening`) requires a non-author listed reviewer's
+    // approval at the checked head, and names the triggering directive in the refusal.
+    let listed = repo_with_two_self_granted_overrides(
+        "approval_required_directives = [\"allow-gate-weakening\"]\nallowed_override_actors = [\"lead\", \"agent\"]\n",
+    );
+    let event_dir = tempfile::tempdir().unwrap();
+    let event = event_dir.path().join("event.json");
+    std::fs::write(
+        &event,
+        r#"{"pull_request": {"number": 7, "user": {"login": "agent"}, "head": {"sha": "abc123"}}}"#,
+    )
+    .unwrap();
+    let event = event.to_str().unwrap().to_string();
+    let run_with_reviews = |reviews: serde_json::Value| {
+        let api = FakeForge::start();
+        api.serve("repos/o/r/pulls/7/reviews?per_page=100", reviews);
+        let url = api.url();
+        listed.run(
+            &["check", "--format", "json", "--base", "main"],
+            &[
+                ("GITHUB_REPOSITORY", "o/r"),
+                ("GITHUB_EVENT_PATH", event.as_str()),
+                ("DISCIPLINE_FORGE_API_URL", url.as_str()),
+            ],
+        )
+    };
+    let refused = run_with_reviews(serde_json::json!([
+        {"user": {"login": "agent"}, "state": "APPROVED", "commit_id": "abc123"}
+    ]));
+    assert_eq!(refused.code, 1, "{}{}", refused.stdout, refused.stderr);
+    let failures = refused.json()["policy_failures"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0]
+            .as_str()
+            .unwrap()
+            .contains("allow-gate-weakening"),
+        "{failures:?}"
+    );
+    let approved = run_with_reviews(serde_json::json!([
+        {"user": {"login": "lead"}, "state": "APPROVED", "commit_id": "abc123"}
+    ]));
+    assert_eq!(approved.code, 0, "{}{}", approved.stdout, approved.stderr);
+}
+
+#[test]
 fn required_approval_is_read_from_gitlab_at_the_merge_requests_head() {
     let repo = repo_with_two_self_granted_overrides(
         "require_approval = true\nallowed_override_actors = [\"lead\", \"agent\"]\n",

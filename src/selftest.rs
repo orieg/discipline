@@ -1222,6 +1222,31 @@ const CASES: &[Case] = &[
         },
     ),
     (
+        "overrides: approval_required_directives gates only listed directives and fails closed on unknown names",
+        || {
+            use crate::config::{DirectivesConfig, DisciplineConfig};
+            use crate::forge::NoApi;
+            use crate::override_policy::judge_with_directives;
+            let parsed = DisciplineConfig::from_toml_str(
+                "[directives]\napproval_required_directives = [\"deletes\", \"allow-regression\"]\n",
+            )?;
+            let bad = DisciplineConfig::from_toml_str(
+                "[directives]\napproval_required_directives = [\"not-a-real-directive\"]\n",
+            );
+            let cfg = DirectivesConfig {
+                approval_required_directives: vec!["allow-regression".into()],
+                allowed_override_actors: vec!["lead".into()],
+                ..Default::default()
+            };
+            let forge = || Err("unused".to_string());
+            let routine = vec!["removes".to_string()];
+            Ok(parsed.directives.approval_required_directives
+                == vec!["allow-regression".to_string(), "removes".to_string()]
+                && bad.is_err()
+                && judge_with_directives(&cfg, &routine, 0, None, &forge, &NoApi)?.is_empty())
+        },
+    ),
+    (
         "overrides: the budget refuses the override past it, not the one at it",
         || {
             use crate::config::DirectivesConfig;

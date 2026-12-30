@@ -270,6 +270,19 @@ pub fn stricter_directives(
     out.max_inline_overrides = lower(in_force.max_inline_overrides, base.max_inline_overrides);
     if base.require_approval {
         out.require_approval = true;
+    }
+    for d in &base.approval_required_directives {
+        if !out
+            .approval_required_directives
+            .iter()
+            .any(|x| x.eq_ignore_ascii_case(d))
+        {
+            out.approval_required_directives.push(d.clone());
+        }
+    }
+    out.approval_required_directives.sort();
+    out.approval_required_directives.dedup();
+    if base.require_approval || !base.approval_required_directives.is_empty() {
         out.allowed_override_actors = base.allowed_override_actors.clone();
     }
     out.fail_on_overrides |= base.fail_on_overrides;
@@ -515,6 +528,28 @@ mod tests {
         );
         // No base configuration: the side in force decides alone.
         assert_eq!(stricter_directives(&head, None).max_overrides, None);
+
+        // Per-directive approval list is unioned and base reviewers hold so a change
+        // cannot drop a required directive or add its own reviewer login.
+        let base_per = DirectivesConfig {
+            approval_required_directives: vec!["allow-regression".into()],
+            allowed_override_actors: vec!["owner".into()],
+            ..DirectivesConfig::default()
+        };
+        let head_per = DirectivesConfig {
+            approval_required_directives: vec!["allow-ci-weakening".into()],
+            allowed_override_actors: vec!["agent".into()],
+            ..DirectivesConfig::default()
+        };
+        let merged = stricter_directives(&head_per, Some(&base_per));
+        assert_eq!(
+            merged.approval_required_directives,
+            vec![
+                "allow-ci-weakening".to_string(),
+                "allow-regression".to_string()
+            ]
+        );
+        assert_eq!(merged.allowed_override_actors, vec!["owner".to_string()]);
     }
 
     #[test]

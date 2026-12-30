@@ -342,6 +342,19 @@ pub fn diff_configs_under(
     if base.directives.require_approval && !head.directives.require_approval {
         dir_note(dir("require_approval", Change::Changed).values(true, false));
     }
+    if !head.directives.require_approval {
+        let lost_approval_directives = base
+            .directives
+            .approval_required_directives
+            .iter()
+            .filter(|d| !head.directives.approval_required_directives.contains(d))
+            .count();
+        if lost_approval_directives > 0 {
+            dir_note(
+                dir("approval_required_directives", Change::Lost).count(lost_approval_directives),
+            );
+        }
+    }
     if !base.directives.degrade_offline && head.directives.degrade_offline {
         let mut w = dir("degrade_offline", Change::Changed).values(false, true);
         w.note = Some("a failed merged-pr-body lookup no longer stops the run");
@@ -1645,6 +1658,7 @@ mod tests {
             "max_overrides",
             "max_inline_overrides",
             "require_approval",
+            "approval_required_directives",
             "degrade_offline",
         ];
         let schema = crate::schema::generate_schema();
@@ -1712,6 +1726,28 @@ mod tests {
             "{notes:?}"
         );
         assert!(diff_configs(&on, &off).unwrap().is_empty());
+        // Dropping an entry from approval_required_directives is a loosening unless
+        // require_approval = true supersedes it; adding an entry is a tightening.
+        let base_list = cfg(
+            "approval_required_directives = [\"allow-regression\", \"allow-gate-weakening\"]\n",
+        );
+        let shrunk = cfg("approval_required_directives = [\"allow-regression\"]\n");
+        let grown = cfg(
+            "approval_required_directives = [\"allow-regression\", \"allow-gate-weakening\", \"allow-ci-weakening\"]\n",
+        );
+        let superseded = cfg("require_approval = true\napproval_required_directives = []\n");
+        let lost: Vec<String> = diff_configs(&base_list, &shrunk)
+            .unwrap()
+            .into_iter()
+            .map(|w| w.what())
+            .collect();
+        assert!(
+            lost.iter()
+                .any(|s| s.contains("`approval_required_directives`")),
+            "{lost:?}"
+        );
+        assert!(diff_configs(&base_list, &grown).unwrap().is_empty());
+        assert!(diff_configs(&base_list, &superseded).unwrap().is_empty());
         // Adopting either is a tightening.
         assert!(diff_configs(&cfg(""), &base).unwrap().is_empty());
     }

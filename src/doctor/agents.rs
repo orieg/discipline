@@ -482,6 +482,8 @@ pub fn agent_policy_claim(config: &crate::config::DisciplineConfig) -> Option<St
     }
     if config.directives.require_approval {
         claims.push("`directives.require_approval` is on");
+    } else if !config.directives.approval_required_directives.is_empty() {
+        claims.push("`directives.approval_required_directives` is set");
     }
     (!claims.is_empty()).then(|| claims.join(" and "))
 }

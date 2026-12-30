@@ -124,6 +124,63 @@ pub fn judge(
     forge: &dyn Fn() -> Result<Forge, String>,
     api: &dyn ForgeApi,
 ) -> Result<Vec<PolicyFailure>> {
+    if directive_overrides > 0
+        && !cfg.require_approval
+        && !cfg.approval_required_directives.is_empty()
+    {
+        return Err(tag(
+            Reason::Configuration,
+            anyhow!(
+                "`directives.approval_required_directives` requires applied directive names; \
+                 call `judge_with_directives`"
+            ),
+        ));
+    }
+    judge_inner(
+        cfg,
+        directive_overrides,
+        &[],
+        inline_overrides,
+        pull,
+        forge,
+        api,
+    )
+}
+
+pub fn judge_with_directives(
+    cfg: &DirectivesConfig,
+    applied_directives: &[String],
+    inline_overrides: usize,
+    pull: Option<&PullContext>,
+    forge: &dyn Fn() -> Result<Forge, String>,
+    api: &dyn ForgeApi,
+) -> Result<Vec<PolicyFailure>> {
+    judge_inner(
+        cfg,
+        applied_directives.len(),
+        applied_directives,
+        inline_overrides,
+        pull,
+        forge,
+        api,
+    )
+}
+
+fn canonical_directive(name: &str) -> String {
+    crate::tokens::spec_for_directive(name.trim())
+        .map(|s| s.canonical.to_string())
+        .unwrap_or_else(|| name.trim().to_ascii_lowercase())
+}
+
+fn judge_inner(
+    cfg: &DirectivesConfig,
+    directive_overrides: usize,
+    applied_directives: &[String],
+    inline_overrides: usize,
+    pull: Option<&PullContext>,
+    forge: &dyn Fn() -> Result<Forge, String>,
+    api: &dyn ForgeApi,
+) -> Result<Vec<PolicyFailure>> {
     let mut failures = Vec::new();
     if let Some(max) = cfg.max_inline_overrides {
         if inline_overrides > max {
@@ -144,11 +201,36 @@ pub fn judge(
             ));
         }
     }
-    if cfg.require_approval {
+    let mut triggering: Vec<String> = if cfg.approval_required_directives.is_empty() {
+        Vec::new()
+    } else {
+        let required: Vec<String> = cfg
+            .approval_required_directives
+            .iter()
+            .map(|d| canonical_directive(d))
+            .collect();
+        applied_directives
+            .iter()
+            .map(|d| canonical_directive(d))
+            .filter(|d| required.iter().any(|r| r == d))
+            .collect()
+    };
+    triggering.sort();
+    triggering.dedup();
+    let needs_approval = cfg.require_approval || !triggering.is_empty();
+    if needs_approval {
+        let rule_label = if cfg.require_approval {
+            "`directives.require_approval`".to_string()
+        } else {
+            format!(
+                "`directives.approval_required_directives` (triggered by {})",
+                triggering.join(", ")
+            )
+        };
         if cfg.allowed_override_actors.is_empty() {
             return Err(tag(
                 Reason::Configuration,
-                anyhow!("`directives.require_approval` is set but `allowed_override_actors` names no reviewer"),
+                anyhow!("{rule_label} is set but `allowed_override_actors` names no reviewer"),
             ));
         }
         if let Some(bad) = cfg.allowed_override_actors.iter().find(|a| {
@@ -166,7 +248,7 @@ pub fn judge(
             tag(
                 Reason::Configuration,
                 anyhow!(
-                    "`directives.require_approval` needs a pull-request event payload \
+                    "{rule_label} needs a pull-request event payload \
                      (GITHUB_EVENT_PATH or the Gitea / Forgejo equivalent); none was found"
                 ),
             )
@@ -180,7 +262,7 @@ pub fn judge(
             return Err(tag(
                 Reason::Forge,
                 anyhow!(
-                    "`directives.require_approval`: the author of {} is not known, so their own approval cannot be told apart",
+                    "{rule_label}: the author of {} is not known, so their own approval cannot be told apart",
                     pull.describe(&forge)
                 ),
             ));
@@ -202,15 +284,23 @@ pub fn judge(
                     .any(|a| a.trim().eq_ignore_ascii_case(login_trimmed))
         });
         if !approved {
-            failures.push(PolicyFailure::new(
-                RefusalKind::ApprovalRequired,
+            let msg = if cfg.require_approval {
                 format!(
                     "{directive_overrides} directive override(s) await an approving review of {} by one of: {} \
                      (the author's own approval does not count)",
                     &pull.head_sha[..pull.head_sha.len().min(10)],
                     cfg.allowed_override_actors.join(", ")
-                ),
-            ));
+                )
+            } else {
+                format!(
+                    "{directive_overrides} directive override(s) ({}) await an approving review of {} by one of: {} \
+                     (the author's own approval does not count)",
+                    triggering.join(", "),
+                    &pull.head_sha[..pull.head_sha.len().min(10)],
+                    cfg.allowed_override_actors.join(", ")
+                )
+            };
+            failures.push(PolicyFailure::new(RefusalKind::ApprovalRequired, msg));
         }
     }
     Ok(failures)
@@ -565,5 +655,101 @@ mod tests {
                 "expected Configuration error for invalid actors: {invalid:?}"
             );
         }
+    }
+
+    #[test]
+    fn approval_required_directives_gates_only_listed_directives_and_names_trigger() {
+        let cfg = DirectivesConfig {
+            require_approval: false,
+            approval_required_directives: vec![
+                "allow-regression".into(),
+                "allow-gate-weakening".into(),
+            ],
+            allowed_override_actors: vec!["lead".into(), "agent".into()],
+            ..Default::default()
+        };
+        let p = pull();
+        // Routine directive not in the list passes without touching the forge or PR payload.
+        let routine = vec!["removes".to_string()];
+        assert!(judge_with_directives(
+            &cfg,
+            &routine,
+            0,
+            None,
+            &|| Err("must not call forge".into()),
+            &CannedApi::default()
+        )
+        .unwrap()
+        .is_empty());
+
+        // Listed directive without approval fails and names the triggering directive.
+        let gated = vec!["removes".to_string(), "allow-regression".to_string()];
+        let refused = judge_with_directives(
+            &cfg,
+            &gated,
+            0,
+            Some(&p),
+            &forge,
+            &api(serde_json::json!([])),
+        )
+        .unwrap();
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert!(
+            refused[0].text.contains("allow-regression"),
+            "refusal should name the triggering directive: {}",
+            refused[0].text
+        );
+        assert!(
+            !refused[0].text.contains("removes"),
+            "refusal should not blame non-listed directives: {}",
+            refused[0].text
+        );
+
+        // Author's own approval is still rejected; non-author listed reviewer approves.
+        let self_approved = judge_with_directives(
+            &cfg,
+            &gated,
+            0,
+            Some(&p),
+            &forge,
+            &api(approved_by("agent")),
+        )
+        .unwrap();
+        assert_eq!(self_approved.len(), 1);
+        let lead_approved =
+            judge_with_directives(&cfg, &gated, 0, Some(&p), &forge, &api(approved_by("lead")))
+                .unwrap();
+        assert!(lead_approved.is_empty(), "{lead_approved:?}");
+
+        // Deprecated alias in applied_directives matches canonical entry in config.
+        let alias_cfg = DirectivesConfig {
+            approval_required_directives: vec!["removes".into()],
+            allowed_override_actors: vec!["lead".into()],
+            ..Default::default()
+        };
+        let alias_applied = vec!["deletes".to_string()];
+        let alias_refused = judge_with_directives(
+            &alias_cfg,
+            &alias_applied,
+            0,
+            Some(&p),
+            &forge,
+            &api(serde_json::json!([])),
+        )
+        .unwrap();
+        assert_eq!(alias_refused.len(), 1);
+        assert!(alias_refused[0].text.contains("removes"));
+
+        // Missing PR payload fails closed with Configuration error naming the directive.
+        let err = judge_with_directives(&cfg, &gated, 0, None, &forge, &api(approved_by("lead")))
+            .unwrap_err();
+        assert_eq!(
+            crate::could_not_check::classify(&err).0,
+            Reason::Configuration
+        );
+        assert!(
+            err.to_string().contains("allow-regression"),
+            "error should name triggering directive: {err}"
+        );
     }
 }

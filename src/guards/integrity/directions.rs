@@ -357,6 +357,7 @@ pub const TABLE_KEY_DIRECTIONS: &[(&str, Direction)] = &[
     ("directives.max_overrides", Direction::Cap),
     ("directives.max_inline_overrides", Direction::Cap),
     ("directives.require_approval", Direction::LooserWhenFalse),
+    ("directives.approval_required_directives", Direction::Shrunk),
     ("directives.degrade_offline", Direction::LooserWhenTrue),
     ("tests.functions", Direction::Grown),
     ("tests.paths", Direction::Grown),
@@ -621,7 +622,10 @@ mod tests {
                 Direction::LooserWhenFalse => ("true".into(), "false".into()),
                 // `commits`: the one source `directives.sources` judges gained.
                 Direction::Grown => ("[\"pr-body\"]".into(), "[\"pr-body\", \"commits\"]".into()),
-                Direction::Shrunk => ("[\"x\", \"y\"]".into(), "[\"x\"]".into()),
+                Direction::Shrunk => (
+                    "[\"allow-regression\", \"allow-gate-weakening\"]".into(),
+                    "[\"allow-regression\"]".into(),
+                ),
                 Direction::Cap => ("2".into(), "5".into()),
                 Direction::Floor => ("5".into(), "2".into()),
                 Direction::Ordered(order) => {

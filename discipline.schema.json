@@ -1952,6 +1952,10 @@
           "$ref": "#/$defs/StringListOrReset",
           "description": "Actors authorized to apply overrides even when fail_on_overrides is true, and the reviewers whose approval require_approval accepts (default: [])"
         },
+        "approval_required_directives": {
+          "$ref": "#/$defs/StringListOrReset",
+          "description": "Specific directive names whose use requires an approving review of the head commit by an allowed_override_actors member other than the author, even when require_approval is false; superseded when require_approval is true (default: [])"
+        },
         "degrade_offline": {
           "description": "On a push event, continue with a named note when the merged-pr-body lookup fails, the finding it might have lifted standing, instead of stopping with exit 2 (default: true; set false to make the review record a hard requirement)",
           "type": "boolean"

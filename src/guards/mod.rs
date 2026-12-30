@@ -734,6 +734,19 @@ impl CheckSummary {
             .count()
     }
 
+    /// Canonical directive names of all non-inline overrides applied during the run
+    /// (one entry per applied directive override, so `len() == directive_overrides()`).
+    pub fn applied_directive_names(&self) -> Vec<String> {
+        self.overrides()
+            .filter(|o| !matches!(o.source, crate::tokens::OverrideSource::Inline { .. }))
+            .map(|o| {
+                crate::tokens::spec_for_directive(&o.directive)
+                    .map(|s| s.canonical.to_string())
+                    .unwrap_or_else(|| o.directive.to_ascii_lowercase())
+            })
+            .collect()
+    }
+
     /// Overrides granted by an inline source marker (`// discipline:allow(...)`, `# discipline:allow(...)`).
     pub fn inline_overrides(&self) -> usize {
         self.overrides()
@@ -2381,6 +2394,7 @@ mod tests {
         "config_files",
         "allow_dependencies",
         "allowed_override_actors",
+        "approval_required_directives",
         "allowed_users",
         "approved_predicates",
         "assert_helper_fns",
@@ -2582,7 +2596,7 @@ mod tests {
     /// How many string lists hold neither globs nor patterns (`NOT_GLOB_LISTS` without
     /// the pattern keys). A list added there changes this count, which is where its
     /// author says whether its entries are regular expressions.
-    const LISTS_OF_NEITHER_GLOBS_NOR_PATTERNS: usize = 37;
+    const LISTS_OF_NEITHER_GLOBS_NOR_PATTERNS: usize = 38;
 
     /// Every string and string-list property of the configuration schema:
     /// `(name, is a list, description)`.

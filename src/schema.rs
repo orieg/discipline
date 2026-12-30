@@ -200,6 +200,10 @@ pub fn generate_schema() -> Value {
                     "require_approval": {
                         "type": "boolean",
                         "description": "PR-body / commit-body overrides fail the run until the forge shows an approving review of the head commit by an allowed_override_actors member other than the author (default: false)"
+                    },
+                    "approval_required_directives": {
+                        "$ref": "#/$defs/StringListOrReset",
+                        "description": "Specific directive names whose use requires an approving review of the head commit by an allowed_override_actors member other than the author, even when require_approval is false; superseded when require_approval is true (default: [])"
                     }
                 }
             },
