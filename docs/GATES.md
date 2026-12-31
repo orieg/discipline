@@ -69,6 +69,8 @@ This document establishes the normative enforcement rules, detection capabilitie
 | [`visual-evidence`](#visual-evidence) | hygiene | **shipped** | any | a change to UI paths needs before and after images in the pull request body |
 | [`invented-names`](#invented-names) | hygiene | **shipped** | markdown, any | a flag or configuration key a document gives a tool that the tool's declared surface does not list |
 | [`doc-staleness`](#doc-staleness) | hygiene | **shipped** | any | a registered document with no qualifying edit within max_age_days of the head commit |
+| [`prereg-sanity`](#prereg-sanity) | research | **shipped** | markdown | reject symmetric two-sided tolerance bounds and commit-order inversions in pre-registration documents |
+| [`hidden-capability-orphan`](#hidden-capability-orphan) | research | **shipped** | Rust, Cargo.toml | newly hidden Rust public items and removed Cargo features must link an open tracking issue |
 <!-- /generated -->
 
 ### Scope on an Agent Edit
@@ -101,6 +103,7 @@ An agent's edit hook (`discipline hook run` after an edit) runs the gates about 
 | [`gate-command-lint`](#gate-command-lint) | file | runs |
 | [`golden-output`](#golden-output) | repository | not evaluated; end of turn and CI |
 | [`harness-tampering`](#harness-tampering) | file | runs |
+| [`hidden-capability-orphan`](#hidden-capability-orphan) | change set | runs |
 | [`ignored-tests`](#ignored-tests) | file | runs |
 | [`instruction-smuggling`](#instruction-smuggling) | file | runs |
 | [`invented-names`](#invented-names) | file | runs |
@@ -111,6 +114,7 @@ An agent's edit hook (`discipline hook run` after an edit) runs the gates about 
 | [`msrv`](#msrv) | repository | not evaluated; end of turn and CI |
 | [`pii`](#pii) | file | runs |
 | [`pr-checklist`](#pr-checklist) | provenance | not evaluated; end of turn and CI |
+| [`prereg-sanity`](#prereg-sanity) | change set | runs |
 | [`provenance-tags`](#provenance-tags) | file | runs |
 | [`ratified-paths`](#ratified-paths) | change set | runs |
 | [`review-threads`](#review-threads) | provenance | not evaluated; end of turn and CI |
@@ -439,6 +443,10 @@ Every finding carries a code, `gate/code` (`ci-integrity/unpinned-action`, `vacu
 | `invented-names/unknown-config-key` | Configuration Key Not In Declared Surface |
 | `doc-staleness/doc-stale` | Registered Document Not Refreshed |
 | `doc-staleness/review-schedule-void` | Scheduled Review Directive Grants Nothing |
+| `prereg-sanity/two-sided-bound` | Two-Sided Tolerance Bound In Pre-Registration |
+| `prereg-sanity/commit-order-inversion` | Pre-Registration Commit Order Inverted |
+| `hidden-capability-orphan/hidden-public-item-untracked` | Hidden Public Item Added Without Open Tracking Issue |
+| `hidden-capability-orphan/cargo-feature-removed-untracked` | Cargo Feature Removed Without Open Tracking Issue |
 | `engine/could-not-run` | Check Could Not Run |
 <!-- /generated -->
 
@@ -2645,7 +2653,61 @@ Notes for adapting it:
   - **The twin is part of the baseline.** A twin identity or version that differs from the baseline's reports **"baseline invalidated by twin change"** and nothing is compared across it. A twin whose own median leaves its historical band makes the cell "not comparable". There is deliberately no "every arm moved together, so it is runner noise" rule: a uniform move leaves the ratio unchanged and adds no signal, and treating it as noise would let a real uniform regression pass.
   - **The baseline is a threshold file.** `ratio_baseline` is read from the base ref, never from head. A change that loosens it (a floor, ceiling or twin band widened, a cell or axis removed, a cell made ungateable, a twin changed, or a stored ratio moved in the adverse direction) needs `allow-regression: <ratio_baseline path> <reason>`, and the directive appears in the overrides audit. So does a diff that touches the baseline together with non-benchmark source.
   - **Known limit.** A ratio of ratios is still a cross-run comparison, one level removed. The in-situ control validates this run's stability; it does not show that a baseline recorded on one runner generation stays valid after a runner fleet rotates to a different CPU generation. Re-derive the baseline when the fleet changes.
-- **Config keys:** `enabled`, `severity`, `exempt_paths`, `tolerance_pct`, `paths`, `provenance`, `allow_cross_host`, `max_noise_cv`, `noise_margin_pct`, `base_file`, `head_file`, `noise_floor_pct` (default 0.5), `advisory_pct` (default 0.1), `exempt_arms`, `require_sourced_override`, `citation_source_paths`, `citation_measurement_jobs`, `mode`, `ratio_baseline`, `ratio_tolerance_pct`.
+- **Simulated cache-miss alignment and sub-instruction noise immunity (opt-in):**
+  - `ignore_cache_sim_on_unchanged_ir = true`: when an arm's deterministic instruction count (`Ir`) is identical between base and head (`Ir_base == Ir_head`), shifts on its companion Callgrind simulated cache-miss counters (`D1mr`, `D1mw`, `DLmr`, `DLmw`, `I1mr`, `ILmr`) come from binary or stack layout offset shifts rather than algorithmic changes and are recorded as notes instead of regressions.
+  - `min_abs_cache_miss_delta`: minimum absolute simulated cache-miss increase (`head - base`) required before a cache-miss counter regression fails; smaller shifts are recorded as notes.
+  - `min_abs_delta`: minimum absolute discrete counter increase (`head - base`) required before a discrete counter regression fails.
+  - `min_abs_ir_per_op`: when an arm supplies `ops`, minimum per-operation instruction increase (`(head_ir - base_ir) / ops`) required before an `Ir` shift fails.
+- **Config keys:** `enabled`, `severity`, `exempt_paths`, `tolerance_pct`, `paths`, `provenance`, `allow_cross_host`, `max_noise_cv`, `noise_margin_pct`, `base_file`, `head_file`, `noise_floor_pct` (default 0.5), `advisory_pct` (default 0.1), `exempt_arms`, `require_sourced_override`, `citation_source_paths`, `citation_measurement_jobs`, `mode`, `ratio_baseline`, `ratio_tolerance_pct`, `ignore_cache_sim_on_unchanged_ir` (default `false`), `min_abs_cache_miss_delta`, `min_abs_delta`, `min_abs_ir_per_op`.
+
+---
+
+### Pillar 7: Research & Anti-Foreclosure (`research`)
+
+#### `prereg-sanity`
+- **Rule:** Pre-registration and benchmark methodology Markdown sections must declare one-sided directional bounds rather than symmetric two-sided tolerance bands on non-control arms, and must be committed before recording evaluation outcomes or benchmark result artifacts.
+- **Languages:** Markdown (`paths`).
+- **What it catches:**
+  - Symmetric two-sided tolerance bounds (`±X%`, `+/-X%`, `|Δ| <= X%`, `|delta| <= X%`, or undirected prose falsifiers such as `"moves / differs / changes by more than X%"`) added inside designated pre-registration headings (`section_headings`), where an improvement on the winning side trips the falsifier (`prereg-sanity/two-sided-bound`).
+  - Commit-order inversions (`prereg-sanity/commit-order-inversion`) when `check_commit_order = true`: authoring or mutating designated pre-registration bounds in the same commit that records evaluation outcomes (`Outcome:`, `Verdict:`, `## Outcome`, `## Verdict`) or benchmark result files (`result_paths`), or committing result artifacts before the pre-registration commit.
+- **Failing example (rejected):**
+  ```markdown
+  ## Pre-registration
+  - Gate G-ins: rebuild arm fails if instructions move within ±0.1% of baseline.
+  ```
+- **Passing example (accepted):**
+  ```markdown
+  ## Pre-registration
+  - Gate G-ins: rebuild arm Ir <= +0.5% relative to merge base.
+  - In-situ control cell drift remains within ±0.5%.
+  ```
+- **What it does NOT catch:**
+  - Pre-registration bounds written outside `paths` or under headings not listed in `section_headings`.
+  - Whether a one-sided numeric threshold is well-calibrated for the underlying variance; threshold calibration belongs to `discipline bench derive` and committed bound modules.
+  - Outcome statements written in free prose that neither use an outcome heading nor match `Outcome:` / `Verdict:` lines and touch no `result_paths` file.
+- **Weakening the gate:** disabling it, lowering `severity`, growing `exempt_paths`, shrinking `paths`, `section_headings`, or `result_paths`, and setting `check_commit_order = false` are weakenings [`config-integrity`](#config-integrity) reports (`allow-gate-weakening:`).
+- **Lifting directives:** `allow-two-sided-bound: <path_or_path:line> <equivalence-test rationale>` for `two-sided-bound`; `allow-prereg-edit: <path_or_path:line> <amendment rationale>` for `commit-order-inversion`. Single lines may also carry `<!-- discipline:allow(prereg-sanity) -->`.
+- **Default:** off, severity `error`.
+- **Config keys:** `enabled`, `severity`, `exempt_paths`, `paths`, `section_headings`, `result_paths`, `check_commit_order` (default `true`).
+
+#### `hidden-capability-orphan`
+- **Rule:** Newly hidden Rust public items (`#[doc(hidden)] pub`) outside test scope and `[features]` entries removed from modified `Cargo.toml` manifests must link at least one open non-closing tracking issue (`Refs #N`) or carry a scoped `allow-hidden-api:` directive.
+- **Languages:** Rust (`tree-sitter` AST), `Cargo.toml`.
+- **What it catches:**
+  - Newly added `#[doc(hidden)] pub` functions, inherent `pub fn` methods, types, traits, constants, statics, modules, and `#[macro_export] macro_rules!` definitions, as well as existing visible `pub` items newly demoted to `#[doc(hidden)]` (`hidden-capability-orphan/hidden-public-item-untracked`).
+  - `[features]` keys present on the base side of a modified `Cargo.toml` and absent on the head side (`hidden-capability-orphan/cargo-feature-removed-untracked`) when `check_removed_features = true`.
+  - With `verify_references = true`, non-closing issue references that resolve only to closed, missing, or pull-request numbers on the forge.
+- **Could not check (exit 2):**
+  - Reason `gate`: a changed non-test Rust file or `Cargo.toml` whose head side has syntax errors.
+  - Reason `forge`: `verify_references = true` when the forge cannot be identified or reached.
+- **What it does NOT catch:**
+  - Private (`fn`, `pub(crate)`, `pub(super)`) helper functions that were never part of the public crate surface.
+  - Macro-support items whose identifier or enclosing module starts with `__` while `skip_macro_internals = true` (the default).
+  - Offline open-state verification when `verify_references = false` (the default): offline runs check syntactically that a non-closing `#N` reference distinct from any `Closes #N` reference is present, and note that forge state was not queried.
+- **Weakening the gate:** disabling it, lowering `severity`, growing `exempt_paths` or `reference_repos`, shrinking `manifests`, setting `check_removed_features = false` or `verify_references = false`, and setting `skip_macro_internals = true` are weakenings [`config-integrity`](#config-integrity) reports (`allow-gate-weakening:`).
+- **Lifting directive:** `allow-hidden-api: <symbol-feature-or-path> <rationale>` (or `discipline:allow(hidden-capability-orphan):`). Pair with `directives.approval_required_directives = ["allow-hidden-api"]` to require non-author forge approval on waivers.
+- **Default:** off, severity `error`.
+- **Config keys:** `enabled`, `severity`, `exempt_paths`, `manifests`, `check_removed_features` (default `true`), `skip_macro_internals` (default `true`), `verify_references` (default `false`), `reference_repos`.
 
 ---
 
@@ -2862,7 +2924,7 @@ severity = "error"
 
 ## Forge Access
 
-`require_open_pending_issues`, `issue-link`'s `verify_references`, `ratified-paths`, `review-threads`, bench-regression citation freshness, `directives.require_approval` (pull-request reviews), the `merged-pr-body` directive source on a push event, `discipline replay` (each replayed change's merged pull-request body) and `discipline doctor` read from the forge that hosts the repository; `check --comment` (opt-in) writes one pull-request comment. No gate needs the network otherwise. Requests are made by the binary itself over HTTPS (rustls; no OpenSSL, no `gh`, no `curl`), so they work the same in the static binary and the container.
+`require_open_pending_issues`, `issue-link`'s `verify_references`, `hidden-capability-orphan`'s `verify_references`, `ratified-paths`, `review-threads`, bench-regression citation freshness, `directives.require_approval` and `directives.approval_required_directives` (pull-request reviews), the `merged-pr-body` directive source on a push event, `discipline replay` (each replayed change's merged pull-request body) and `discipline doctor` read from the forge that hosts the repository; `check --comment` (opt-in) writes one pull-request comment. No gate needs the network otherwise. Requests are made by the binary itself over HTTPS (rustls; no OpenSSL, no `gh`, no `curl`), so they work the same in the static binary and the container.
 
 | Forge | API base | Token (optional for public repositories) |
 |---|---|---|
@@ -2930,5 +2992,5 @@ The official container image (`ghcr.io/orieg/discipline`) intentionally relaxes 
 
 ## Roadmap & Future Gates
 
-All 42 gates across the six suites are implemented and shipped; `discipline gates` lists them with their effective state. Paired within-run ratio benchmarking shipped as `bench-regression` `mode = "paired-ratio"`. Known limitations and candidate work are tracked in the "Outstanding Checks & Known Limitations" section of [ROADMAP.md](ROADMAP.md).
+All 44 gates across the seven suites are implemented and shipped; `discipline gates` lists them with their effective state. Paired within-run ratio benchmarking shipped as `bench-regression` `mode = "paired-ratio"`. Known limitations and candidate work are tracked in the "Outstanding Checks & Known Limitations" section of [ROADMAP.md](ROADMAP.md).
 <!-- {% endraw %} -->

@@ -228,11 +228,19 @@ impl ContinuousEstimate {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiscreteMetric {
     pub count: u64,
+    pub ops: Option<u64>,
 }
 
 impl DiscreteMetric {
     pub fn new(count: u64) -> Self {
-        Self { count }
+        Self { count, ops: None }
+    }
+
+    pub fn with_ops(mut self, ops: u64) -> Self {
+        if ops > 0 {
+            self.ops = Some(ops);
+        }
+        self
     }
 
     /// Compute exact percentage delta: `((head - base) / base) * 100.0`.

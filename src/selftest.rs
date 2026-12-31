@@ -11211,6 +11211,172 @@ smoke_cost::set_contains
         },
     ),
     (
+        "prereg-sanity: catches two-sided symmetric tolerance bounds and commit-order inversions while sparing one-sided bounds",
+        || {
+            use crate::guards::prereg_sanity::{
+                detect_commit_order_inversion, scan_two_sided_bounds, StepSnapshot,
+            };
+            let headings = vec!["Pre-registration".to_string(), "Gates".to_string()];
+            let doc = "## Pre-registration\n- Gate A: fails if Ir moves within ±0.1%.\n- Gate B: Ir <= +0.5%.\n- In-situ control cell within ±0.5%.\n";
+            let (_, _, findings) = scan_two_sided_bounds(doc, &headings, None);
+
+            let spec = "## Pre-registration\n- Gate: Ir <= +0.5%.\n";
+            let with_verdict = "## Pre-registration\n- Gate: Ir <= +0.5%.\n\n## Verdict\nVerdict: PASS\n";
+            let same_step = vec![StepSnapshot {
+                label: "commit a1b2c3d".into(),
+                before_doc: None,
+                after_doc: Some(with_verdict.into()),
+                touched_result_artifact: false,
+            }];
+            let ordered = vec![
+                StepSnapshot {
+                    label: "commit 1111111".into(),
+                    before_doc: None,
+                    after_doc: Some(spec.into()),
+                    touched_result_artifact: false,
+                },
+                StepSnapshot {
+                    label: "commit 2222222".into(),
+                    before_doc: Some(spec.into()),
+                    after_doc: Some(with_verdict.into()),
+                    touched_result_artifact: true,
+                },
+            ];
+            Ok(findings.len() == 1
+                && findings[0].matched == "±0.1%"
+                && detect_commit_order_inversion(&same_step, with_verdict, &headings).is_some()
+                && detect_commit_order_inversion(&ordered, with_verdict, &headings).is_none())
+        },
+    ),
+    (
+        "hidden-capability-orphan: AST detects newly #[doc(hidden)] pub items and TOML diff detects removed Cargo features",
+        || {
+            use crate::guards::hidden_capability_orphan::{
+                diff_doc_hidden_pub_items, diff_removed_cargo_features,
+            };
+            let base_rs = "pub fn lookup() -> u64 { 1 }\n";
+            let head_rs = "#[doc(hidden)]\npub fn lookup() -> u64 { 1 }\n#[doc(hidden)]\npub fn __internal() {}\n";
+            let (hidden, _) = diff_doc_hidden_pub_items("src/lib.rs", Some(base_rs), head_rs, true)?;
+            let (clean, _) = diff_doc_hidden_pub_items("src/lib.rs", Some(base_rs), base_rs, true)?;
+
+            let base_toml = "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[features]\nfast-path = []\nstd = []\n";
+            let head_toml = "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[features]\nstd = []\n";
+            let (removed, _) = diff_removed_cargo_features("Cargo.toml", base_toml, head_toml)?;
+            Ok(hidden.len() == 1
+                && hidden[0].name == "lookup"
+                && clean.is_empty()
+                && removed == vec!["fast-path".to_string()])
+        },
+    ),
+    (
+        "bench-regression: ignore_cache_sim_on_unchanged_ir suppresses D1mr ELF-offset shifts when Ir is identical and catches real regressions",
+        || {
+            use crate::config::{BenchRegressionGate, Severity};
+            use crate::guards:: GateOutcome;
+            use crate::guards::perf::{
+                evaluate_metrics_regression_with_directives, parse_metrics, GATE,
+            };
+            let base = parse_metrics(
+                "b.json",
+                r#"{"arms": [{"name": "map32_get", "ir": 41200, "d1mr": 4}]}"#,
+            )?;
+            let head_elf_shift = parse_metrics(
+                "h.json",
+                r#"{"arms": [{"name": "map32_get", "ir": 41200, "d1mr": 5}]}"#,
+            )?;
+            let head_real = parse_metrics(
+                "h.json",
+                r#"{"arms": [{"name": "map32_get", "ir": 43000, "d1mr": 12}]}"#,
+            )?;
+            let cfg = BenchRegressionGate {
+                tolerance_pct: 0.5,
+                noise_floor_pct: Some(0.1),
+                ignore_cache_sim_on_unchanged_ir: true,
+                ..Default::default()
+            };
+            let mut out_shift = GateOutcome::new(GATE);
+            evaluate_metrics_regression_with_directives(
+                &[],
+                &cfg,
+                &base,
+                &head_elf_shift,
+                "b.json",
+                "h.json",
+                Severity::Error,
+                &mut out_shift,
+            )?;
+            let mut out_real = GateOutcome::new(GATE);
+            evaluate_metrics_regression_with_directives(
+                &[],
+                &cfg,
+                &base,
+                &head_real,
+                "b.json",
+                "h.json",
+                Severity::Error,
+                &mut out_real,
+            )?;
+            Ok(out_shift.violations.is_empty() && !out_real.violations.is_empty())
+        },
+    ),
+    (
+        "overrides: approval_required_directives gates listed directives and aliases while letting unlisted directives pass",
+        || {
+            use crate::config::DirectivesConfig;
+            use crate::forge::CannedApi;
+            use crate::override_policy::{judge_with_applied, PullContext};
+            use crate::tokens::{OverrideRecord, OverrideSource};
+            let cfg = DirectivesConfig {
+                approval_required_directives: vec!["allow-hidden-api".into()],
+                allowed_override_actors: vec!["reviewer".into()],
+                ..Default::default()
+            };
+            let routine = OverrideRecord {
+                gate: "deletion-rationale".into(),
+                code: None,
+                subject: "a.rs".into(),
+                directive: "removes".into(),
+                reason: "a.rs retired".into(),
+                source: OverrideSource::PrBody,
+                hidden: false,
+                already_in_tree: false,
+            };
+            let gated_alias = OverrideRecord {
+                gate: "hidden-capability-orphan".into(),
+                code: None,
+                subject: "foo".into(),
+                directive: "discipline:allow(hidden-capability-orphan)".into(),
+                reason: "foo internal".into(),
+                source: OverrideSource::PrBody,
+                hidden: false,
+                already_in_tree: false,
+            };
+            let forge = || {
+                Ok(crate::forge::Forge {
+                    kind: crate::forge::ForgeKind::GitHub,
+                    url: "https://github.com".into(),
+                    repo: "o/r".into(),
+                })
+            };
+            let mut api = CannedApi::default();
+            api.responses.insert(
+                "github:repos/o/r/pulls/1/reviews?per_page=100".into(),
+                serde_json::json!([]),
+            );
+            let pull = PullContext {
+                number: 1,
+                author: Some("agent".into()),
+                head_sha: "deadbeef".into(),
+            };
+            Ok(
+                judge_with_applied(&cfg, 1, 0, &[&routine], None, &forge, &api)?.is_empty()
+                    && judge_with_applied(&cfg, 1, 0, &[&gated_alias], Some(&pull), &forge, &api)?
+                        .len()
+                        == 1,
+            )
+        },
+    ),
+    (
         "baseline: fingerprinting and apply_baseline match grandfathered violations and detect stale entries",
         || {
             use crate::baseline::{

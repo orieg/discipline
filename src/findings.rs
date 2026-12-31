@@ -477,6 +477,14 @@ findings! {
     DOC_STALE = ["doc-staleness"], "doc-stale", "Registered Document Not Refreshed", Same;
     REVIEW_SCHEDULE_VOID = ["doc-staleness"], "review-schedule-void", "Scheduled Review Directive Grants Nothing", Same;
 
+    // prereg-sanity
+    TWO_SIDED_BOUND = ["prereg-sanity"], "two-sided-bound", "Two-Sided Tolerance Bound In Pre-Registration", Same;
+    PREREG_COMMIT_ORDER_INVERTED = ["prereg-sanity"], "commit-order-inversion", "Pre-Registration Commit Order Inverted", Same;
+
+    // hidden-capability-orphan
+    HIDDEN_PUBLIC_ITEM_UNTRACKED = ["hidden-capability-orphan"], "hidden-public-item-untracked", "Hidden Public Item Added Without Open Tracking Issue", Same;
+    CARGO_FEATURE_REMOVED_UNTRACKED = ["hidden-capability-orphan"], "cargo-feature-removed-untracked", "Cargo Feature Removed Without Open Tracking Issue", Same;
+
     // A run that could not complete (the pseudo-gate `engine`, reported only in `--json-out`).
     ENGINE_COULD_NOT_RUN = ["engine"], "could-not-run", "Check Could Not Run", Message;
 }

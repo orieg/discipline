@@ -314,6 +314,7 @@ pub fn render_gates_html(gates: &[GateInfo]) -> String {
             Suite::Quality => "Quality",
             Suite::Verification => "Verification",
             Suite::Bench => "Performance",
+            Suite::Research => "Research",
         };
         let languages = g.languages();
         let lang_badge = match languages.as_str() {
@@ -893,6 +894,9 @@ pub fn update_generated_regions(
                 }
                 "gates:bench" => {
                     render_gates_catalog_markdown(gates, Some(Suite::Bench), is_gates_md)
+                }
+                "gates:research" => {
+                    render_gates_catalog_markdown(gates, Some(Suite::Research), is_gates_md)
                 }
                 "action-inputs" => {
                     if is_html {

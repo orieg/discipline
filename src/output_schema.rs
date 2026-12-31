@@ -106,7 +106,16 @@ pub fn report_schema() -> Value {
                     "deterministic": {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["directives", "directive_kinds", "inline_markers_added", "inline_markers_removed", "authority_files"],
+                        "required": [
+                            "directives",
+                            "directive_kinds",
+                            "inline_markers_added",
+                            "inline_markers_removed",
+                            "authority_files",
+                            "closing_issues_without_code",
+                            "doc_hidden_pub_items_added",
+                            "cargo_features_removed"
+                        ],
                         "properties": {
                             "directives": { "type": "integer", "minimum": 0, "description": "Directives the run read from the change, whether or not they lifted anything" },
                             "directive_kinds": { "type": "array", "items": { "type": "string" }, "description": "Their names, lower case, each once, sorted" },
@@ -125,6 +134,21 @@ pub fn report_schema() -> Value {
                                         "change": { "enum": ["added", "modified", "deleted", "renamed"] }
                                     }
                                 }
+                            },
+                            "closing_issues_without_code": {
+                                "type": "array",
+                                "items": { "type": "integer", "minimum": 1 },
+                                "description": "Issue numbers closed by the change (`Closes #N`, `Fixes #N`, `Resolves #N`) when zero production code files changed, sorted"
+                            },
+                            "doc_hidden_pub_items_added": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Newly added or newly demoted `#[doc(hidden)] pub` items across non-test Rust files"
+                            },
+                            "cargo_features_removed": {
+                                "type": "array",
+                                "items": { "type": "string" },
+                                "description": "`[features]` entries removed across modified `Cargo.toml` manifests, sorted"
                             }
                         }
                     },

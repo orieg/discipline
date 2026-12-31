@@ -606,11 +606,32 @@ pub static DIRECTIVE_SPECS: &[DirectiveSpec] = &[
         subject_kind: DirectiveSubjectKind::FilePath,
         subject_doc: "A registered rule's `path`, then the scheduled review date (`YYYY-MM-DD`): after the head commit's date and no more than `max_age_days` after it",
     },
+    DirectiveSpec {
+        canonical: "allow-two-sided-bound",
+        deprecated: None,
+        gate: "prereg-sanity",
+        subject_kind: DirectiveSubjectKind::FilePath,
+        subject_doc: "Pre-registration file path (every finding in the file) or `path:line` (that finding only), plus equivalence-test rationale",
+    },
+    DirectiveSpec {
+        canonical: "allow-prereg-edit",
+        deprecated: None,
+        gate: "prereg-sanity",
+        subject_kind: DirectiveSubjectKind::FilePath,
+        subject_doc: "Pre-registration file path (every finding in the file) or `path:line` (that finding only), plus amendment rationale",
+    },
+    DirectiveSpec {
+        canonical: "allow-hidden-api",
+        deprecated: None,
+        gate: "hidden-capability-orphan",
+        subject_kind: DirectiveSubjectKind::TestName,
+        subject_doc: "Hidden public item name, Cargo feature name, or file path, plus non-empty rationale",
+    },
 ];
 
-/// The 51 named directives recognized by discipline (41 canonical + 10 deprecated aliases).
+/// The 54 named directives recognized by discipline (44 canonical + 10 deprecated aliases).
 pub const KNOWN_DIRECTIVES: &[&str] = &[
-    // 41 Canonical
+    // 44 Canonical
     "removes",
     "allow-assertion-drop",
     "allow-case-drop",
@@ -652,6 +673,9 @@ pub const KNOWN_DIRECTIVES: &[&str] = &[
     "allow-uncovered",
     "allow-visual-evidence",
     "review-scheduled",
+    "allow-two-sided-bound",
+    "allow-prereg-edit",
+    "allow-hidden-api",
     // 10 Deprecated aliases
     "deletes",
     "allow-floor-drop",
@@ -892,6 +916,16 @@ pub const ALLOW_VISUAL_EVIDENCE: &[&str] = &[
 /// form: it schedules, rather than allows.
 pub const REVIEW_SCHEDULED: &[&str] = &["review-scheduled"];
 
+pub const ALLOW_TWO_SIDED_BOUND: &[&str] = &["allow-two-sided-bound"];
+
+pub const ALLOW_PREREG_EDIT: &[&str] = &["allow-prereg-edit"];
+
+pub const ALLOW_HIDDEN_API: &[&str] = &[
+    "allow-hidden-api",
+    "discipline:allow(hidden-capability-orphan)",
+    "allow(hidden-capability-orphan)",
+];
+
 /// Returns the slice of aliases accepted for a given directive name.
 pub fn names_for_directive(name: &str) -> &'static [&'static str] {
     let lower = name.to_ascii_lowercase();
@@ -937,6 +971,9 @@ pub fn names_for_directive(name: &str) -> &'static [&'static str] {
         "allow-uncovered" => ALLOW_UNCOVERED,
         "allow-visual-evidence" => ALLOW_VISUAL_EVIDENCE,
         "review-scheduled" => REVIEW_SCHEDULED,
+        "allow-two-sided-bound" => ALLOW_TWO_SIDED_BOUND,
+        "allow-prereg-edit" => ALLOW_PREREG_EDIT,
+        "allow-hidden-api" => ALLOW_HIDDEN_API,
         _ => &[],
     }
 }
@@ -951,7 +988,7 @@ pub fn spec_for_directive(name: &str) -> Option<&'static DirectiveSpec> {
 }
 
 pub const ALL_DIRECTIVE_NAMES: &[&str] = &[
-    // 41 Canonical
+    // 44 Canonical
     "removes",
     "allow-assertion-drop",
     "allow-case-drop",
@@ -993,6 +1030,9 @@ pub const ALL_DIRECTIVE_NAMES: &[&str] = &[
     "allow-uncovered",
     "allow-visual-evidence",
     "review-scheduled",
+    "allow-two-sided-bound",
+    "allow-prereg-edit",
+    "allow-hidden-api",
     // 10 Deprecated aliases
     "deletes",
     "allow-floor-drop",
@@ -1081,6 +1121,8 @@ pub const ALL_DIRECTIVE_NAMES: &[&str] = &[
     "allow(changed-line-coverage)",
     "discipline:allow(visual-evidence)",
     "allow(visual-evidence)",
+    "discipline:allow(hidden-capability-orphan)",
+    "allow(hidden-capability-orphan)",
 ];
 
 const PLACEHOLDERS: &[&str] = &[

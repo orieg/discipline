@@ -110,6 +110,133 @@ pub fn mark_markers_already_in_tree<'a>(
     }
 }
 
+/// Resolves a directive name or alias (`deletes`, `allow(hidden-capability-orphan)`) to
+/// its canonical directive name when one exists, or lower-cased trimmed text otherwise.
+fn canonical_directive_key(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(spec) = crate::tokens::spec_for_directive(trimmed) {
+        return Some(spec.canonical.to_string());
+    }
+    for spec in crate::tokens::DIRECTIVE_SPECS {
+        if crate::tokens::names_for_directive(spec.canonical)
+            .iter()
+            .any(|alias| alias.eq_ignore_ascii_case(trimmed))
+        {
+            return Some(spec.canonical.to_string());
+        }
+    }
+    None
+}
+
+fn validate_approval_required_directives(list: &[String]) -> Result<Vec<String>> {
+    let mut out = Vec::with_capacity(list.len());
+    for entry in list {
+        let t = entry.trim();
+        if t.is_empty() || t.contains('*') || t.chars().any(char::is_whitespace) {
+            return Err(tag(
+                Reason::Configuration,
+                anyhow!(
+                    "`directives.approval_required_directives` contains an invalid or wildcard entry (`{entry}`); list explicit directive names only"
+                ),
+            ));
+        }
+        let Some(canonical) = canonical_directive_key(t) else {
+            return Err(tag(
+                Reason::Configuration,
+                anyhow!(
+                    "`directives.approval_required_directives` names an unknown directive (`{entry}`)"
+                ),
+            ));
+        };
+        if !out.contains(&canonical) {
+            out.push(canonical);
+        }
+    }
+    Ok(out)
+}
+
+fn require_forge_approval(
+    cfg: &DirectivesConfig,
+    label_key: &str,
+    awaiting_summary: &str,
+    pull: Option<&PullContext>,
+    forge: &dyn Fn() -> Result<Forge, String>,
+    api: &dyn ForgeApi,
+    failures: &mut Vec<PolicyFailure>,
+) -> Result<()> {
+    if cfg.allowed_override_actors.is_empty() {
+        return Err(tag(
+            Reason::Configuration,
+            anyhow!("`{label_key}` is set but `allowed_override_actors` names no reviewer"),
+        ));
+    }
+    if let Some(bad) = cfg.allowed_override_actors.iter().find(|a| {
+        let t = a.trim();
+        t.is_empty() || t.contains('*') || t.chars().any(char::is_whitespace)
+    }) {
+        return Err(tag(
+            Reason::Configuration,
+            anyhow!(
+                "`directives.allowed_override_actors` contains an invalid or wildcard login (`{bad}`); list explicit reviewer logins only"
+            ),
+        ));
+    }
+    let pull = pull.ok_or_else(|| {
+        tag(
+            Reason::Configuration,
+            anyhow!(
+                "`{label_key}` needs a pull-request event payload \
+                 (GITHUB_EVENT_PATH or the Gitea / Forgejo equivalent); none was found"
+            ),
+        )
+    })?;
+    let forge =
+        forge().map_err(|e| tag(Reason::Forge, anyhow!("cannot identify the forge: {e}")))?;
+    let author = pull.author_on(api, &forge)?;
+    let author_trimmed = author.trim();
+    if author_trimmed.is_empty() {
+        // Nothing could tell the author's own approval apart from a reviewer's.
+        return Err(tag(
+            Reason::Forge,
+            anyhow!(
+                "`{label_key}`: the author of {} is not known, so their own approval cannot be told apart",
+                pull.describe(&forge)
+            ),
+        ));
+    }
+    let approvers =
+        forge::pull_approvers(api, &forge, pull.number, &pull.head_sha).map_err(|e| {
+            tag(
+                Reason::Forge,
+                anyhow!("cannot read reviews of pull request #{}: {e}", pull.number),
+            )
+        })?;
+    let approved = approvers.iter().any(|login| {
+        let login_trimmed = login.trim();
+        !login_trimmed.is_empty()
+            && !login_trimmed.eq_ignore_ascii_case(author_trimmed)
+            && cfg
+                .allowed_override_actors
+                .iter()
+                .any(|a| a.trim().eq_ignore_ascii_case(login_trimmed))
+    });
+    if !approved {
+        failures.push(PolicyFailure::new(
+            RefusalKind::ApprovalRequired,
+            format!(
+                "{awaiting_summary} await an approving review of {} by one of: {} \
+                 (the author's own approval does not count)",
+                &pull.head_sha[..pull.head_sha.len().min(10)],
+                cfg.allowed_override_actors.join(", ")
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Why this run's directive overrides or inline overrides are refused; empty when they stand.
 /// `inline_overrides` is the count of inline markers the change writes
 /// ([`inline_overrides_added`]), not of every marker the run applied.
@@ -124,6 +251,34 @@ pub fn judge(
     forge: &dyn Fn() -> Result<Forge, String>,
     api: &dyn ForgeApi,
 ) -> Result<Vec<PolicyFailure>> {
+    judge_with_applied(
+        cfg,
+        directive_overrides,
+        inline_overrides,
+        &[],
+        pull,
+        forge,
+        api,
+    )
+}
+
+/// [`judge`], also checking applied [`OverrideRecord`]s against
+/// `directives.approval_required_directives`.
+pub fn judge_with_applied(
+    cfg: &DirectivesConfig,
+    directive_overrides: usize,
+    inline_overrides: usize,
+    applied: &[&OverrideRecord],
+    pull: Option<&PullContext>,
+    forge: &dyn Fn() -> Result<Forge, String>,
+    api: &dyn ForgeApi,
+) -> Result<Vec<PolicyFailure>> {
+    let required_set = if !cfg.approval_required_directives.is_empty() {
+        validate_approval_required_directives(&cfg.approval_required_directives)?
+    } else {
+        Vec::new()
+    };
+
     let mut failures = Vec::new();
     if let Some(max) = cfg.max_inline_overrides {
         if inline_overrides > max {
@@ -145,72 +300,45 @@ pub fn judge(
         }
     }
     if cfg.require_approval {
-        if cfg.allowed_override_actors.is_empty() {
-            return Err(tag(
-                Reason::Configuration,
-                anyhow!("`directives.require_approval` is set but `allowed_override_actors` names no reviewer"),
-            ));
+        require_forge_approval(
+            cfg,
+            "directives.require_approval",
+            &format!("{directive_overrides} directive override(s)"),
+            pull,
+            forge,
+            api,
+            &mut failures,
+        )?;
+    } else if !required_set.is_empty() {
+        let mut matched_names = Vec::new();
+        let mut matched_count = 0usize;
+        for record in applied {
+            if matches!(record.source, OverrideSource::Inline { .. }) {
+                continue;
+            }
+            if let Some(canon) = canonical_directive_key(&record.directive) {
+                if required_set.contains(&canon) {
+                    matched_count += 1;
+                    if !matched_names.contains(&canon) {
+                        matched_names.push(canon);
+                    }
+                }
+            }
         }
-        if let Some(bad) = cfg.allowed_override_actors.iter().find(|a| {
-            let t = a.trim();
-            t.is_empty() || t.contains('*') || t.chars().any(char::is_whitespace)
-        }) {
-            return Err(tag(
-                Reason::Configuration,
-                anyhow!(
-                    "`directives.allowed_override_actors` contains an invalid or wildcard login (`{bad}`); list explicit reviewer logins only"
-                ),
-            ));
-        }
-        let pull = pull.ok_or_else(|| {
-            tag(
-                Reason::Configuration,
-                anyhow!(
-                    "`directives.require_approval` needs a pull-request event payload \
-                     (GITHUB_EVENT_PATH or the Gitea / Forgejo equivalent); none was found"
-                ),
-            )
-        })?;
-        let forge =
-            forge().map_err(|e| tag(Reason::Forge, anyhow!("cannot identify the forge: {e}")))?;
-        let author = pull.author_on(api, &forge)?;
-        let author_trimmed = author.trim();
-        if author_trimmed.is_empty() {
-            // Nothing could tell the author's own approval apart from a reviewer's.
-            return Err(tag(
-                Reason::Forge,
-                anyhow!(
-                    "`directives.require_approval`: the author of {} is not known, so their own approval cannot be told apart",
-                    pull.describe(&forge)
-                ),
-            ));
-        }
-        let approvers =
-            forge::pull_approvers(api, &forge, pull.number, &pull.head_sha).map_err(|e| {
-                tag(
-                    Reason::Forge,
-                    anyhow!("cannot read reviews of pull request #{}: {e}", pull.number),
-                )
-            })?;
-        let approved = approvers.iter().any(|login| {
-            let login_trimmed = login.trim();
-            !login_trimmed.is_empty()
-                && !login_trimmed.eq_ignore_ascii_case(author_trimmed)
-                && cfg
-                    .allowed_override_actors
-                    .iter()
-                    .any(|a| a.trim().eq_ignore_ascii_case(login_trimmed))
-        });
-        if !approved {
-            failures.push(PolicyFailure::new(
-                RefusalKind::ApprovalRequired,
-                format!(
-                    "{directive_overrides} directive override(s) await an approving review of {} by one of: {} \
-                     (the author's own approval does not count)",
-                    &pull.head_sha[..pull.head_sha.len().min(10)],
-                    cfg.allowed_override_actors.join(", ")
-                ),
-            ));
+        if matched_count > 0 {
+            let summary = format!(
+                "{matched_count} approval-required directive override(s) ({})",
+                matched_names.join(", ")
+            );
+            require_forge_approval(
+                cfg,
+                "directives.approval_required_directives",
+                &summary,
+                pull,
+                forge,
+                api,
+                &mut failures,
+            )?;
         }
     }
     Ok(failures)
@@ -565,5 +693,115 @@ mod tests {
                 "expected Configuration error for invalid actors: {invalid:?}"
             );
         }
+    }
+
+    #[test]
+    fn approval_required_directives_gates_only_listed_directives_and_resolves_aliases() {
+        let cfg = DirectivesConfig {
+            require_approval: false,
+            approval_required_directives: vec![
+                "allow-hidden-api".into(),
+                "allow-prereg-edit".into(),
+            ],
+            allowed_override_actors: vec!["lead".into(), "agent".into()],
+            ..Default::default()
+        };
+        let p = pull();
+        let routine = OverrideRecord {
+            gate: "deletion-rationale".into(),
+            code: Some("deletion-rationale/file-deleted-without-rationale".into()),
+            subject: "tests/old.rs".into(),
+            directive: "removes".into(),
+            reason: "tests/old.rs consolidated".into(),
+            source: OverrideSource::PrBody,
+            hidden: false,
+            already_in_tree: false,
+        };
+        // Routine directive NOT in approval_required_directives needs no forge approval, even offline.
+        let unknown_forge = || Err("offline".to_string());
+        let ok_routine = judge_with_applied(
+            &cfg,
+            1,
+            0,
+            &[&routine],
+            None,
+            &unknown_forge,
+            &CannedApi::default(),
+        )
+        .unwrap();
+        assert!(ok_routine.is_empty(), "{ok_routine:?}");
+
+        // Namespaced alias `discipline:allow(hidden-capability-orphan)` resolves to `allow-hidden-api`
+        // and CANNOT bypass per-directive human approval.
+        let aliased = OverrideRecord {
+            gate: "hidden-capability-orphan".into(),
+            code: Some("hidden-capability-orphan/hidden-public-item-untracked".into()),
+            subject: "get_batch_lockstep".into(),
+            directive: "discipline:allow(hidden-capability-orphan)".into(),
+            reason: "get_batch_lockstep internal bench hook".into(),
+            source: OverrideSource::PrBody,
+            hidden: false,
+            already_in_tree: false,
+        };
+        let unapproved = judge_with_applied(
+            &cfg,
+            1,
+            0,
+            &[&aliased],
+            Some(&p),
+            &forge,
+            &api(serde_json::json!([])),
+        )
+        .unwrap();
+        assert_eq!(unapproved.len(), 1, "{unapproved:?}");
+        assert!(
+            unapproved[0].text.contains("allow-hidden-api"),
+            "{unapproved:?}"
+        );
+
+        // Self-approval by `agent` is refused; `lead` approval passes.
+        let self_approved = judge_with_applied(
+            &cfg,
+            1,
+            0,
+            &[&aliased],
+            Some(&p),
+            &forge,
+            &api(approved_by("agent")),
+        )
+        .unwrap();
+        assert_eq!(self_approved.len(), 1);
+
+        let human_approved = judge_with_applied(
+            &cfg,
+            1,
+            0,
+            &[&aliased],
+            Some(&p),
+            &forge,
+            &api(approved_by("lead")),
+        )
+        .unwrap();
+        assert!(human_approved.is_empty(), "{human_approved:?}");
+
+        // Unknown directive name in `approval_required_directives` fails closed with Configuration.
+        let bad_cfg = DirectivesConfig {
+            approval_required_directives: vec!["not-a-real-directive".into()],
+            ..Default::default()
+        };
+        let err = judge_with_applied(
+            &bad_cfg,
+            0,
+            0,
+            &[],
+            None,
+            &unknown_forge,
+            &CannedApi::default(),
+        )
+        .unwrap_err();
+        assert_eq!(
+            crate::could_not_check::classify(&err).0,
+            Reason::Configuration
+        );
     }
 }

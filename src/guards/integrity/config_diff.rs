@@ -342,6 +342,21 @@ pub fn diff_configs_under(
     if base.directives.require_approval && !head.directives.require_approval {
         dir_note(dir("require_approval", Change::Changed).values(true, false));
     }
+    let lost_approval_directives = base
+        .directives
+        .approval_required_directives
+        .iter()
+        .filter(|b| {
+            !head
+                .directives
+                .approval_required_directives
+                .iter()
+                .any(|h| h.trim().eq_ignore_ascii_case(b.trim()))
+        })
+        .count();
+    if lost_approval_directives > 0 {
+        dir_note(dir("approval_required_directives", Change::Lost).count(lost_approval_directives));
+    }
     if !base.directives.degrade_offline && head.directives.degrade_offline {
         let mut w = dir("degrade_offline", Change::Changed).values(false, true);
         w.note = Some("a failed merged-pr-body lookup no longer stops the run");
@@ -1645,6 +1660,7 @@ mod tests {
             "max_overrides",
             "max_inline_overrides",
             "require_approval",
+            "approval_required_directives",
             "degrade_offline",
         ];
         let schema = crate::schema::generate_schema();

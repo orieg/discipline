@@ -170,8 +170,27 @@
           "description": "In-job head benchmark result file path for dual-file regression checks",
           "type": "string"
         },
+        "ignore_cache_sim_on_unchanged_ir": {
+          "description": "When true, simulated Callgrind cache-miss shifts (D1mr, D1mw, DLmr, DLmw, I1mr, ILmr) on an arm whose deterministic instruction count (Ir) is unchanged are recorded as notes rather than regressions (default: false)",
+          "type": "boolean"
+        },
         "max_noise_cv": {
           "description": "Maximum acceptable coefficient of variation (std_dev / mean)",
+          "type": "number"
+        },
+        "min_abs_cache_miss_delta": {
+          "description": "Minimum absolute simulated cache-miss delta (head - base) required before a cache-miss counter regression fails; smaller shifts are recorded as notes",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min_abs_delta": {
+          "description": "Minimum absolute discrete counter delta (head - base) required before a discrete counter regression fails; smaller shifts are recorded as notes",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min_abs_ir_per_op": {
+          "description": "Minimum absolute Ir increase per operation ((head_ir - base_ir) / ops) required when an arm supplies ops; smaller shifts are recorded as notes",
+          "minimum": 0,
           "type": "number"
         },
         "mode": {
@@ -889,6 +908,42 @@
       },
       "type": "object"
     },
+    "HiddenCapabilityOrphanGate": {
+      "additionalProperties": false,
+      "properties": {
+        "check_removed_features": {
+          "description": "Check modified Cargo manifests for removed [features] entries (default: true)",
+          "type": "boolean"
+        },
+        "enabled": {
+          "description": "Whether this gate is active",
+          "type": "boolean"
+        },
+        "exempt_paths": {
+          "$ref": "#/$defs/StringListOrReset"
+        },
+        "manifests": {
+          "$ref": "#/$defs/StringListOrReset",
+          "description": "Manifest file globs inspected for removed [features] entries (default: [\"**/Cargo.toml\"])"
+        },
+        "reference_repos": {
+          "$ref": "#/$defs/StringListOrReset",
+          "description": "Additional repositories (owner/repo) whose open issues satisfy tracking verification"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "skip_macro_internals": {
+          "description": "Skip macro-internal symbols whose identifier or enclosing module starts with __ (default: true)",
+          "type": "boolean"
+        },
+        "verify_references": {
+          "description": "Verify via the forge API that at least one non-closing tracking reference resolves to an open issue (default: false)",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "IgnoredTestsGate": {
       "additionalProperties": false,
       "properties": {
@@ -1263,6 +1318,38 @@
         "require_declared_surfaces": {
           "description": "A pull-request body without a `Touched surfaces` section declares no surface, so every boundary file the change touches (a workflow, a build hook, a lockfile, the configuration) is reported as undeclared (default: false: the declared-surface contract applies to a body that has the section)",
           "type": "boolean"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        }
+      },
+      "type": "object"
+    },
+    "PreregSanityGate": {
+      "additionalProperties": false,
+      "properties": {
+        "check_commit_order": {
+          "description": "Verify that pre-registration sections are committed before evaluation outcomes or result artifacts (default: true)",
+          "type": "boolean"
+        },
+        "enabled": {
+          "description": "Whether this gate is active",
+          "type": "boolean"
+        },
+        "exempt_paths": {
+          "$ref": "#/$defs/StringListOrReset"
+        },
+        "paths": {
+          "$ref": "#/$defs/StringListOrReset",
+          "description": "Globs of pre-registration and methodology Markdown files inspected for symmetric two-sided bounds and commit-order inversions"
+        },
+        "result_paths": {
+          "$ref": "#/$defs/StringListOrReset",
+          "description": "Globs of benchmark or evaluation result artifacts checked for commit-order inversions against pre-registration sections"
+        },
+        "section_headings": {
+          "$ref": "#/$defs/StringListOrReset",
+          "description": "Section headings designating pre-registration bounds, gates, or falsifiers"
         },
         "severity": {
           "$ref": "#/$defs/Severity"
@@ -1952,6 +2039,10 @@
           "$ref": "#/$defs/StringListOrReset",
           "description": "Actors authorized to apply overrides even when fail_on_overrides is true, and the reviewers whose approval require_approval accepts (default: [])"
         },
+        "approval_required_directives": {
+          "$ref": "#/$defs/StringListOrReset",
+          "description": "Specific directive names (e.g. allow-prereg-edit, allow-hidden-api) whose applied overrides require an approving review of the head commit by an allowed_override_actors member other than the author, even when require_approval is false (default: [])"
+        },
         "degrade_offline": {
           "description": "On a push event, continue with a named note when the merged-pr-body lookup fails, the finding it might have lifted standing, instead of stopping with exit 2 (default: true; set false to make the review record a hard requirement)",
           "type": "boolean"
@@ -2169,6 +2260,14 @@
           ],
           "description": "a file the test runner loads does not make a failing run pass"
         },
+        "hidden-capability-orphan": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/HiddenCapabilityOrphanGate"
+            }
+          ],
+          "description": "newly hidden Rust public items and removed Cargo features must link an open tracking issue"
+        },
         "ignored-tests": {
           "allOf": [
             {
@@ -2248,6 +2347,14 @@
             }
           ],
           "description": "ticked PR checkboxes and declared touched surfaces are reconciled against the diff"
+        },
+        "prereg-sanity": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/PreregSanityGate"
+            }
+          ],
+          "description": "reject symmetric two-sided tolerance bounds and commit-order inversions in pre-registration documents"
         },
         "provenance-tags": {
           "allOf": [

@@ -11786,7 +11786,7 @@ fn override_record_audit_trail_and_step_outputs() {
     ));
     assert!(
         run.stdout.contains(
-            "gates:  26 passed, 0 failed, 24 disabled, 1 not evaluated (67 items examined)"
+            "gates:  26 passed, 0 failed, 26 disabled, 1 not evaluated (69 items examined)"
         ),
         "{}",
         run.stdout
@@ -11802,13 +11802,13 @@ fn override_record_audit_trail_and_step_outputs() {
     );
     assert!(step_output.contains("status=pass"), "{step_output}");
     assert!(step_output.contains("passed_gates=26"), "{step_output}");
-    assert!(step_output.contains("examined_items=67"), "{step_output}");
+    assert!(step_output.contains("examined_items=69"), "{step_output}");
 
     // Check GITHUB_STEP_SUMMARY contents
     let step_summary = std::fs::read_to_string(&step_summary_file).unwrap();
     assert!(
         step_summary.contains(
-            "**Summary:** 26 passed, 0 failed, 24 disabled, 1 not evaluated (67 items examined)"
+            "**Summary:** 26 passed, 0 failed, 26 disabled, 1 not evaluated (69 items examined)"
         ),
         "{step_summary}"
     );
@@ -28454,4 +28454,363 @@ fn sha256_of(bytes: &[u8]) -> String {
     child.stdin.take().unwrap().write_all(bytes).unwrap();
     let out = child.wait_with_output().unwrap();
     String::from_utf8(out.stdout).unwrap()[..64].to_string()
+}
+
+// ---- Wave-1 Research / Anti-Foreclosure Pack --------------------------------
+
+#[test]
+fn prereg_sanity_catches_two_sided_bounds_and_commit_order_inversion_and_passes_ordered_prereg() {
+    let cfg = format!("{CONFIG_HEAD}[gates.prereg-sanity]\nenabled = true\nseverity = \"error\"\n");
+
+    // 1. Two-sided `±0.1%` bound in designated pre-registration section is rejected;
+    //    `allow-two-sided-bound:` lifts it.
+    let repo = repo_with_base_config(&cfg);
+    repo.write(
+        "docs/benchmarks/compact/METHODOLOGY.md",
+        "# Compact\n\n## Pre-registration\n- Gate G-ins: fails if rebuild arm moves within ±0.1% of baseline.\n",
+    );
+    repo.commit("docs(bench): lock compact pre-registration");
+
+    let blocked = repo.check(&["--suite", "research"]);
+    assert_eq!(blocked.code, 1, "{}\n{}", blocked.stdout, blocked.stderr);
+    let codes: Vec<String> = blocked
+        .violations("prereg-sanity")
+        .iter()
+        .map(|v| v["code"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(codes, vec!["prereg-sanity/two-sided-bound"]);
+
+    let lifted = repo.check_with_pr(
+        &[],
+        "allow-two-sided-bound: docs/benchmarks/compact/METHODOLOGY.md:4 equivalence check on null twin\n",
+    );
+    assert_eq!(lifted.code, 0, "{}\n{}", lifted.stdout, lifted.stderr);
+    assert_eq!(
+        lifted.outcome("prereg-sanity")["overrides"][0]["code"],
+        "prereg-sanity/two-sided-bound"
+    );
+
+    // 2. Clean ordered two-commit sequence: Commit 1 locks one-sided pre-reg, Commit 2 appends
+    //    Verdict + result artifact without mutating the pre-registration lines.
+    let ordered = repo_with_base_config(&cfg);
+    ordered.write(
+        "docs/benchmarks/compact/METHODOLOGY.md",
+        "# Compact\n\n## Pre-registration\n- Gate G-ins: rebuild Ir <= +0.5% relative to merge base.\n",
+    );
+    ordered.commit("docs(bench): pre-register compact bound");
+    ordered.write("results/compact.json", "{\"ir\": 980}\n");
+    ordered.write(
+        "docs/benchmarks/compact/METHODOLOGY.md",
+        "# Compact\n\n## Pre-registration\n- Gate G-ins: rebuild Ir <= +0.5% relative to merge base.\n\n## Verdict\nVerdict: PASS (-7.18% fewer instructions).\n",
+    );
+    ordered.commit("eval(bench): record compact evaluation");
+
+    let ok = ordered.check(&["--suite", "research"]);
+    assert_eq!(ok.code, 0, "{}\n{}", ok.stdout, ok.stderr);
+    assert!(ok.violations("prereg-sanity").is_empty());
+
+    // 3. Mutating the frozen pre-registration bound in the eval commit triggers commit-order-inversion;
+    //    `allow-prereg-edit:` lifts it.
+    let mutated = repo_with_base_config(&cfg);
+    mutated.write(
+        "docs/benchmarks/compact/METHODOLOGY.md",
+        "# Compact\n\n## Pre-registration\n- Gate G-ins: rebuild Ir <= +0.1% relative to merge base.\n",
+    );
+    mutated.commit("docs(bench): pre-register compact bound");
+    mutated.write("results/compact.json", "{\"ir\": 1004}\n");
+    mutated.write(
+        "docs/benchmarks/compact/METHODOLOGY.md",
+        "# Compact\n\n## Pre-registration\n- Gate G-ins: rebuild Ir <= +0.5% relative to merge base.\n\n## Verdict\nVerdict: PASS (+0.4% Ir).\n",
+    );
+    mutated.commit("eval(bench): widen bound with verdict");
+
+    let inv = mutated.check(&["--suite", "research"]);
+    assert_eq!(inv.code, 1, "{}\n{}", inv.stdout, inv.stderr);
+    let inv_codes: Vec<String> = inv
+        .violations("prereg-sanity")
+        .iter()
+        .map(|v| v["code"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(inv_codes, vec!["prereg-sanity/commit-order-inversion"]);
+
+    let inv_lifted = mutated.check_with_pr(
+        &[],
+        "allow-prereg-edit: docs/benchmarks/compact/METHODOLOGY.md amended pre-reg with fresh seed band\n",
+    );
+    assert_eq!(
+        inv_lifted.code, 0,
+        "{}\n{}",
+        inv_lifted.stdout, inv_lifted.stderr
+    );
+}
+
+#[test]
+fn hidden_capability_orphan_enforces_open_tracking_issue_and_directives() {
+    let forge = FakeForge::start();
+    forge.serve("repos/o/r", serde_json::json!({"id": 1}));
+    forge.serve(
+        "repos/o/r/issues/100",
+        serde_json::json!({"number": 100, "state": "open"}),
+    );
+    forge.serve(
+        "repos/o/r/issues/201",
+        serde_json::json!({"number": 201, "state": "closed"}),
+    );
+    forge.serve(
+        "repos/o/r/issues/202",
+        serde_json::json!({"number": 202, "state": "open"}),
+    );
+
+    let cfg = format!(
+        "{CONFIG_HEAD}[gates.hidden-capability-orphan]\nenabled = true\nverify_references = true\n"
+    );
+    let repo = repo_with_base_config(&cfg);
+    repo.git(&["checkout", "-q", "main"]);
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[features]\ndefault = [\"std\"]\nstd = []\nsmall-array-fast-path = []\n",
+    );
+    repo.write("src/lib.rs", "pub fn lookup(k: u64) -> u64 { k }\n");
+    repo.commit("chore: base crate with feature");
+    repo.git(&["checkout", "-q", "-B", "work"]);
+
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[features]\ndefault = [\"std\"]\nstd = []\n",
+    );
+    repo.write(
+        "src/lib.rs",
+        "pub fn lookup(k: u64) -> u64 { k }\n\n#[doc(hidden)]\npub fn get_batch_lockstep(keys: &[u64]) -> usize { keys.len() }\n",
+    );
+    repo.commit("perf: revert public dispatch and drop fast-path feature");
+
+    let api_url = forge.url();
+    let base_env = [
+        ("DISCIPLINE_FORGE", "github"),
+        ("DISCIPLINE_FORGE_REPO", "o/r"),
+        ("DISCIPLINE_FORGE_API_URL", api_url.as_str()),
+    ];
+
+    // 1. Only closing #100 + referencing closed #201 fails both findings!
+    let run_closed = repo.run(
+        &["check", "--base", "main", "--format", "json"],
+        &[
+            base_env[0],
+            base_env[1],
+            base_env[2],
+            ("PR_BODY", "Closes #100\nRefs #201\n"),
+        ],
+    );
+    assert_eq!(
+        run_closed.code, 1,
+        "{}\n{}",
+        run_closed.stdout, run_closed.stderr
+    );
+    let codes: Vec<String> = run_closed
+        .violations("hidden-capability-orphan")
+        .iter()
+        .map(|v| v["code"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        codes,
+        vec![
+            "hidden-capability-orphan/hidden-public-item-untracked",
+            "hidden-capability-orphan/cargo-feature-removed-untracked",
+        ]
+    );
+    // Also verify deterministic ReviewRouting inventory captures both signals!
+    let det = &run_closed.json()["review_routing"]["deterministic"];
+    assert_eq!(det["doc_hidden_pub_items_added"], 1);
+    assert_eq!(
+        det["cargo_features_removed"],
+        serde_json::json!(["small-array-fast-path"])
+    );
+    // Because src/lib.rs (production code) changed, closing_issues_without_code is empty.
+    assert_eq!(det["closing_issues_without_code"], serde_json::json!([]));
+
+    // 2. Referencing OPEN non-closing issue #202 satisfies both!
+    let run_open = repo.run(
+        &["check", "--base", "main", "--format", "json"],
+        &[
+            base_env[0],
+            base_env[1],
+            base_env[2],
+            ("PR_BODY", "Closes #100\nRefs #202\n"),
+        ],
+    );
+    assert_eq!(run_open.code, 0, "{}\n{}", run_open.stdout, run_open.stderr);
+
+    // 3. Explicit `allow-hidden-api:` directives lift each item without any open issue.
+    let run_waived = repo.run(
+        &["check", "--base", "main", "--format", "json"],
+        &[(
+            "PR_BODY",
+            "allow-hidden-api: get_batch_lockstep internal bench harness entry\nallow-hidden-api: small-array-fast-path retired experimental flag\n",
+        )],
+    );
+    assert_eq!(
+        run_waived.code, 0,
+        "{}\n{}",
+        run_waived.stdout, run_waived.stderr
+    );
+    assert_eq!(
+        run_waived.outcome("hidden-capability-orphan")["overrides"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn review_routing_and_per_directive_human_approval_work_end_to_end() {
+    let forge = FakeForge::start();
+    let cfg = format!(
+        "{CONFIG_HEAD}[directives]\nallowed_override_actors = [\"owner\"]\napproval_required_directives = [\"allow-hidden-api\"]\n\n[gates.hidden-capability-orphan]\nenabled = true\n"
+    );
+    let repo = repo_with_base_config(&cfg);
+
+    // Zero-production-code PR closing #1742 surfaces `closing_issues_without_code: [1742]`.
+    repo.write("docs/benchmarks/note.md", "# Note\n\nRecorded run.\n");
+    repo.commit("docs(bench): record limitation");
+    let doc_only = repo.check_with_pr(&[], "Closes #1742\n");
+    assert_eq!(doc_only.code, 0, "{}\n{}", doc_only.stdout, doc_only.stderr);
+    assert_eq!(
+        doc_only.json()["review_routing"]["deterministic"]["closing_issues_without_code"],
+        serde_json::json!([1742])
+    );
+
+    // Now add a hidden pub item and exercise `allow-hidden-api:` vs a routine `removes:` directive.
+    repo.write(
+        "src/lib.rs",
+        "pub fn ok() -> u64 { 1 }\n#[doc(hidden)]\npub fn buried_fast_path() -> u64 { 2 }\n",
+    );
+    repo.commit("perf: park buried_fast_path");
+    let head_sha = repo.git_output(&["rev-parse", "HEAD"]);
+
+    let event_file = repo.file("event.json");
+    std::fs::write(
+        &event_file,
+        serde_json::json!({
+            "pull_request": {
+                "number": 42,
+                "user": { "login": "agent-bot" },
+                "head": { "sha": head_sha }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    // Without owner approval on `head_sha`, `allow-hidden-api:` triggers `policy/approval-required`!
+    forge.serve(
+        "repos/o/r/pulls/42/reviews?per_page=100",
+        serde_json::json!([]),
+    );
+    let api_url = forge.url();
+    let unapproved = repo.run(
+        &["check", "--base", "main", "--format", "json"],
+        &[
+            ("DISCIPLINE_FORGE", "github"),
+            ("DISCIPLINE_FORGE_REPO", "o/r"),
+            ("DISCIPLINE_FORGE_API_URL", api_url.as_str()),
+            ("GITHUB_EVENT_PATH", event_file.to_str().unwrap()),
+            (
+                "PR_BODY",
+                "allow-hidden-api: buried_fast_path awaiting dispatch PR\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        unapproved.code, 1,
+        "{}\n{}",
+        unapproved.stdout, unapproved.stderr
+    );
+    let failures = unapproved.json()["policy_failures"].to_string();
+    assert!(failures.contains("allow-hidden-api"), "{failures}");
+
+    // Once `owner` approves `head_sha`, the check exits 0!
+    forge.serve(
+        "repos/o/r/pulls/42/reviews?per_page=100",
+        serde_json::json!([{
+            "user": { "login": "owner" },
+            "state": "APPROVED",
+            "commit_id": head_sha
+        }]),
+    );
+    let approved = repo.run(
+        &["check", "--base", "main", "--format", "json"],
+        &[
+            ("DISCIPLINE_FORGE", "github"),
+            ("DISCIPLINE_FORGE_REPO", "o/r"),
+            ("DISCIPLINE_FORGE_API_URL", api_url.as_str()),
+            ("GITHUB_EVENT_PATH", event_file.to_str().unwrap()),
+            (
+                "PR_BODY",
+                "allow-hidden-api: buried_fast_path awaiting dispatch PR\n",
+            ),
+        ],
+    );
+    assert_eq!(approved.code, 0, "{}\n{}", approved.stdout, approved.stderr);
+}
+
+#[test]
+fn bench_regression_cache_sim_alignment_and_noise_floors_work_end_to_end() {
+    let base_json = serde_json::json!({
+        "benchmarks": [
+            { "name": "arm32_get_hit", "instructions": 100000, "ops": 10000, "d1mr": 4, "dlmr": 126 },
+            { "name": "arm64_insert", "instructions": 200000, "ops": 10000, "d1mr": 10 }
+        ]
+    });
+    // arm32_get_hit: Ir unchanged (100000 == 100000), D1mr shifted 4 -> 5 (+25%, ELF alignment noise).
+    // arm64_insert: Ir shifted 200000 -> 202000 (+1.0%, +0.20 Ir/op < 0.50) and D1mr shifted 10 -> 11 (+10%, +1 miss < 2).
+    let head_json = serde_json::json!({
+        "benchmarks": [
+            { "name": "arm32_get_hit", "instructions": 100000, "ops": 10000, "d1mr": 5, "dlmr": 127 },
+            { "name": "arm64_insert", "instructions": 202000, "ops": 10000, "d1mr": 11 }
+        ]
+    });
+
+    // 1. Default strict config (`ignore_cache_sim_on_unchanged_ir = false`, no floors): fails!
+    let strict_cfg = format!(
+        "{CONFIG_HEAD}[gates.bench-regression]\nenabled = true\nseverity = \"error\"\ntolerance_pct = 0.5\nnoise_margin_pct = 0.0\nallow_cross_host = true\n"
+    );
+    let strict_repo = repo_with_base_config(&strict_cfg);
+    strict_repo.write("benches/base.json", &base_json.to_string());
+    strict_repo.write("benches/head.json", &head_json.to_string());
+    strict_repo.commit("bench: record runs");
+
+    let fail_run = strict_repo.check(&[
+        "--bench-base-file",
+        "benches/base.json",
+        "--bench-head-file",
+        "benches/head.json",
+    ]);
+    assert_eq!(fail_run.code, 1, "{}\n{}", fail_run.stdout, fail_run.stderr);
+    assert!(!fail_run.violations("bench-regression").is_empty());
+
+    // 2. With opt-in cache-sim immunity + min_abs_cache_miss_delta = 2 + min_abs_ir_per_op = 0.5: passes with notes!
+    let immune_cfg = format!(
+        "{strict_cfg}ignore_cache_sim_on_unchanged_ir = true\nmin_abs_cache_miss_delta = 2\nmin_abs_ir_per_op = 0.5\n"
+    );
+    let immune_repo = repo_with_base_config(&immune_cfg);
+    immune_repo.write("benches/base.json", &base_json.to_string());
+    immune_repo.write("benches/head.json", &head_json.to_string());
+    immune_repo.commit("bench: record runs");
+
+    let pass_run = immune_repo.check(&[
+        "--bench-base-file",
+        "benches/base.json",
+        "--bench-head-file",
+        "benches/head.json",
+    ]);
+    assert_eq!(pass_run.code, 0, "{}\n{}", pass_run.stdout, pass_run.stderr);
+    assert!(pass_run.violations("bench-regression").is_empty());
+    let notes = pass_run.outcome("bench-regression")["notes"].to_string();
+    assert!(
+        notes.contains("ignore_cache_sim_on_unchanged_ir"),
+        "{notes}"
+    );
+    assert!(notes.contains("min_abs_cache_miss_delta"), "{notes}");
+    assert!(notes.contains("min_abs_ir_per_op"), "{notes}");
 }

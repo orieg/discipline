@@ -969,6 +969,28 @@
       "verdict": "holds"
     },
     {
+      "id": "gate-prereg-sanity",
+      "category": "gates",
+      "claim": "symmetric two-sided tolerance bounds and commit-order inversions in designated pre-registration sections are reported",
+      "source": "docs/GATES.md:prereg-sanity",
+      "code": "src/guards/prereg_sanity.rs:evaluate_prereg_sanity",
+      "pinning_tests": [
+        "tests/test_gates_e2e.rs::prereg_sanity_catches_two_sided_bounds_and_commit_order_inversion_and_passes_ordered_prereg"
+      ],
+      "verdict": "holds"
+    },
+    {
+      "id": "gate-hidden-capability-orphan",
+      "category": "gates",
+      "claim": "newly hidden Rust public items and removed Cargo features must link an open non-closing tracking issue or carry allow-hidden-api",
+      "source": "docs/GATES.md:hidden-capability-orphan",
+      "code": "src/guards/hidden_capability_orphan.rs:evaluate_hidden_capability_orphan",
+      "pinning_tests": [
+        "tests/test_gates_e2e.rs::hidden_capability_orphan_enforces_open_tracking_issue_and_directives"
+      ],
+      "verdict": "holds"
+    },
+    {
       "id": "gate-error-swallowing",
       "category": "gates",
       "claim": "no new empty error handler or discarded Result outside tests",

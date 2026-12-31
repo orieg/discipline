@@ -348,11 +348,11 @@ _discipline() {
                     return 0
                     ;;
                 --suite)
-                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench research" -- "${cur}"))
                     return 0
                     ;;
                 -s)
-                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench research" -- "${cur}"))
                     return 0
                     ;;
                 *)
@@ -468,11 +468,11 @@ _discipline() {
                     return 0
                     ;;
                 --suite)
-                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench research" -- "${cur}"))
                     return 0
                     ;;
                 -s)
-                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench research" -- "${cur}"))
                     return 0
                     ;;
                 --base)
@@ -636,11 +636,11 @@ _discipline() {
                     return 0
                     ;;
                 --suite)
-                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench research" -- "${cur}"))
                     return 0
                     ;;
                 -s)
-                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "all agent-guard hygiene integrity quality verification bench research" -- "${cur}"))
                     return 0
                     ;;
                 --base)

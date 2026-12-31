@@ -61,6 +61,13 @@ pub struct Deterministic {
     pub inline_markers_removed: usize,
     /// Changed files that carry authority over the pipeline, in path order.
     pub authority_files: Vec<AuthorityFile>,
+    /// Issue numbers marked as closing (`Closes #N`, `Fixes #N`, `Resolves #N`) when the
+    /// change touches zero production code files, sorted and deduplicated.
+    pub closing_issues_without_code: Vec<u64>,
+    /// Newly added or newly demoted `#[doc(hidden)] pub` items across non-test Rust files.
+    pub doc_hidden_pub_items_added: usize,
+    /// `[features]` entries removed across modified `Cargo.toml` manifests, sorted.
+    pub cargo_features_removed: Vec<String>,
 }
 
 /// A changed file that governs how the change is built, checked or run.
@@ -164,6 +171,64 @@ const LOCKFILES: &[&str] = &[
     "packages.lock.json",
 ];
 
+const NON_CODE_EXTENSIONS: &[&str] = &[
+    "md", "markdown", "mdx", "rst", "txt", "adoc", "org", "svg", "png", "jpg", "jpeg", "gif",
+    "webp", "pdf", "csv", "tsv", "json", "jsonl", "log", "out", "snap", "golden",
+];
+
+/// Whether `path` is a production source file (not an authority surface, documentation,
+/// benchmark/result artifact directory, or test-scoped file).
+pub fn is_production_code_path(
+    path: &str,
+    config_path: &str,
+    registry: &crate::ast::LanguageRegistry,
+    declared_test_paths: &[String],
+) -> bool {
+    if authority_surface(path, config_path).is_some() {
+        return false;
+    }
+    let normalized = path.trim_start_matches("./");
+    for prefix in [
+        "docs/",
+        "doc/",
+        "results/",
+        "benches/",
+        "benchmarks/",
+        "examples/",
+    ] {
+        if normalized.starts_with(prefix) || normalized.contains(&format!("/{prefix}")) {
+            return false;
+        }
+    }
+    let name = normalized.rsplit('/').next().unwrap_or(normalized);
+    if matches!(
+        name,
+        "README"
+            | "LICENSE"
+            | "LICENCE"
+            | "COPYING"
+            | "NOTICE"
+            | "CHANGELOG"
+            | "CITATION.cff"
+            | ".zenodo.json"
+    ) {
+        return false;
+    }
+    if let Some(ext) = crate::ast::extension(normalized) {
+        if NON_CODE_EXTENSIONS
+            .iter()
+            .any(|e| ext.eq_ignore_ascii_case(e))
+        {
+            return false;
+        }
+    }
+    !(crate::ast::functions::test_path(normalized)
+        || crate::ast::functions::declared_test_path(normalized, declared_test_paths)
+        || registry
+            .find_pack(normalized)
+            .is_some_and(|p| p.is_test_path(normalized)))
+}
+
 fn change_word(kind: &ChangeKind) -> &'static str {
     match kind {
         ChangeKind::Added => "added",
@@ -258,7 +323,26 @@ pub fn compute(ctx: &Context) -> Result<Option<ReviewRouting>> {
     r.deterministic.directive_kinds = kinds;
 
     let mut sites: Vec<(Surface, String, usize)> = Vec::new();
+    let mut touches_production_code = false;
+    let mut removed_features = std::collections::BTreeSet::new();
+    let rust_pack = crate::ast::rust::RustPack;
     for file in &changed {
+        if is_production_code_path(
+            &file.path,
+            ctx.config_path,
+            &registry,
+            &ctx.config.tests.paths,
+        ) || (file.old_path != file.path
+            && is_production_code_path(
+                &file.old_path,
+                ctx.config_path,
+                &registry,
+                &ctx.config.tests.paths,
+            ))
+        {
+            touches_production_code = true;
+        }
+
         let surface = authority_surface(&file.path, ctx.config_path).or_else(|| {
             (file.old_path != file.path)
                 .then(|| authority_surface(&file.old_path, ctx.config_path))
@@ -320,6 +404,40 @@ pub fn compute(ctx: &Context) -> Result<Option<ReviewRouting>> {
         r.heuristic.tests_added += added;
         r.heuristic.tests_removed += removed;
 
+        // Anti-foreclosure deterministic inventory: newly hidden Rust `pub` items and
+        // removed Cargo `[features]` entries.
+        if !file.is_deleted() {
+            use crate::ast::LanguagePack;
+            let file_name = file.path.rsplit('/').next().unwrap_or(&file.path);
+            if file_name == "Cargo.toml" {
+                if let (Some(b_toml), Some(h_toml)) = (&base, &head) {
+                    if let Ok((removed_f, _)) =
+                        crate::guards::hidden_capability_orphan::diff_removed_cargo_features(
+                            &file.path, b_toml, h_toml,
+                        )
+                    {
+                        removed_features.extend(removed_f);
+                    }
+                }
+            } else if rust_pack.matches(&file.path)
+                && !rust_pack.is_test_path(&file.path)
+                && !crate::ast::functions::declared_test_path(&file.path, &ctx.config.tests.paths)
+            {
+                if let Some(h_src) = &head {
+                    if let Ok((added_hidden, _)) =
+                        crate::guards::hidden_capability_orphan::diff_doc_hidden_pub_items(
+                            &file.path,
+                            base.as_deref(),
+                            h_src,
+                            true,
+                        )
+                    {
+                        r.deterministic.doc_hidden_pub_items_added += added_hidden.len();
+                    }
+                }
+            }
+        }
+
         // Capability sites on added lines.
         let Some(pack) = registry
             .find_pack(&file.path)
@@ -351,6 +469,34 @@ pub fn compute(ctx: &Context) -> Result<Option<ReviewRouting>> {
             surface: surface.as_str().to_string(),
         })
         .collect();
+
+    r.deterministic.cargo_features_removed = removed_features.into_iter().collect();
+    if !touches_production_code {
+        let mut chunks = Vec::new();
+        if let Some(ref title) = ctx.pr_title {
+            chunks.push(title.clone());
+        }
+        if let Some(ref body) = ctx.pr_body {
+            chunks.push(body.clone());
+        }
+        for (_, msg) in ctx.git.commits()? {
+            chunks.push(msg);
+        }
+        let forge_kind = ctx
+            .forge
+            .as_ref()
+            .and_then(|f| (f.identify)().ok().map(|fg| fg.kind))
+            .unwrap_or(crate::forge::ForgeKind::GitHub);
+        let mut closing: Vec<u64> = crate::references::parse(&chunks.join("\n"), forge_kind, &[])
+            .into_iter()
+            .filter(|rf| rf.closing && !rf.pull)
+            .map(|rf| rf.number)
+            .collect();
+        closing.sort_unstable();
+        closing.dedup();
+        r.deterministic.closing_issues_without_code = closing;
+    }
+
     Ok(Some(r))
 }
 
@@ -370,6 +516,24 @@ impl ReviewRouting {
         }
         if !d.authority_files.is_empty() {
             rows.push(("authority files", d.authority_files.len().to_string()));
+        }
+        if !d.closing_issues_without_code.is_empty() {
+            rows.push((
+                "closing issues without code",
+                d.closing_issues_without_code.len().to_string(),
+            ));
+        }
+        if d.doc_hidden_pub_items_added > 0 {
+            rows.push((
+                "doc(hidden) pub items",
+                format!("+{}", d.doc_hidden_pub_items_added),
+            ));
+        }
+        if !d.cargo_features_removed.is_empty() {
+            rows.push((
+                "cargo features removed",
+                d.cargo_features_removed.len().to_string(),
+            ));
         }
         rows
     }
@@ -506,6 +670,31 @@ impl ReviewRouting {
                     self.authority_pointers(q)
                 ));
             }
+            if !d.closing_issues_without_code.is_empty() {
+                let nums: Vec<String> = d
+                    .closing_issues_without_code
+                    .iter()
+                    .map(|n| format!("#{n}"))
+                    .collect();
+                out.push_str(&format!(
+                    "    closing issues without code: {}: {}\n",
+                    d.closing_issues_without_code.len(),
+                    nums.join(", ")
+                ));
+            }
+            if d.doc_hidden_pub_items_added > 0 {
+                out.push_str(&format!(
+                    "    doc(hidden) pub items: +{}\n",
+                    d.doc_hidden_pub_items_added
+                ));
+            }
+            if !d.cargo_features_removed.is_empty() {
+                out.push_str(&format!(
+                    "    cargo features removed: {}: {}\n",
+                    d.cargo_features_removed.len(),
+                    q(&d.cargo_features_removed.join(", "))
+                ));
+            }
         }
         let h = &self.heuristic;
         if !self.heuristic_rows().is_empty() {
@@ -565,6 +754,32 @@ impl ReviewRouting {
                     "| Authority files | {} | {} |\n",
                     d.authority_files.len(),
                     self.authority_pointers(span)
+                ));
+            }
+            if !d.closing_issues_without_code.is_empty() {
+                let nums: Vec<String> = d
+                    .closing_issues_without_code
+                    .iter()
+                    .map(|n| span(&format!("#{n}")))
+                    .collect();
+                out.push_str(&format!(
+                    "| Closing issues without code | {} | {} |\n",
+                    d.closing_issues_without_code.len(),
+                    nums.join(", ")
+                ));
+            }
+            if d.doc_hidden_pub_items_added > 0 {
+                out.push_str(&format!(
+                    "| `doc(hidden)` pub items | +{} | |\n",
+                    d.doc_hidden_pub_items_added
+                ));
+            }
+            if !d.cargo_features_removed.is_empty() {
+                let feats: Vec<String> = d.cargo_features_removed.iter().map(|f| span(f)).collect();
+                out.push_str(&format!(
+                    "| Cargo features removed | {} | {} |\n",
+                    d.cargo_features_removed.len(),
+                    feats.join(", ")
                 ));
             }
         }
@@ -631,6 +846,9 @@ impl ReviewRouting {
                 "inline_markers_added": self.deterministic.inline_markers_added,
                 "inline_markers_removed": self.deterministic.inline_markers_removed,
                 "authority_files": self.deterministic.authority_files.len(),
+                "closing_issues_without_code": self.deterministic.closing_issues_without_code.len(),
+                "doc_hidden_pub_items_added": self.deterministic.doc_hidden_pub_items_added,
+                "cargo_features_removed": self.deterministic.cargo_features_removed.len(),
             },
             "heuristic": {
                 "capability_sites": self.heuristic.capability_sites.len(),
@@ -793,5 +1011,54 @@ mod tests {
         assert!(v["heuristic"]["capability_sites"].is_array());
         let back: ReviewRouting = serde_json::from_value(v).unwrap();
         assert_eq!(back, r);
+    }
+
+    #[test]
+    fn foreclosure_signals_render_when_non_empty_and_classify_production_paths() {
+        let registry = crate::ast::default_registry();
+        assert!(is_production_code_path(
+            "crates/expanse/src/map.rs",
+            "discipline.toml",
+            &registry,
+            &[]
+        ));
+        assert!(is_production_code_path(
+            "include/expanse.h",
+            "discipline.toml",
+            &registry,
+            &[]
+        ));
+        assert!(!is_production_code_path(
+            "docs/benchmarks/lookup/README.md",
+            "discipline.toml",
+            &registry,
+            &[]
+        ));
+        assert!(!is_production_code_path(
+            "results/run.json",
+            "discipline.toml",
+            &registry,
+            &[]
+        ));
+        assert!(!is_production_code_path(
+            "tests/test_map.rs",
+            "discipline.toml",
+            &registry,
+            &[]
+        ));
+
+        let mut r = ReviewRouting {
+            stability: STABILITY.to_string(),
+            ..Default::default()
+        };
+        r.deterministic.closing_issues_without_code = vec![1742];
+        r.deterministic.doc_hidden_pub_items_added = 1;
+        r.deterministic.cargo_features_removed = vec!["small-array-fast-path".into()];
+        let line = r.counts_line().unwrap();
+        assert!(line.contains("closing issues without code 1"), "{line}");
+        assert!(line.contains("doc(hidden) pub items +1"), "{line}");
+        assert!(line.contains("cargo features removed 1"), "{line}");
+        assert!(r.terminal().contains("#1742"));
+        assert!(r.markdown().contains("small-array-fast-path"));
     }
 }
